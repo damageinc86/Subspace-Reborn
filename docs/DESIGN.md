@@ -57,10 +57,24 @@ works must carry the same licence and stay non-commercial, with source
 published; ideas remembered from reading it may be used freely, but that
 gives no rights to Stardock's code or art.
 
-Decision: use it for **ideas only**. Copying any of its code, graphics,
-sounds or data would make Subspace Reborn a derivative work bound to that
-non-commercial licence, which would also clash with the GPL-style or
-permissive licence this project may choose. The zips are not stored here.
+**Owner decision (2026-11-28):** Subspace Reborn will be completely free
+(non-commercial), so Stellar Frontier's **code and ideas may both be used**.
+Rules so the licence stays satisfied and does not spread to the whole
+project:
+
+- Any code, data or art taken or adapted from Stellar Frontier lives in its
+  own clearly separated place (a separate crate, e.g. `frontier`, and a
+  separate asset pack), never mixed into `sim`, `net`, `server` or `client`.
+- That crate/pack carries a verbatim copy of the Stardock Shared Source
+  Stellar Frontier License, keeps all Stardock copyright notices, and every
+  changed file says it was changed and when.
+- Its source stays published (this public GitHub repo satisfies that).
+- The rest of the project keeps its own licence (still to be chosen); the
+  frontier part is used through it as an optional add-on.
+- No "Stellar Frontier" name or logo as our branding (Stardock trademark).
+- Consequence to remember: anyone who runs a zone *with* the frontier
+  add-on may not charge for it (the licence counts paid server access as
+  commercial). Zones without it are unaffected.
 
 What it has that SubSpace does not:
 

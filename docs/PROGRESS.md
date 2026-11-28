@@ -43,8 +43,9 @@ Done:
   (noted in `docs/DESIGN.md` and `settings.rs`).
 - Reviewed Stellar Frontier source (owner's zips) as future gameplay
   inspiration; summary in `docs/DESIGN.md` "Future gameplay ideas".
-  Shared Source licence (non-commercial, copyleft): ideas only, nothing
-  copied or stored.
+  Shared Source licence (non-commercial, copyleft). Owner decided the
+  project is completely free, so its code may be used too, kept in a
+  separate add-on (rules in `docs/DESIGN.md`).
 - Owner supplied a real `svs.cfg` and `svs.lvl` (now in `testdata/svs/`).
   The cfg settles the SVS defaults question (C# port values were right);
   `ShipSettings::svs(ShipKind)` now covers all 8 ships and a test checks it
