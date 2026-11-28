@@ -55,6 +55,9 @@ Done:
 - Owner supplied five original 1990s CD `SERVER.CFG` files (now in
   `testdata/original-cd/`): ship movement identical to `svs.cfg` in all;
   7 ships, no Radius. New test checks them (27 tests).
+- `docs/SETTINGS.md`: inventory of all 342 setting names (33 sections)
+  across the six reference files, with where each appears, values seen,
+  and which milestone needs it. Reference for the importer and editors.
 
 Next:
 - Owner: the rest of the archive (maps, settings, ship sets, tile sets).
