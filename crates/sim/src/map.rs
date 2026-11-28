@@ -5,19 +5,50 @@ pub const MAP_TILES: i64 = 1024;
 
 /// Whether a tile id blocks ships.
 ///
-/// Follows the classic tile numbering: 0 empty, 1-161 regular tiles,
-/// 162-169 doors, 170 flag, 171 safe zone, 172 goal, 173-175 fly-over,
-/// 176-190 fly-under, 191 invisible, 192+ special/extended tiles.
-/// Doors are treated as closed for now (door cycling comes with gameplay).
+/// Follows the classic tile numbering, as in the integer reference client
+/// `nullspace-rs`: 0 empty; 1-161 regular tiles; 162-169 doors (closed for
+/// now; door cycling comes with gameplay); 170 flag; 171 safe zone; 172 goal;
+/// 173-175 fly-over; 176-190 fly-under; 191 invisible; 192-240 special
+/// solid tiles (216/218 small asteroids, 217 large asteroid, 219 space
+/// station) except 220 (wormhole centre); 241 wormhole ring (stops weapons,
+/// not ships); 243-251 solid (250 = brick, team rules come later).
 pub fn tile_is_solid(id: u8) -> bool {
     match id {
         0 => false,
         1..=169 => true,
         220 => false,
         192..=240 => true,
-        242..=252 => true,
+        243..=251 => true,
         _ => false,
     }
+}
+
+/// Tile id of a large asteroid (2 x 2 tiles).
+pub const TILE_LARGE_ASTEROID: u8 = 217;
+/// Tile id of a space station (6 x 6 tiles).
+pub const TILE_SPACE_STATION: u8 = 219;
+/// Tile id of a wormhole (5 x 5 tiles; only the centre tile keeps this id).
+pub const TILE_WORMHOLE: u8 = 220;
+/// Tile filling the wormhole's outer ring: stops weapons, not ships.
+pub const TILE_WEAPON_KILLER: u8 = 241;
+
+/// Width and height in tiles of an object placed by one map record.
+pub fn object_size(id: u8) -> i64 {
+    match id {
+        TILE_LARGE_ASTEROID => 2,
+        TILE_SPACE_STATION => 6,
+        TILE_WORMHOLE => 5,
+        _ => 1,
+    }
+}
+
+/// One tile record from the map file, before big objects are expanded.
+/// Kept so the client can draw multi-tile objects as a single picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MapObject {
+    pub x: i64,
+    pub y: i64,
+    pub id: u8,
 }
 
 /// Why a `.lvl` file could not be read.
@@ -31,6 +62,9 @@ pub enum LvlError {
 #[derive(Clone, PartialEq, Eq)]
 pub struct TileMap {
     tiles: Vec<u8>,
+    /// Records for multi-tile objects (asteroids, stations, wormholes), as
+    /// placed in the file (top-left corner).
+    pub objects: Vec<MapObject>,
 }
 
 impl core::fmt::Debug for TileMap {
@@ -50,6 +84,7 @@ impl TileMap {
     pub fn empty() -> Self {
         Self {
             tiles: vec![0; (MAP_TILES * MAP_TILES) as usize],
+            objects: Vec::new(),
         }
     }
 
@@ -58,8 +93,11 @@ impl TileMap {
     /// Format: an optional embedded tileset bitmap (starts with `BM`; its
     /// length is the little-endian `u32` at byte 2, and any eLVL extra data
     /// lives inside it), followed by 4-byte little-endian tile records:
-    /// bits 0-11 x, bits 12-23 y, bits 24-31 tile id.
-    /// The tileset and eLVL data are skipped here (Milestone 2 reads them).
+    /// bits 0-11 x, bits 12-23 y, bits 24-31 tile id. Like the reference
+    /// client, a large asteroid, space station or wormhole fills its whole
+    /// square (a wormhole's ring gets [`TILE_WEAPON_KILLER`], its centre
+    /// keeps the wormhole id), and leftover bytes at the end are ignored.
+    /// The tileset and eLVL data are skipped here (the client reads them).
     pub fn from_lvl(bytes: &[u8]) -> Result<Self, LvlError> {
         let mut offset = 0;
         if bytes.starts_with(b"BM") {
@@ -69,16 +107,31 @@ impl TileMap {
                 return Err(LvlError::Truncated);
             }
         }
-        let data = &bytes[offset..];
-        if !data.len().is_multiple_of(4) {
-            return Err(LvlError::Truncated);
-        }
         let mut map = Self::empty();
-        for rec in data.as_chunks::<4>().0 {
+        for rec in bytes[offset..].as_chunks::<4>().0 {
             let v = u32::from_le_bytes(*rec);
             let x = (v & 0xFFF) as i64;
             let y = ((v >> 12) & 0xFFF) as i64;
-            map.set(x, y, (v >> 24) as u8);
+            let id = (v >> 24) as u8;
+            let size = object_size(id);
+            if size == 1 {
+                map.set(x, y, id);
+                continue;
+            }
+            map.objects.push(MapObject { x, y, id });
+            let fill = if id == TILE_WORMHOLE {
+                TILE_WEAPON_KILLER
+            } else {
+                id
+            };
+            for dy in 0..size {
+                for dx in 0..size {
+                    map.set(x + dx, y + dy, fill);
+                }
+            }
+            if id == TILE_WORMHOLE {
+                map.set(x + 2, y + 2, TILE_WORMHOLE);
+            }
         }
         Ok(map)
     }
@@ -133,17 +186,29 @@ mod tests {
         assert!(!tile_is_solid(180)); // fly-under
         assert!(tile_is_solid(200));
         assert!(!tile_is_solid(220));
-        assert!(!tile_is_solid(241));
-        assert!(tile_is_solid(250));
+        assert!(!tile_is_solid(241)); // wormhole ring
+        assert!(!tile_is_solid(242));
+        assert!(tile_is_solid(243));
+        assert!(tile_is_solid(250)); // brick
+        assert!(!tile_is_solid(252));
     }
 
     #[test]
     fn loads_the_svs_map() {
         let map = TileMap::from_lvl(include_bytes!("../../../testdata/svs/svs.lvl")).unwrap();
-        assert_eq!(map.tile_count(), 30_903);
         assert_eq!(map.get(0, 0), 18); // first record in the file
-        assert_eq!(map.get(678, 256), 220); // the wormhole
-        assert_eq!(map.get(333, 317), 219); // the space station
+                                       // The space station at (333, 317) fills 6 x 6 tiles, all solid.
+        for d in 0..36 {
+            assert_eq!(map.get(333 + d % 6, 317 + d / 6), 219);
+        }
+        // The wormhole at (678, 256): ring of 241, centre 220, none solid.
+        assert_eq!(map.get(678, 256), 241);
+        assert_eq!(map.get(680, 258), 220);
+        assert!(!map.is_solid(680, 258) && !map.is_solid(678, 256));
+        // 30 903 records; 23 large asteroids add 3 tiles each, the station
+        // 35 and the wormhole 24.
+        assert_eq!(map.tile_count(), 30_903 + 23 * 3 + 35 + 24);
+        assert_eq!(map.objects.len(), 23 + 1 + 1);
     }
 
     #[test]
@@ -155,7 +220,8 @@ mod tests {
         bytes.extend_from_slice(&(3u32 | (4 << 12) | (5 << 24)).to_le_bytes());
         let map = TileMap::from_lvl(&bytes).unwrap();
         assert_eq!((map.get(3, 4), map.tile_count()), (5, 1));
-        assert_eq!(TileMap::from_lvl(&bytes[..13]), Err(LvlError::Truncated));
+        // A cut-off last record is ignored, like the reference client.
+        assert_eq!(TileMap::from_lvl(&bytes[..13]).unwrap().tile_count(), 0);
         assert_eq!(TileMap::from_lvl(b"BM\xff\xff"), Err(LvlError::Truncated));
     }
 
