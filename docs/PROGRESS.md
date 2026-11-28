@@ -41,6 +41,9 @@ Done:
 - Reviewed ASSS (owner's zip): confirms client-side physics and setting
   units; no physics change. Its SVS ship values conflict with the C# port's
   (noted in `docs/DESIGN.md` and `settings.rs`).
+- Reviewed Stellar Frontier source (owner's zips) as future gameplay
+  inspiration; summary in `docs/DESIGN.md` "Future gameplay ideas".
+  Proprietary EULA: ideas only, nothing copied or stored.
 
 Next:
 - Owner: real `.cfg` backups, ideally from a standard SVS zone, to settle

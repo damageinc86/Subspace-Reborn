@@ -40,6 +40,51 @@ and zero-knowledge setup for players who want to host their own zone.
    original reverse-engineered client is on Steam).
 6. **Legacy import.** Import existing `.cfg` ship settings and `.lvl` maps.
 
+## Future gameplay ideas (not scheduled)
+
+Kept here so later milestones can design for them. Anything from this list
+must be **opt-in** (a game mode or zone module) and must never change the
+classic physics or settings of a normal zone.
+
+### Stellar Frontier (Stardock, 1997-2002)
+
+The owner supplied its source and support library (2026-11-28) as
+inspiration for future gameplay. **Licence:** the included `license.txt` is
+Stardock's proprietary EULA ("All Rights Reserved", no copying,
+redistribution or modification). Nothing in the zips states a later open
+release. So it is read for *ideas only*: no code, graphics, sounds, music or
+data files go into this repository, and it is not stored here.
+
+What it has that SubSpace does not:
+
+- **Solar systems:** planets and asteroids on orbits (orbit radius and
+  angle per body), several named star systems, travel between systems via a
+  "quantum drive" module, optional planet/ship gravity settings.
+- **Colonies and territory:** races colonize planets; colonies build and
+  defend; loyalty and defection over time; option to allow surrender.
+- **Modular ships:** each ship class has a hull volume and a number of
+  module slots. Module types: power, engine, fuel, shields, armor, sensors,
+  boost, brake, beams, missile tubes (missiles, heat seekers, smart
+  missiles, bombs, mines), countermeasures, stealth, ram, docking, factory
+  (starbase). Modules have volume, mass, power use and damage values.
+- **Ranks unlock ships:** 17 ranks (Cadet to Deity) earned by score and
+  kills; higher ranks unlock bigger hulls (Scout -> Destroyer -> Cruiser ->
+  Battleship -> Dreadnought -> Starbase), plus freighters and pirates.
+- **Races:** several races (Terran, Arcean, Drengin, pirates) with their own
+  ship designs and planets.
+- **AI robots with duties:** bots assigned roles (colonize, attack, harass,
+  protect) that change with rank.
+- **Text-defined scenarios:** scenarios are data files built from
+  reusable sections with `#INCLUDE` and parameters, so players made "mods".
+  It even shipped a "SubSpace" scenario (`subspace.scn`).
+- **Nexus:** an online list of servers including player-made scenarios,
+  similar to our planned directory service.
+
+Possible fits for this project: a "frontier" game mode (planets, colonies,
+territory) built on the same physics; a ship-loadout editor alongside the
+ship-settings editor; rank-based ship unlocks tied to the stats ledger;
+role-based built-in bots; scenario packs shared like ship packs.
+
 ## Stats: no central billing server
 
 Replaces the SSC billing server. Stats (credits, kills, deaths, usage time,
