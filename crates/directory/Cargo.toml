@@ -1,0 +1,11 @@
+[package]
+name = "directory"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "subspace-directory"
+path = "src/main.rs"
+
+[dependencies]
