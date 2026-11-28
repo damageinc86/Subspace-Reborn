@@ -6,6 +6,14 @@ physics, modern easy hosting, built-in editors and game modes.
 Status: early development (Milestone 1 of 8). See `docs/DESIGN.md` for the
 plan and `docs/PROGRESS.md` for what is done.
 
+## Licence
+
+Free forever, for the love of the game. The whole project is under the
+Stardock Shared Source Stellar Frontier License (see `LICENSE`): use,
+change and share it for any non-commercial purpose; nobody may charge for
+it or for access to its servers; derivatives keep the same terms and
+publish their source.
+
 ## For developers
 
     cargo test      # run the physics tests

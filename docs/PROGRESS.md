@@ -43,9 +43,9 @@ Done:
   (noted in `docs/DESIGN.md` and `settings.rs`).
 - Reviewed Stellar Frontier source (owner's zips) as future gameplay
   inspiration; summary in `docs/DESIGN.md` "Future gameplay ideas".
-  Shared Source licence (non-commercial, copyleft). Owner decided the
-  project is completely free, so its code may be used too, kept in a
-  separate add-on (rules in `docs/DESIGN.md`).
+  Owner decided: the game is completely free forever, so the whole project
+  is now under the Stardock Shared Source Stellar Frontier License
+  (`LICENSE`), and Stellar Frontier code/ideas may go directly into the game.
 - Owner supplied a real `svs.cfg` and `svs.lvl` (now in `testdata/svs/`).
   The cfg settles the SVS defaults question (C# port values were right);
   `ShipSettings::svs(ShipKind)` now covers all 8 ships and a test checks it
@@ -64,7 +64,6 @@ Next:
 Open questions:
 - Original CD settings have no `[Shark]`: was the Shark absent from early
   SubSpace, or set elsewhere? (ask owner)
-- Project licence (none chosen yet; the manifests leave it unset).
 - Exact original rounding is only confirmed against `nullspace-rs`, not a
   real Continuum client; compare against recorded position packets later.
 - Afterburner, doors, prizes, energy, gravity: deferred to Milestone 4.

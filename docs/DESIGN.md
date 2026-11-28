@@ -57,24 +57,26 @@ works must carry the same licence and stay non-commercial, with source
 published; ideas remembered from reading it may be used freely, but that
 gives no rights to Stardock's code or art.
 
-**Owner decision (2026-11-28):** Subspace Reborn will be completely free
-(non-commercial), so Stellar Frontier's **code and ideas may both be used**.
-Rules so the licence stays satisfied and does not spread to the whole
-project:
+**Owner decision (2026-11-28):** Subspace Reborn is and always will be
+completely free, with public source, and nobody may ever charge for anything
+in its ecosystem; it is an homage made for the love of the game. Therefore
+the **whole project is licensed under the Stardock Shared Source Stellar
+Frontier License** (see `LICENSE`), and Stellar Frontier's code, data and
+ideas may be used **directly inside the game** (no separate add-on).
 
-- Any code, data or art taken or adapted from Stellar Frontier lives in its
-  own clearly separated place (a separate crate, e.g. `frontier`, and a
-  separate asset pack), never mixed into `sim`, `net`, `server` or `client`.
-- That crate/pack carries a verbatim copy of the Stardock Shared Source
-  Stellar Frontier License, keeps all Stardock copyright notices, and every
-  changed file says it was changed and when.
-- Its source stays published (this public GitHub repo satisfies that).
-- The rest of the project keeps its own licence (still to be chosen); the
-  frontier part is used through it as an optional add-on.
-- No "Stellar Frontier" name or logo as our branding (Stardock trademark).
-- Consequence to remember: anyone who runs a zone *with* the frontier
-  add-on may not charge for it (the licence counts paid server access as
-  commercial). Zones without it are unaffected.
+What this means in practice:
+
+- `LICENSE` = a short project preamble + the verbatim Stardock licence.
+- Files copied or adapted from Stellar Frontier keep Stardock's copyright
+  notices, and each changed file states that it was changed and when.
+- The source stays public (this GitHub repo); release downloads link to it.
+- Releases must include the licence and its "as is" / no-liability text.
+- Nobody may charge for the game or for access to a zone running it; the
+  licence makes this binding on everyone, matching the owner's intent.
+- No "Stellar Frontier" / "Stardock" branding (trademarks).
+- Code under incompatible licences (e.g. GPL code such as ASSS) is still
+  never copied in; ordinary open-source libraries used as dependencies are
+  fine.
 
 What it has that SubSpace does not:
 
