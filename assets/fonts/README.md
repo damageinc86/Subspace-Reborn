@@ -4,8 +4,10 @@
   Windows bitmap font (made with Fony 1.4). Supplied by the owner
   (2026-11-28). Bitmap glyph shapes of this kind are generally not
   protected by copyright in the US; widely shared for decades.
-- Menu headings (owner wants the Bank Gothic look): the owner's
-  `BANKGOTHIC.TTF` is Bitstream's commercial *BankGothic Md BT*
-  ("Copyright 1990-1998 Bitstream Inc. All rights reserved", embedding
-  restricted) and must **not** be added here. Use an Open Font License
-  Bank Gothic revival instead (e.g. *Squarish Sans*); to be chosen.
+- `SquarishSansCT-Regular.ttf`, `SquarishSansCT-RegularSC.ttf` (small caps):
+  *Squarish Sans CT* by Tim Larson (2010), an open Bank Gothic-style
+  typeface, from https://github.com/opensourcedesign/fonts/tree/master/squarishSans.
+  Licensed under the SIL Open Font License 1.1 (`SquarishSansCT-OFL.txt`,
+  author's notes in `SquarishSansCT-README.txt`); the fonts stay under the
+  OFL when bundled with the game. Used for menu labels (owner approved it
+  over the commercial Bitstream Bank Gothic, which must not be added here).

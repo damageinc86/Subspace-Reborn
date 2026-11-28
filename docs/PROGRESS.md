@@ -74,8 +74,6 @@ Open questions:
 - Exact list of settings the original read as signed 16-bit (owner:
   negatives are real, e.g. negative BulletSpeed fires backwards). Needed
   for Milestone 4.
-- Which OFL Bank Gothic revival to use for menus (Bitstream original can't
-  be shipped).
 - Original CD settings have no `[Shark]`: was the Shark absent from early
   SubSpace, or set elsewhere? (ask owner)
 - Exact original rounding is only confirmed against `nullspace-rs`, not a

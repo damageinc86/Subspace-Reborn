@@ -135,8 +135,9 @@ Mockups in `docs/mockups/` (made by the owner in Photoshop):
 - **Bezel mode** (option): the play area is framed by decorative art
   (planets, comet) on a wide screen; without bezel the play area fills the
   screen.
-- **Fonts**: menu labels in a Bank Gothic style (OFL revival, see
-  `assets/fonts/README.md`); text in the CP437 8x16 PC font.
+- **Fonts**: menu labels in *Squarish Sans CT* (OFL Bank Gothic revival,
+  owner approved after a side-by-side comparison); text in the CP437 8x16
+  PC font. See `assets/fonts/README.md`.
 
 ## Stats: no central billing server
 
