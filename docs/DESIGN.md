@@ -93,13 +93,35 @@ pushed and attaches them to a GitHub Release.
 7. Built-in game modes, bot scripting, standalone server + admin UI, directory service.
 8. Legacy `.cfg` / `.lvl` import polish.
 
-## Reference material still needed from the user
+## Reference material
 
-- ASSS source (ship movement, weapons, map collision code especially)
-- Subspace Reticulum code
-- MervBot / other bot sources
+Links supplied by the owner (2026-11-28):
+
+- ASSS: https://bitbucket.org/jowie/asss/src/master/
+- nullspace-rs (Rust client, integer physics): https://github.com/plushmonkey/nullspace-rs
+- zero (C++ client/bot): https://github.com/plushmonkey/zero
+- subspace-continuum: https://bitbucket.org/roxxkatt/subspace-continuum/src/master/
+
+Bitbucket refuses automated access from Claude's workspace, so the two
+Bitbucket repos could not be read. ASSS settings were read instead from the
+GitHub ASSS port https://github.com/gigamon-dev/subspaceserver (C#, includes
+the ASSS `conf/svs` files).
+
+**Physics reference decision:** Continuum is client-authoritative (the server
+does not simulate ships), so the closest available reference for ship
+physics is `nullspace-rs`, which uses the original integer units. `sim`
+follows it exactly: tick order (move, then rotate, thrust, cap speed),
+integer velocity in pixels per 10 s, truncation rules, and wall bounce.
+Where `zero` (older, floating point) disagrees, `nullspace-rs` wins.
+Reference code is read for formulas only; nothing is copied.
+
+Still wanted from the owner:
+
+- The two Bitbucket repos as a zip (download button on Bitbucket), attached
+  to a chat
+- Recordings or logs from a real Continuum client (to confirm rounding)
+- Subspace Reticulum code, MervBot / other bot sources
 - Backups of `.cfg` ship settings, `.lvl` maps, graphics
-- Any protocol documentation
 - Target platforms besides Windows
 
 ## Environment notes

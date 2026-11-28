@@ -7,19 +7,19 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShipSettings {
     /// `InitialRotation`: 400 = one full turn per second.
-    pub initial_rotation: u32,
+    pub initial_rotation: u16,
     /// `MaximumRotation`: upper limit reachable with prizes.
-    pub maximum_rotation: u32,
+    pub maximum_rotation: u16,
     /// `InitialThrust`: velocity added per tick, in pixels per 10 s.
-    pub initial_thrust: u32,
+    pub initial_thrust: u16,
     /// `MaximumThrust`: upper limit reachable with prizes (also afterburner thrust).
-    pub maximum_thrust: u32,
+    pub maximum_thrust: u16,
     /// `InitialSpeed`: top speed, in pixels per 10 s.
-    pub initial_speed: u32,
+    pub initial_speed: u16,
     /// `MaximumSpeed`: upper limit reachable with prizes (also afterburner speed).
-    pub maximum_speed: u32,
+    pub maximum_speed: u16,
     /// `Radius`: ship radius in pixels. 0 means the original default of 14.
-    pub radius: u32,
+    pub radius: u16,
 }
 
 impl ShipSettings {
@@ -31,21 +31,37 @@ impl ShipSettings {
             self.radius as i64
         }
     }
+
+    /// Standard SubSpace (SVS) Warbird, from the ASSS `conf/svs` files.
+    pub fn svs_warbird() -> Self {
+        Self {
+            initial_rotation: 210,
+            maximum_rotation: 300,
+            initial_thrust: 16,
+            maximum_thrust: 19,
+            initial_speed: 2010,
+            maximum_speed: 3250,
+            radius: 0,
+        }
+    }
+
+    /// Standard SubSpace (SVS) Javelin, from the ASSS `conf/svs` files.
+    pub fn svs_javelin() -> Self {
+        Self {
+            initial_rotation: 200,
+            maximum_rotation: 230,
+            initial_thrust: 15,
+            maximum_thrust: 17,
+            initial_speed: 2200,
+            maximum_speed: 3750,
+            radius: 0,
+        }
+    }
 }
 
 impl Default for ShipSettings {
-    /// Placeholder values for testing only. Real zones load their own
-    /// settings; replace these once the owner supplies reference `.cfg`s.
     fn default() -> Self {
-        Self {
-            initial_rotation: 200,
-            maximum_rotation: 300,
-            initial_thrust: 16,
-            maximum_thrust: 20,
-            initial_speed: 2000,
-            maximum_speed: 4000,
-            radius: 0,
-        }
+        Self::svs_warbird()
     }
 }
 
@@ -54,11 +70,28 @@ impl Default for ShipSettings {
 pub struct ArenaSettings {
     /// `Misc:BounceFactor`: on hitting a wall, velocity is multiplied by
     /// `16 / BounceFactor` (16 = no speed lost; higher = less bouncy).
-    pub bounce_factor: u32,
+    /// 0 is treated as 16.
+    pub bounce_factor: u16,
+}
+
+impl ArenaSettings {
+    /// Standard SubSpace (SVS) arena settings, from the ASSS `conf/svs` files.
+    pub fn svs() -> Self {
+        Self { bounce_factor: 22 }
+    }
+
+    /// Bounce factor with the "0 means 16" rule applied.
+    pub fn effective_bounce_factor(&self) -> i64 {
+        if self.bounce_factor == 0 {
+            16
+        } else {
+            self.bounce_factor as i64
+        }
+    }
 }
 
 impl Default for ArenaSettings {
     fn default() -> Self {
-        Self { bounce_factor: 16 }
+        Self::svs()
     }
 }

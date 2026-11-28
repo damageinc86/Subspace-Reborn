@@ -1,16 +1,23 @@
 //! Ship movement: thrust, rotation, speed limit and wall bounce.
 //!
-//! Order of one tick (matches the reference client behaviour):
-//! 1. read the facing direction (before this tick's rotation);
-//! 2. apply thrust (forward wins over nothing, backward is checked first);
-//! 3. apply rotation (left, then right);
-//! 4. cap total speed (the length of the velocity vector, not each axis);
-//! 5. move along x, bouncing off walls; then move along y, bouncing.
+//! One tick, in the same order as the integer reference client
+//! `nullspace-rs` (`player_simulation::integrate_player`, then
+//! `ShipController::update`):
+//!
+//! 1. **Move** along x, bouncing off walls; then along y, bouncing.
+//! 2. **Rotate**: left subtracts the rotation rate, right adds it.
+//! 3. **Thrust** along the (new) facing direction. Forward and backward are
+//!    applied independently, so holding both cancels out.
+//! 4. **Cap speed**: if the velocity vector is longer than the top speed it
+//!    is scaled down to it (the total, not each axis).
+//!
+//! So input held during a tick changes the velocity at the end of that tick,
+//! and the ship moves with it from the next tick on.
 
-use crate::map::{TileMap, MAP_TILES};
+use crate::map::TileMap;
 use crate::settings::{ArenaSettings, ShipSettings};
-use crate::trig::heading;
-use crate::{isqrt, MICRO_PER_PIXEL, ROTATION_FULL_TURN, TILE_PIXELS, VEL_SCALE};
+use crate::trig::scaled;
+use crate::{isqrt, ROTATION_FULL_TURN, UNITS_PER_PIXEL, UNITS_PER_TILE};
 
 /// Player controls held during one tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,27 +31,27 @@ pub struct Input {
 /// The moving state of one ship. See the crate docs for units.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Ship {
-    /// Position in micro-pixels.
+    /// Position in 1/1000 pixel.
     pub x: i64,
     pub y: i64,
-    /// Velocity in 1/1000 pixel per 10 s (= micro-pixels per tick).
+    /// Velocity in pixels per 10 s (= 1/1000 pixel per tick).
     pub vx: i64,
     pub vy: i64,
-    /// Facing in 1/40_000 of a turn, `0..40_000`.
-    pub rotation: u32,
-    /// Current rotation rate, thrust and top speed (initial values, raised
-    /// later by prizes).
-    pub rotation_rate: u32,
-    pub thrust: u32,
-    pub speed: u32,
+    /// Facing in 1/1000 direction step, `0..40_000`.
+    pub rotation: i64,
+    /// Current rotation rate, thrust and top speed (start at the initial
+    /// settings; prizes raise them later).
+    pub rotation_rate: u16,
+    pub thrust: u16,
+    pub speed: u16,
 }
 
 impl Ship {
     /// A stationary ship facing up at pixel position `(px, py)`.
     pub fn spawn(settings: &ShipSettings, px: i64, py: i64) -> Self {
         Self {
-            x: px * MICRO_PER_PIXEL,
-            y: py * MICRO_PER_PIXEL,
+            x: px * UNITS_PER_PIXEL,
+            y: py * UNITS_PER_PIXEL,
             vx: 0,
             vy: 0,
             rotation: 0,
@@ -57,19 +64,14 @@ impl Ship {
     /// Whole-pixel position (rounded down).
     pub fn pixel_pos(&self) -> (i64, i64) {
         (
-            self.x.div_euclid(MICRO_PER_PIXEL),
-            self.y.div_euclid(MICRO_PER_PIXEL),
+            self.x.div_euclid(UNITS_PER_PIXEL),
+            self.y.div_euclid(UNITS_PER_PIXEL),
         )
-    }
-
-    /// Velocity in the original unit (pixels per 10 s), rounded toward zero.
-    pub fn velocity(&self) -> (i64, i64) {
-        (self.vx / VEL_SCALE, self.vy / VEL_SCALE)
     }
 
     /// Facing direction `0..40` (0 = up, clockwise).
     pub fn direction(&self) -> u32 {
-        self.rotation / 1000
+        (self.rotation / 1000) as u32 % 40
     }
 }
 
@@ -81,42 +83,60 @@ pub fn step(
     arena: &ArenaSettings,
     map: &TileMap,
 ) {
-    // 1-2. Thrust along the facing direction from the start of the tick.
-    let (hx, hy) = heading(ship.direction());
-    let thrust = ship.thrust as i64;
-    if input.backward {
-        ship.vx -= thrust * hx;
-        ship.vy -= thrust * hy;
-    } else if input.forward {
-        ship.vx += thrust * hx;
-        ship.vy += thrust * hy;
-    }
-
-    // 3. Rotation.
-    let rate = ship.rotation_rate % ROTATION_FULL_TURN;
-    if input.left {
-        ship.rotation = (ship.rotation + ROTATION_FULL_TURN - rate) % ROTATION_FULL_TURN;
-    }
-    if input.right {
-        ship.rotation = (ship.rotation + rate) % ROTATION_FULL_TURN;
-    }
-
-    // 4. Speed cap on the velocity vector's length.
-    let max = ship.speed as i64 * VEL_SCALE;
-    let len_sq = (ship.vx as i128 * ship.vx as i128 + ship.vy as i128 * ship.vy as i128) as u128;
-    if len_sq > (max as u128) * (max as u128) {
-        let len = isqrt(len_sq) as i128;
-        if len > 0 {
-            ship.vx = (ship.vx as i128 * max as i128 / len) as i64;
-            ship.vy = (ship.vy as i128 * max as i128 / len) as i64;
-        }
-    }
-
-    // 5. Movement with wall collision, one axis at a time.
+    // 1. Movement with wall collision, one axis at a time.
     let radius = settings.radius_pixels();
-    let bounce = arena.bounce_factor.max(1) as i64;
+    let bounce = arena.effective_bounce_factor();
     move_axis(ship, Axis::X, radius, bounce, map);
     move_axis(ship, Axis::Y, radius, bounce, map);
+
+    // 2. Rotation.
+    let rate = ship.rotation_rate as i64;
+    if input.left {
+        ship.rotation -= rate;
+    }
+    if input.right {
+        ship.rotation += rate;
+    }
+    ship.rotation = ship.rotation.rem_euclid(ROTATION_FULL_TURN);
+
+    // 3. Thrust along the facing direction.
+    let thrust = ship.thrust as i64;
+    let direction = ship.direction();
+    if input.forward {
+        let (dx, dy) = scaled(direction, thrust);
+        ship.vx += dx;
+        ship.vy += dy;
+    }
+    if input.backward {
+        let (dx, dy) = scaled((direction + 20) % 40, thrust);
+        ship.vx += dx;
+        ship.vy += dy;
+    }
+
+    // 4. Speed cap.
+    cap_speed(ship, ship.speed as i64);
+}
+
+/// Scale the velocity down to `max` if it is longer, truncating each axis
+/// toward zero: `v' = trunc(v * max / |v|)`, computed exactly in integers.
+fn cap_speed(ship: &mut Ship, max: i64) {
+    let len_sq = (ship.vx * ship.vx + ship.vy * ship.vy) as u128;
+    let max = max.max(0) as u128;
+    if len_sq <= max * max {
+        return;
+    }
+    // trunc(|v| * max / sqrt(L)) = isqrt(floor((|v| * max)^2 / L)).
+    let scale = |v: i64| -> i64 {
+        let a = v.unsigned_abs() as u128 * max;
+        let q = isqrt(a * a / len_sq) as i64;
+        if v < 0 {
+            -q
+        } else {
+            q
+        }
+    };
+    ship.vx = scale(ship.vx);
+    ship.vy = scale(ship.vy);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -125,51 +145,44 @@ enum Axis {
     Y,
 }
 
-/// Move along one axis. On hitting a wall the move is undone, velocity on
-/// this axis is reversed, and both velocity components are multiplied by
-/// `16 / BounceFactor`. Returns whether a bounce happened.
-fn move_axis(ship: &mut Ship, axis: Axis, radius: i64, bounce: i64, map: &TileMap) -> bool {
-    let (pos, vel, other_pos) = match axis {
+/// Move along one axis. If the leading edge of the ship lands in a solid
+/// tile, the move is undone, velocity on this axis is reversed, and both
+/// components are multiplied by `16 / BounceFactor` (truncating).
+fn move_axis(ship: &mut Ship, axis: Axis, radius: i64, bounce: i64, map: &TileMap) {
+    let (pos, vel, other) = match axis {
         Axis::X => (ship.x, ship.vx, ship.y),
         Axis::Y => (ship.y, ship.vy, ship.x),
     };
     let new_pos = pos + vel;
+    let r = radius * UNITS_PER_PIXEL;
 
-    // Leading edge of the ship box, as a tile index.
-    let tile_micro = TILE_PIXELS * MICRO_PER_PIXEL;
-    let edge = if vel < 0 {
-        new_pos - radius * MICRO_PER_PIXEL
-    } else {
-        new_pos + radius * MICRO_PER_PIXEL
-    };
-    let check = edge.div_euclid(tile_micro);
+    // Leading edge (a stationary ship checks its positive side).
+    let edge = if vel >= 0 { new_pos + r } else { new_pos - r };
+    // Negative coordinates are outside the map (and so solid).
+    let check = if edge < 0 { -1 } else { edge / UNITS_PER_TILE };
 
-    // Tiles the ship box spans on the other axis (box is inclusive of the
-    // pixels from centre-radius to centre+radius).
-    let other_px = other_pos.div_euclid(MICRO_PER_PIXEL);
-    let first = (other_px - radius).div_euclid(TILE_PIXELS);
-    let last = (other_px + radius).div_euclid(TILE_PIXELS);
+    // Tiles spanned on the other axis. Truncating division, as the
+    // reference does; a negative start can only mean the map edge.
+    let first = (other - r) / UNITS_PER_TILE;
+    let last = (other + r) / UNITS_PER_TILE;
 
-    let collided = !(0..MAP_TILES).contains(&check)
-        || (first..=last).any(|t| match axis {
-            Axis::X => map.is_solid(check, t),
-            Axis::Y => map.is_solid(t, check),
-        });
+    let collided = (first..=last).any(|t| match axis {
+        Axis::X => map.is_solid(check, t),
+        Axis::Y => map.is_solid(t, check),
+    });
 
     let (v_axis, v_other) = match axis {
         Axis::X => (&mut ship.vx, &mut ship.vy),
         Axis::Y => (&mut ship.vy, &mut ship.vx),
     };
     if collided {
-        *v_axis = -*v_axis * 16 / bounce;
-        *v_other = *v_other * 16 / bounce;
-        true
+        *v_axis = (-*v_axis * 16) / bounce;
+        *v_other = (*v_other * 16) / bounce;
     } else {
         match axis {
             Axis::X => ship.x = new_pos,
             Axis::Y => ship.y = new_pos,
         }
-        false
     }
 }
 
@@ -178,23 +191,18 @@ mod tests {
     use super::*;
 
     const CENTER: i64 = 512 * 16; // middle of the map, in pixels
+    const PX: i64 = UNITS_PER_PIXEL;
 
+    /// Settings for tests: SVS Warbird with round numbers where it helps.
     fn settings() -> ShipSettings {
-        ShipSettings {
-            initial_rotation: 200,
-            maximum_rotation: 300,
-            initial_thrust: 16,
-            maximum_thrust: 20,
-            initial_speed: 2000,
-            maximum_speed: 4000,
-            radius: 0,
-        }
+        ShipSettings::svs_warbird() // rotation 210, thrust 16, speed 2010
     }
 
+    const NO_LOSS: ArenaSettings = ArenaSettings { bounce_factor: 16 };
+
     fn run(ship: &mut Ship, input: Input, ticks: u32, s: &ShipSettings, map: &TileMap) {
-        let arena = ArenaSettings::default();
         for _ in 0..ticks {
-            step(ship, input, s, &arena, map);
+            step(ship, input, s, &NO_LOSS, map);
         }
     }
 
@@ -212,15 +220,15 @@ mod tests {
     };
 
     #[test]
-    fn one_tick_of_thrust_adds_thrust_to_velocity() {
+    fn thrust_changes_velocity_then_ship_moves_next_tick() {
         let s = settings();
         let map = TileMap::empty();
         let mut ship = Ship::spawn(&s, CENTER, CENTER);
         run(&mut ship, FWD, 1, &s, &map);
-        // Facing up: thrust 16 means -16 pixels per 10 s on y.
-        assert_eq!(ship.velocity(), (0, -16));
-        // -16 px per 10 s moves 16/1000 px (16_000 micro-pixels) per tick.
-        assert_eq!(ship.y, CENTER * MICRO_PER_PIXEL - 16_000);
+        assert_eq!((ship.vx, ship.vy), (0, -16)); // facing up, thrust 16
+        assert_eq!(ship.y, CENTER * PX); // not moved yet
+        run(&mut ship, NONE, 1, &s, &map);
+        assert_eq!(ship.y, CENTER * PX - 16); // 16/1000 px
     }
 
     #[test]
@@ -228,23 +236,32 @@ mod tests {
         let s = settings();
         let map = TileMap::empty();
         let mut ship = Ship::spawn(&s, CENTER, CENTER);
-        ship.vx = 1000 * VEL_SCALE; // 1000 px / 10 s = 100 px / s
+        ship.vx = 1000; // 1000 px / 10 s = 100 px / s
         run(&mut ship, NONE, 100, &s, &map);
-        assert_eq!(ship.pixel_pos(), (CENTER + 100, CENTER));
-        assert_eq!(ship.x, (CENTER + 100) * MICRO_PER_PIXEL); // exact
+        assert_eq!(ship.x, (CENTER + 100) * PX); // exact
     }
 
     #[test]
     fn thrust_accumulates_until_speed_cap() {
-        let s = settings(); // thrust 16, speed 2000
+        let s = settings(); // thrust 16, speed 2010
         let map = TileMap::empty();
         let mut ship = Ship::spawn(&s, CENTER, CENTER);
         run(&mut ship, FWD, 100, &s, &map);
-        assert_eq!(ship.velocity(), (0, -1600));
-        // Distance: 16 + 32 + ... + 1600 (thousandths of a pixel) = 80.8 px.
-        assert_eq!(ship.y, CENTER * MICRO_PER_PIXEL - 80_800_000);
+        assert_eq!((ship.vx, ship.vy), (0, -1600));
+        // Moved with 0, 16, 32, ..., 1584: 16 * 4950 = 79_200 = 79.2 px.
+        assert_eq!(ship.y, CENTER * PX - 79_200);
         run(&mut ship, FWD, 100, &s, &map);
-        assert_eq!(ship.velocity(), (0, -2000));
+        assert_eq!((ship.vx, ship.vy), (0, -2010));
+    }
+
+    #[test]
+    fn diagonal_thrust_truncates_each_axis() {
+        let s = settings();
+        let map = TileMap::empty();
+        let mut ship = Ship::spawn(&s, CENTER, CENTER);
+        ship.rotation = 5000; // direction 5 = 45 degrees (up-right)
+        run(&mut ship, FWD, 1, &s, &map);
+        assert_eq!((ship.vx, ship.vy), (11, -11)); // trunc(16 * 0.7071)
     }
 
     #[test]
@@ -252,18 +269,30 @@ mod tests {
         let s = settings();
         let map = TileMap::empty();
         let mut ship = Ship::spawn(&s, CENTER, CENTER);
-        ship.rotation = 5000; // direction 5 = 45 degrees (up-right)
+        ship.rotation = 5000;
         run(&mut ship, FWD, 1000, &s, &map);
-        let (vx, vy) = (ship.vx, ship.vy);
-        let len = isqrt((vx * vx + vy * vy) as u128) as i64;
-        assert!((1_999_000..=2_000_000).contains(&len), "len={len}");
-        // Each axis is ~1414, well under 2000.
-        assert!((1400..1420).contains(&(vx / VEL_SCALE)));
-        assert!((-1420..-1400).contains(&(vy / VEL_SCALE)));
+        let len_sq = ship.vx * ship.vx + ship.vy * ship.vy;
+        assert!(len_sq <= 2010 * 2010 && len_sq > 2008 * 2008, "{ship:?}");
+        // Each axis is ~1421, well under 2010.
+        assert!((1415..=1422).contains(&ship.vx), "{ship:?}");
+        assert_eq!(ship.vy, -ship.vx);
     }
 
     #[test]
-    fn backward_thrust_pushes_the_other_way() {
+    fn speed_cap_exact_values() {
+        let mut ship = Ship::spawn(&settings(), CENTER, CENTER);
+        ship.vx = 3000;
+        ship.vy = 4000; // length 5000
+        cap_speed(&mut ship, 2000);
+        assert_eq!((ship.vx, ship.vy), (1200, 1600));
+        ship.vx = -1;
+        ship.vy = 2000; // just over: (-1 * 2000 / 2000.00025) truncates to 0
+        cap_speed(&mut ship, 2000);
+        assert_eq!((ship.vx, ship.vy), (0, 1999));
+    }
+
+    #[test]
+    fn backward_thrust_and_both_cancel() {
         let s = settings();
         let map = TileMap::empty();
         let mut ship = Ship::spawn(&s, CENTER, CENTER);
@@ -272,15 +301,14 @@ mod tests {
             ..NONE
         };
         run(&mut ship, back, 10, &s, &map);
-        assert_eq!(ship.velocity(), (0, 160));
-        // Backward wins when both are held.
+        assert_eq!((ship.vx, ship.vy), (0, 160));
         let both = Input {
             forward: true,
             backward: true,
             ..NONE
         };
         run(&mut ship, both, 10, &s, &map);
-        assert_eq!(ship.velocity(), (0, 320));
+        assert_eq!((ship.vx, ship.vy), (0, 160));
     }
 
     #[test]
@@ -301,7 +329,8 @@ mod tests {
 
     #[test]
     fn rotation_left_wraps_around() {
-        let s = settings(); // 200 = half a turn per second
+        let mut s = settings();
+        s.initial_rotation = 200; // half a turn per second
         let map = TileMap::empty();
         let mut ship = Ship::spawn(&s, CENTER, CENTER);
         let left = Input { left: true, ..NONE };
@@ -310,7 +339,6 @@ mod tests {
         assert_eq!(ship.direction(), 39);
         run(&mut ship, left, 49, &s, &map);
         assert_eq!(ship.direction(), 30); // quarter turn left: facing left
-                                          // Left and right together cancel.
         let both = Input {
             left: true,
             right: true,
@@ -321,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn thrust_uses_direction_from_start_of_tick() {
+    fn thrust_uses_direction_after_this_ticks_rotation() {
         let mut s = settings();
         s.initial_rotation = 1000; // one direction step per tick
         let map = TileMap::empty();
@@ -332,8 +360,9 @@ mod tests {
             ..NONE
         };
         run(&mut ship, fwd_right, 1, &s, &map);
-        assert_eq!(ship.velocity(), (0, -16)); // thrust went straight up
         assert_eq!(ship.direction(), 1);
+        // 9 degrees: trunc(16 * sin 9°) = 2, trunc(-16 * cos 9°) = -15.
+        assert_eq!((ship.vx, ship.vy), (2, -15));
     }
 
     /// A vertical wall of tiles at tile column `col`.
@@ -345,26 +374,33 @@ mod tests {
         map
     }
 
+    /// Ticks until the ship's x velocity turns negative.
+    fn ticks_until_bounce(
+        ship: &mut Ship,
+        s: &ShipSettings,
+        arena: &ArenaSettings,
+        map: &TileMap,
+    ) -> u32 {
+        let mut ticks = 0;
+        while ship.vx > 0 {
+            step(ship, NONE, s, arena, map);
+            ticks += 1;
+            assert!(ticks < 1000);
+        }
+        ticks
+    }
+
     #[test]
     fn wall_bounce_reverses_velocity() {
         let s = settings();
         let map = wall_column(520); // wall starts at pixel 8320
         let mut ship = Ship::spawn(&s, 8300, CENTER);
-        ship.vx = 1000 * VEL_SCALE;
-        ship.vy = 300 * VEL_SCALE;
-        // Right edge is at 8300 + 14 = 8314; it reaches 8320 after 6 px = 6 ticks.
-        let mut ticks = 0;
-        while ship.vx > 0 {
-            run(&mut ship, NONE, 1, &s, &map);
-            ticks += 1;
-            assert!(ticks < 100);
-        }
-        assert_eq!(ticks, 6);
-        // BounceFactor 16: no speed lost, x reversed, y kept.
-        assert_eq!(ship.velocity(), (-1000, 300));
-        // The x move into the wall was undone; the ship box never touched it.
-        let (px, _) = ship.pixel_pos();
-        assert!(px + 14 < 8320, "px={px}");
+        ship.vx = 1000;
+        ship.vy = 300;
+        // Right edge 8314 px; leading edge enters the wall after 6 px = 6 ticks.
+        assert_eq!(ticks_until_bounce(&mut ship, &s, &NO_LOSS, &map), 6);
+        assert_eq!((ship.vx, ship.vy), (-1000, 300)); // BounceFactor 16: no loss
+        assert_eq!(ship.x, 8305 * PX); // the 6th move was undone
     }
 
     #[test]
@@ -372,13 +408,33 @@ mod tests {
         let s = settings();
         let map = wall_column(520);
         let mut ship = Ship::spawn(&s, 8300, CENTER);
-        ship.vx = 1000 * VEL_SCALE;
-        ship.vy = 400 * VEL_SCALE;
+        ship.vx = 1000;
+        ship.vy = 400;
         let arena = ArenaSettings { bounce_factor: 32 };
-        while ship.vx > 0 {
-            step(&mut ship, NONE, &s, &arena, &map);
-        }
-        assert_eq!(ship.velocity(), (-500, 200));
+        ticks_until_bounce(&mut ship, &s, &arena, &map);
+        assert_eq!((ship.vx, ship.vy), (-500, 200));
+    }
+
+    #[test]
+    fn svs_bounce_factor_22_truncates() {
+        let s = settings();
+        let map = wall_column(520);
+        let mut ship = Ship::spawn(&s, 8300, CENTER);
+        ship.vx = 1000;
+        ship.vy = -300;
+        ticks_until_bounce(&mut ship, &s, &ArenaSettings::svs(), &map);
+        // -16000/22 = -727.27 -> -727; -4800/22 = -218.18 -> -218.
+        assert_eq!((ship.vx, ship.vy), (-727, -218));
+    }
+
+    #[test]
+    fn bounce_factor_zero_means_sixteen() {
+        let s = settings();
+        let map = wall_column(520);
+        let mut ship = Ship::spawn(&s, 8300, CENTER);
+        ship.vx = 1000;
+        ticks_until_bounce(&mut ship, &s, &ArenaSettings { bounce_factor: 0 }, &map);
+        assert_eq!(ship.vx, -1000);
     }
 
     #[test]
@@ -386,10 +442,10 @@ mod tests {
         let s = settings();
         let map = TileMap::empty();
         let mut ship = Ship::spawn(&s, 20, CENTER);
-        ship.vx = -1000 * VEL_SCALE;
+        ship.vx = -1000;
         run(&mut ship, NONE, 10, &s, &map);
         assert!(ship.vx > 0);
-        assert!(ship.pixel_pos().0 - 14 >= 0);
+        assert!(ship.x - 14 * PX >= 0);
     }
 
     #[test]
@@ -398,14 +454,9 @@ mod tests {
         s.radius = 6;
         let map = wall_column(520);
         let mut ship = Ship::spawn(&s, 8300, CENTER);
-        ship.vx = 1000 * VEL_SCALE;
-        let mut ticks = 0;
-        while ship.vx > 0 {
-            run(&mut ship, NONE, 1, &s, &map);
-            ticks += 1;
-        }
-        // Edge at 8306 reaches 8320 after 14 ticks.
-        assert_eq!(ticks, 14);
+        ship.vx = 1000;
+        // Edge at 8306 px reaches 8320 after 14 ticks.
+        assert_eq!(ticks_until_bounce(&mut ship, &s, &NO_LOSS, &map), 14);
     }
 
     /// Small deterministic pseudo-random generator (no dependencies).
@@ -438,7 +489,7 @@ mod tests {
 
     fn random_flight(seed: u64, ticks: u32) -> Vec<Ship> {
         let s = settings();
-        let arena = ArenaSettings { bounce_factor: 20 };
+        let arena = ArenaSettings::svs();
         let map = arena_map();
         let mut rng = Lcg(seed);
         let mut ship = Ship::spawn(&s, 490 * 16, 490 * 16);
@@ -463,14 +514,14 @@ mod tests {
     #[test]
     fn ship_never_overlaps_a_wall() {
         let map = arena_map();
+        let r = 14 * PX;
         for seed in 1..=5 {
             for ship in random_flight(seed, 6000) {
-                let (px, py) = ship.pixel_pos();
-                for ty in (py - 14).div_euclid(16)..=(py + 14).div_euclid(16) {
-                    for tx in (px - 14).div_euclid(16)..=(px + 14).div_euclid(16) {
+                for ty in (ship.y - r) / UNITS_PER_TILE..=(ship.y + r) / UNITS_PER_TILE {
+                    for tx in (ship.x - r) / UNITS_PER_TILE..=(ship.x + r) / UNITS_PER_TILE {
                         assert!(
                             !map.is_solid(tx, ty),
-                            "seed {seed}: ship at ({px},{py}) overlaps ({tx},{ty})"
+                            "seed {seed}: {ship:?} overlaps ({tx},{ty})"
                         );
                     }
                 }
