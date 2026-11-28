@@ -1,13 +1,15 @@
 //! Subspace Reborn game client.
 //!
 //! Milestone 2 (in progress): fly one ship on the SVS map, locally.
-//! Arrow keys fly; Esc then 1-8 (or click -= Ships =-) changes ship. The original graphics are built in; a
+//! Arrow keys fly; Esc then 1-8 (or click -= Ships =-) changes ship; type to
+//! chat, Enter sends. The original graphics are built in; a
 //! `graphics` folder next to the program overrides them (ship packs).
 
 // No extra console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod art;
+mod chat;
 mod game;
 mod ui;
 
@@ -107,7 +109,25 @@ async fn main() {
         ui::BitmapFont::new(&ui::tallfont()),
         load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid"),
         &ui::zones_frame(),
+        &ui::ticks(),
     );
+    let mut chat = chat::Chat::default();
+    chat.add(
+        chat::Kind::Arena,
+        "",
+        "Welcome to Subspace Reborn! Press Esc for the menus; type to chat.",
+    );
+    // Developer options for screenshots: SSR_CHAT="line|line" sends lines,
+    // SSR_TYPING="text" leaves text on the input line.
+    for line in std::env::var("SSR_CHAT")
+        .unwrap_or_default()
+        .split('|')
+        .filter(|l| !l.is_empty())
+    {
+        chat.input = line.to_owned();
+        chat.send("You");
+    }
+    chat.input = std::env::var("SSR_TYPING").unwrap_or_default();
     menu.open = dev.menu;
     let mut frame = 0u32;
 
@@ -122,9 +142,16 @@ async fn main() {
         if dev.autopilot {
             input = autopilot(game.tick);
         }
-        if let Some(ui::Action::ChangeShip(kind)) = menu.update() {
-            game.change_ship(kind);
+        match menu.update() {
+            Some(ui::Action::ChangeShip(kind)) => game.change_ship(kind),
+            Some(ui::Action::ReturnToHangar) => chat.add(
+                chat::Kind::Arena,
+                "",
+                "The Hangar (Hangar 18) is coming in a later milestone.",
+            ),
+            None => {}
         }
+        chat.update(!menu.selectable(), "You");
 
         // Physics at exactly 100 ticks per second.
         let dt = if dev.screenshot.is_some() {
@@ -144,6 +171,14 @@ async fn main() {
         draw_tiles(&game.map, &tiles_tex, cam, TileLayer::OverShips);
         draw_radar(&game, &radar_tex);
         draw_hud(&game, &art, &font);
+        // Chat sits just above the menu bar, left of the radar.
+        chat.draw(
+            &menu.font,
+            screen_height() - 32.0,
+            screen_width() - 230.0,
+            menu.selectable(),
+            game.tick,
+        );
         menu.draw();
 
         frame += 1;

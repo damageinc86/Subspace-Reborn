@@ -203,13 +203,24 @@ Mockups in `docs/mockups/` (made by the owner in Photoshop):
   screen.
 - **Built (2026-11-28, Milestone 2):** the in-game menu bar at 1:1 mockup
   pixel sizes along the bottom centre: rounded 3-pixel grey "tube" frames,
-  dark green inside, "ESC+#"/"ESC+A" hints. Each button opens its pop-up
-  by mouse click or keyboard: Esc opens Ships; with a menu open, 1-8 pick a
-  ship, A/Z/H open Arenas/Zones/To Hangar, Esc closes. Lists use the
-  original `tallfont.bm2`. Zones uses the stone frame cut from the mockup
-  (`assets/ui/zones-frame.png`). Arenas, Zones and To Hangar show
-  placeholder text until their milestones. (Plain 1-8 without Esc no
-  longer changes ship, as in Continuum.)
+  dark green inside, "ESC+#"/"ESC+A" hints. Lists use the original
+  `tallfont.bm2`; Zones uses the stone frame cut from the mockup
+  (`assets/ui/zones-frame.png`).
+- **Keyboard (owner's spec, 2026-11-28):** Esc switches the bar into
+  "selectable" mode and expands Ships; all flying and in-game action carry
+  on. While selectable: 1-8 change ship; A expands Arenas; Z Zones; H To
+  Hangar, which asks "Return to hangar?" with Yes/No and the roster's red
+  tick (`spectate.bm2` frame 0) moved by PgUp/PgDn, Enter confirms
+  (default No). Esc returns to Ships, or closes when Ships is open. Buttons
+  and list lines also work by mouse. Outside selectable mode the keyboard
+  types into chat. Arenas/Zones/Hangar show placeholders until their
+  milestones.
+- **Chat:** Continuum style, following nullspace-rs: input line just above
+  the menu bar with blinking cursor; messages above ("Name> text", names
+  right-aligned in 10 characters); 8 lines normally, up to 3/4 of the
+  screen while the menus are open; word wrap; colours public blue, team
+  yellow, frequency/private/zone green, channel red; prefixes `'` `//`
+  `"` `;` `:name:` `/`, `?`/`*` commands. Local only until Milestone 3.
 - **Fonts**: menu labels in *Squarish Sans CT* (OFL Bank Gothic revival,
   owner approved after a side-by-side comparison); text in the CP437 8x16
   PC font. See `assets/fonts/README.md`.

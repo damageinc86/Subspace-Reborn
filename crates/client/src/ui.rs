@@ -2,9 +2,12 @@
 //! (`docs/mockups/`). Sizes and colours are measured from the 1920 x 1080
 //! mockup and drawn at 1:1 pixels, centred along the bottom of the screen.
 //!
-//! Open a menu by clicking its button or with Esc shortcuts:
-//! Esc opens the Ships menu; with any menu open, 1-8 pick a ship, A opens
-//! Arenas, Z Zones, H To Hangar, and Esc closes.
+//! Esc switches the bar into "selectable" mode and opens Ships; flying (and
+//! everything else in game) carries on. While selectable: 1-8 pick a ship,
+//! A expands Arenas, Z Zones, H To Hangar ("Return to hangar?" with a red
+//! tick moved by PgUp/PgDn, Enter to confirm); Esc returns to Ships, or
+//! closes when Ships is already open. Buttons also open by mouse click.
+//! Outside selectable mode the keyboard types into chat.
 
 use crate::art::{self, Rgba};
 use macroquad::prelude::*;
@@ -30,7 +33,9 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color {
 pub enum TextColour {
     White = 0,
     Green = 1,
+    Blue = 2,
     Yellow = 4,
+    Red = 6,
 }
 
 /// The original Continuum 8 x 12 pixel font (`tallfont.bm2`).
@@ -88,6 +93,7 @@ pub enum Menu {
 /// What the player asked for this frame.
 pub enum Action {
     ChangeShip(ShipKind),
+    ReturnToHangar,
 }
 
 /// A button's place, relative to the screen's bottom centre, from the
@@ -142,26 +148,43 @@ const BOTTOM_GAP: f32 = 5.0;
 const ZONES_ART_LEFT: f32 = -80.0;
 
 pub struct MenuBar {
+    /// The expanded menu; `Some` means the bar is in selectable mode.
     pub open: Option<Menu>,
-    font: BitmapFont,
+    /// "Return to hangar?" answer under the red tick (true = Yes).
+    pub hangar_yes: bool,
+    pub font: BitmapFont,
+    tick: Texture2D,
     label_font: Font,
     zones_art: Texture2D,
 }
 
 impl MenuBar {
-    pub fn new(font: BitmapFont, label_font: Font, zones_art: &Rgba) -> Self {
-        let zones_art_tex = Texture2D::from_rgba8(
-            zones_art.width as u16,
-            zones_art.height as u16,
-            &zones_art.pixels,
-        );
-        zones_art_tex.set_filter(FilterMode::Nearest);
+    pub fn new(font: BitmapFont, label_font: Font, zones_art: &Rgba, ticks: &Rgba) -> Self {
+        let tex = |img: &Rgba| {
+            let t = Texture2D::from_rgba8(img.width as u16, img.height as u16, &img.pixels);
+            t.set_filter(FilterMode::Nearest);
+            t
+        };
         Self {
             open: None,
+            hangar_yes: false,
             font,
+            tick: tex(ticks),
             label_font,
-            zones_art: zones_art_tex,
+            zones_art: tex(zones_art),
         }
+    }
+
+    /// True while the keyboard belongs to the menus (not to chat).
+    pub fn selectable(&self) -> bool {
+        self.open.is_some()
+    }
+
+    fn open_menu(&mut self, menu: Menu) {
+        if menu == Menu::Hangar && self.open != Some(Menu::Hangar) {
+            self.hangar_yes = false;
+        }
+        self.open = Some(menu);
     }
 
     fn button_rect(slot: &Slot) -> Rect {
@@ -188,11 +211,11 @@ impl MenuBar {
     pub fn update(&mut self) -> Option<Action> {
         let mut action = None;
         if is_key_pressed(KeyCode::Escape) {
-            self.open = if self.open.is_some() {
-                None
+            if self.open == Some(Menu::Ships) {
+                self.open = None;
             } else {
-                Some(Menu::Ships)
-            };
+                self.open_menu(Menu::Ships);
+            }
         } else if self.open.is_some() {
             const SHIP_KEYS: [KeyCode; 8] = [
                 KeyCode::Key1,
@@ -216,7 +239,21 @@ impl MenuBar {
                 (KeyCode::H, Menu::Hangar),
             ] {
                 if is_key_pressed(key) {
-                    self.open = Some(menu);
+                    self.open_menu(menu);
+                }
+            }
+            if self.open == Some(Menu::Hangar) {
+                if is_key_pressed(KeyCode::PageUp) {
+                    self.hangar_yes = true;
+                }
+                if is_key_pressed(KeyCode::PageDown) {
+                    self.hangar_yes = false;
+                }
+                if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter) {
+                    if self.hangar_yes {
+                        action = Some(Action::ReturnToHangar);
+                    }
+                    self.open = None;
                 }
             }
         }
@@ -359,20 +396,30 @@ impl MenuBar {
                 );
             }
             Menu::Hangar => {
-                self.font.draw("The Hangar", tx, ty, TextColour::Green);
                 self.font
-                    .draw("(Hangar 18) is", tx, ty + BitmapFont::H, TextColour::White);
+                    .draw("Return to hangar?", tx, ty, TextColour::Green);
+                for (i, (answer, yes)) in [("Yes", true), ("No", false)].into_iter().enumerate() {
+                    let y = ty + (2 + i) as f32 * BitmapFont::H;
+                    self.font.draw(answer, tx + 14.0, y, TextColour::White);
+                    if self.hangar_yes == yes {
+                        // The roster's red selection tick (spectate.bm2, frame 0).
+                        draw_texture_ex(
+                            &self.tick,
+                            tx + 2.0,
+                            y + 2.0,
+                            WHITE,
+                            DrawTextureParams {
+                                source: Some(Rect::new(0.0, 0.0, 8.0, 8.0)),
+                                ..Default::default()
+                            },
+                        );
+                    }
+                }
                 self.font.draw(
-                    "coming in a",
+                    "PgUp/PgDn, Enter",
                     tx,
-                    ty + 2.0 * BitmapFont::H,
-                    TextColour::White,
-                );
-                self.font.draw(
-                    "later milestone.",
-                    tx,
-                    ty + 3.0 * BitmapFont::H,
-                    TextColour::White,
+                    ty + 5.0 * BitmapFont::H,
+                    TextColour::Green,
                 );
             }
             Menu::Zones => {}
@@ -398,6 +445,14 @@ fn tube_frame(r: Rect, fill: Color) {
 /// Decode the built-in menu art.
 pub fn zones_frame() -> Rgba {
     art::decode(include_bytes!("../../../assets/ui/zones-frame.png")).expect("built-in zone frame")
+}
+
+/// Decode the built-in roster ticks (`spectate.bm2`, 11 frames of 8 x 8).
+pub fn ticks() -> Rgba {
+    let mut img = art::decode(include_bytes!("../../../assets/graphics/spectate.bm2"))
+        .expect("built-in ticks");
+    img.black_to_transparent();
+    img
 }
 
 /// Decode the built-in text font.

@@ -130,6 +130,11 @@ Done since the last entry:
 - Weapon/HUD graphics and original sounds stored in `assets/` for M4.
 - Screenshots: `docs/screenshots/menus-*.png`.
 
+- Owner's keyboard spec for the menus built (Esc selectable mode, A/Z/H,
+  hangar Yes/No with red tick and PgUp/PgDn) and Continuum-style chat
+  (local only). Dev options SSR_MENU, SSR_WINDOW, SSR_CHAT, SSR_TYPING.
+  46 tests.
+
 Next: Milestone 4 (prizes and weapons), phase 1 (energy, recharge,
 afterburner, death/respawn, energy bar). Plan in `docs/DESIGN.md`.
 Reference repos to fetch: github.com/plushmonkey/nullspace-rs and

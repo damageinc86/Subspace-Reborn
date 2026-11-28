@@ -1,0 +1,308 @@
+//! Continuum-style chat, following the nullspace-rs client: an input line at
+//! the bottom left with a blinking cursor, messages above it ("Name> text"
+//! with the name right-aligned in a 10-character column), colour by kind,
+//! word wrapping, 8 lines normally and up to three quarters of the screen
+//! while the menus are open.
+//!
+//! Prefixes as in Continuum: `'` or `//` team, `"` frequency, `;` channel,
+//! `:name:` private, `/` private to the selected player, `?` and `*`
+//! commands. Until the server exists (Milestone 3) messages are only shown
+//! locally.
+
+use crate::ui::{BitmapFont, TextColour};
+use macroquad::prelude::*;
+
+const MAX_HISTORY: usize = 64;
+const MAX_INPUT: usize = 250;
+/// Width of the name column, in characters.
+const NAME_LEN: usize = 10;
+/// Lines shown normally.
+const NORMAL_LINES: usize = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Public,
+    Team,
+    Frequency,
+    Private,
+    Channel,
+    /// Messages from the zone/arena (green, no name).
+    Arena,
+}
+
+impl Kind {
+    /// Kind of a message being typed, from its first characters.
+    pub fn of_input(input: &str) -> Kind {
+        let b = input.as_bytes();
+        match b.first() {
+            Some(b'\'') => Kind::Team,
+            Some(b'/') if b.get(1) == Some(&b'/') => Kind::Team,
+            Some(b'/') => Kind::Private,
+            Some(b':') if input[1..].contains(':') => Kind::Private,
+            Some(b';') => Kind::Channel,
+            Some(b'"') => Kind::Frequency,
+            _ => Kind::Public,
+        }
+    }
+
+    fn text_colour(self) -> TextColour {
+        match self {
+            Kind::Public => TextColour::Blue,
+            Kind::Team => TextColour::Yellow,
+            Kind::Frequency | Kind::Private | Kind::Arena => TextColour::Green,
+            Kind::Channel => TextColour::Red,
+        }
+    }
+
+    fn name_colour(self) -> TextColour {
+        match self {
+            Kind::Team => TextColour::Yellow,
+            Kind::Frequency | Kind::Private => TextColour::Green,
+            _ => TextColour::Blue,
+        }
+    }
+
+    fn input_colour(self) -> TextColour {
+        match self {
+            Kind::Team => TextColour::Yellow,
+            Kind::Private => TextColour::Green,
+            Kind::Channel => TextColour::Red,
+            _ => TextColour::White,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Message {
+    pub kind: Kind,
+    pub sender: String,
+    pub text: String,
+}
+
+#[derive(Default)]
+pub struct Chat {
+    pub input: String,
+    pub messages: Vec<Message>,
+    backspace_held: f32,
+}
+
+/// Split `text` into lines of at most `width` characters, breaking at
+/// spaces where possible (as the reference client does).
+pub fn wrap(text: &str, width: usize) -> Vec<&str> {
+    let mut out = Vec::new();
+    if width == 0 || text.is_empty() {
+        out.push(text);
+        return out;
+    }
+    let b = text.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let mut end = (i + width).min(b.len());
+        if end < b.len() {
+            let mut j = end;
+            while j > i && b[j] != b' ' {
+                j -= 1;
+            }
+            if j > i {
+                end = j;
+            }
+        }
+        out.push(text[i..end].trim());
+        i = end;
+        // Start the next line after the space it broke at.
+        while i < b.len() && b[i] == b' ' {
+            i += 1;
+        }
+    }
+    out
+}
+
+impl Chat {
+    pub fn add(&mut self, kind: Kind, sender: &str, text: &str) {
+        self.messages.push(Message {
+            kind,
+            sender: sender.to_owned(),
+            text: text.to_owned(),
+        });
+        if self.messages.len() > MAX_HISTORY {
+            self.messages.remove(0);
+        }
+    }
+
+    /// Typing (call every frame). `typing` is false while the menus take the
+    /// keyboard; typed characters are then thrown away.
+    pub fn update(&mut self, typing: bool, me: &str) {
+        let mut chars = Vec::new();
+        while let Some(c) = get_char_pressed() {
+            chars.push(c);
+        }
+        if !typing {
+            return;
+        }
+        for c in chars {
+            if (' '..='~').contains(&c) && self.input.len() < MAX_INPUT {
+                self.input.push(c);
+            }
+        }
+        // Backspace, with key repeat; Ctrl+Backspace clears the line.
+        if is_key_down(KeyCode::Backspace) {
+            let ctrl = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+            if is_key_pressed(KeyCode::Backspace) {
+                if ctrl {
+                    self.input.clear();
+                } else {
+                    self.input.pop();
+                }
+                self.backspace_held = 0.0;
+            } else {
+                self.backspace_held += get_frame_time();
+                if self.backspace_held > 0.45 {
+                    self.input.pop();
+                    self.backspace_held -= 0.04;
+                }
+            }
+        }
+        if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter) {
+            self.send(me);
+        }
+    }
+
+    /// Send the typed line (shown locally until the server exists).
+    pub fn send(&mut self, me: &str) {
+        let line = std::mem::take(&mut self.input);
+        if line.trim().is_empty() {
+            return;
+        }
+        if line.starts_with('?') || line.starts_with('*') {
+            self.add(
+                Kind::Arena,
+                "",
+                &format!(
+                    "Commands like {} arrive with the server (Milestone 3).",
+                    line.split(' ').next().unwrap_or("")
+                ),
+            );
+            return;
+        }
+        let kind = Kind::of_input(&line);
+        let text = match kind {
+            Kind::Team if line.starts_with("//") => &line[2..],
+            Kind::Private if line.starts_with(':') => {
+                line[1..].split_once(':').map_or("", |(_, t)| t)
+            }
+            Kind::Team | Kind::Private | Kind::Channel | Kind::Frequency => &line[1..],
+            _ => &line[..],
+        };
+        self.add(kind, me, text.trim_start());
+    }
+
+    /// Draw the input line at `bottom` (top of the line below it) and the
+    /// messages above it, within `width` pixels from the left edge.
+    pub fn draw(&self, font: &BitmapFont, bottom: f32, width: f32, full: bool, tick: u64) {
+        let (fw, fh) = (BitmapFont::W, BitmapFont::H);
+        let left = 2.0;
+        let mut y = bottom - fh;
+        if !self.input.is_empty() {
+            let colour = Kind::of_input(&self.input).input_colour();
+            let lines = wrap(&self.input, (width / fw) as usize);
+            for (i, line) in lines.iter().enumerate().rev() {
+                font.draw(line, left, y, colour);
+                if i == lines.len() - 1 && (tick / 30).is_multiple_of(2) {
+                    draw_rectangle(left + line.len() as f32 * fw, y, 1.0, fh, WHITE);
+                }
+                y -= fh;
+            }
+        }
+        let max_lines = if full {
+            (((screen_height() - fh) * 3.0 / 4.0) / fh) as usize
+        } else {
+            NORMAL_LINES
+        };
+        let mut shown = 0;
+        for m in self.messages.iter().rev() {
+            if shown >= max_lines {
+                break;
+            }
+            if m.kind == Kind::Arena {
+                for line in wrap(&m.text, (width / fw) as usize).iter().rev() {
+                    font.draw(line, left, y, m.kind.text_colour());
+                    y -= fh;
+                    shown += 1;
+                }
+                continue;
+            }
+            let name: String = m.sender.chars().take(NAME_LEN).collect();
+            let name_x = left + (NAME_LEN - name.len()) as f32 * fw;
+            let text_x = name_x + (name.len() + 2) as f32 * fw;
+            let lines = wrap(&m.text, ((left + width - text_x) / fw) as usize);
+            for line in lines.iter().rev() {
+                font.draw(&name, name_x, y, m.kind.name_colour());
+                font.draw(
+                    "> ",
+                    name_x + name.len() as f32 * fw,
+                    y,
+                    m.kind.name_colour(),
+                );
+                font.draw(line, text_x, y, m.kind.text_colour());
+                y -= fh;
+                shown += 1;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefixes_pick_the_kind() {
+        assert_eq!(Kind::of_input("hello"), Kind::Public);
+        assert_eq!(Kind::of_input("'go team"), Kind::Team);
+        assert_eq!(Kind::of_input("//go team"), Kind::Team);
+        assert_eq!(Kind::of_input("/hi you"), Kind::Private);
+        assert_eq!(Kind::of_input(":bob:hi"), Kind::Private);
+        assert_eq!(Kind::of_input(":not private"), Kind::Public);
+        assert_eq!(Kind::of_input(";1;hi"), Kind::Channel);
+        assert_eq!(Kind::of_input("\"freq"), Kind::Frequency);
+    }
+
+    #[test]
+    fn wrapping_breaks_at_spaces() {
+        assert_eq!(wrap("one two three", 7), ["one two", "three"]);
+        assert_eq!(wrap("one two three", 5), ["one", "two", "three"]);
+        assert_eq!(wrap("abcdefghij", 4), ["abcd", "efgh", "ij"]);
+        assert_eq!(wrap("", 10), [""]);
+    }
+
+    #[test]
+    fn sending_strips_prefixes_and_keeps_history_bounded() {
+        let mut chat = Chat {
+            input: "//attack!".into(),
+            ..Chat::default()
+        };
+        chat.send("me");
+        assert_eq!(
+            chat.messages[0],
+            Message {
+                kind: Kind::Team,
+                sender: "me".into(),
+                text: "attack!".into()
+            }
+        );
+        chat.input = ":bob:psst".into();
+        chat.send("me");
+        assert_eq!(
+            (chat.messages[1].kind, chat.messages[1].text.as_str()),
+            (Kind::Private, "psst")
+        );
+        chat.input = "?help".into();
+        chat.send("me");
+        assert_eq!(chat.messages[2].kind, Kind::Arena);
+        for i in 0..100 {
+            chat.add(Kind::Public, "x", &i.to_string());
+        }
+        assert_eq!(chat.messages.len(), MAX_HISTORY);
+        assert!(chat.input.is_empty());
+    }
+}
