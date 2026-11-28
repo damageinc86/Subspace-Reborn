@@ -58,7 +58,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "client"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "image 0.25.10",
  "macroquad",
@@ -91,7 +91,7 @@ dependencies = [
 
 [[package]]
 name = "directory"
-version = "0.1.0"
+version = "0.0.1"
 
 [[package]]
 name = "equivalent"
@@ -269,7 +269,7 @@ checksum = "e1bcdd74c20ad5d95aacd60ef9ba40fdf77f767051040541df557b7a9b2a2121"
 
 [[package]]
 name = "net"
-version = "0.1.0"
+version = "0.0.1"
 
 [[package]]
 name = "num-traits"
@@ -329,11 +329,11 @@ checksum = "5a651516ddc9168ebd67b24afd085a718be02f8858fe406591b013d101ce2f40"
 
 [[package]]
 name = "server"
-version = "0.1.0"
+version = "0.0.1"
 
 [[package]]
 name = "sim"
-version = "0.1.0"
+version = "0.0.1"
 
 [[package]]
 name = "simd-adler32"

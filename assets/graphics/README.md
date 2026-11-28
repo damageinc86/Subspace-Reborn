@@ -15,6 +15,15 @@ overrides any of them (ship packs, custom tilesets).
 | `over4.bm2` | space station (219, 6x6) | 5 x 2, 96 px | 10 frames / 100 ticks |
 | `over5.bm2` | wormhole (220, 5x5) | 4 x 6, 80 px | 24 frames / 250 ticks |
 | `goal.bm2` | goal (172) | 9 x 2, 16 px (row 0 own team, row 1 enemy) | 9 frames / 50 ticks |
+| `tallfont.bm2` | text font (menus, lists) | 48 x 16 characters of 8 x 12 px; chars 32-127, 2 rows per colour, 8 colours: white, green, blue, red, yellow, purple, orange, pink | - |
 | `flag.bm2` | flag (170) | 10 x 2, 16 px | 10 frames / 100 ticks |
 
 Pure black is see-through. Timings follow the nullspace-rs reference client.
+
+Also stored for Milestone 4 (weapons, prizes, HUD), layouts to be confirmed
+when they are wired in: `bullets`, `bombs`, `mines`, `shrapnel`,
+`explode0/1/2`, `empburst`, `repel`, `rocket`, `prizes`, `exhaust`, `warp`,
+`spark`, `trail`, `wall` (bricks), `turret`, `turret2`, `shield`, `super`,
+`bombflsh`, `warppnt`, `powerb`, `colors`, `engyfont`, `hlthbar`,
+`dropflag`, `icondoor`, `Icons`, `gradient`, `spectate`, `king`, `kingex`,
+`ssshield`, `led`, `radarh`, `radarv`, `disp`, `damage` (all `.bm2`).

@@ -172,6 +172,15 @@ Mockups in `docs/mockups/` (made by the owner in Photoshop):
 - **Bezel mode** (option): the play area is framed by decorative art
   (planets, comet) on a wide screen; without bezel the play area fills the
   screen.
+- **Built (2026-11-28, Milestone 2):** the in-game menu bar at 1:1 mockup
+  pixel sizes along the bottom centre: rounded 3-pixel grey "tube" frames,
+  dark green inside, "ESC+#"/"ESC+A" hints. Each button opens its pop-up
+  by mouse click or keyboard: Esc opens Ships; with a menu open, 1-8 pick a
+  ship, A/Z/H open Arenas/Zones/To Hangar, Esc closes. Lists use the
+  original `tallfont.bm2`. Zones uses the stone frame cut from the mockup
+  (`assets/ui/zones-frame.png`). Arenas, Zones and To Hangar show
+  placeholder text until their milestones. (Plain 1-8 without Esc no
+  longer changes ship, as in Continuum.)
 - **Fonts**: menu labels in *Squarish Sans CT* (OFL Bank Gothic revival,
   owner approved after a side-by-side comparison); text in the CP437 8x16
   PC font. See `assets/fonts/README.md`.
@@ -213,6 +222,10 @@ editor; a dependency-free deterministic `sim` crate can be tested headlessly;
 the server cross-compiles to a single small Linux binary for VPS hosting.
 
 ## Releases
+
+Version numbers start at 0.0.1 and count up (owner, 2026-11-28: many test
+releases expected). The owner publishes each release on GitHub as
+`v0.0.N`; the workspace version in `Cargo.toml` should match.
 
 GitHub Actions builds Windows, macOS and Linux binaries when a release is
 published on GitHub (the owner creates it on the website; Claude's

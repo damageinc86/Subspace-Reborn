@@ -1,7 +1,7 @@
 //! Subspace Reborn game client.
 //!
 //! Milestone 2 (in progress): fly one ship on the SVS map, locally.
-//! Arrow keys fly, 1-8 change ship. The original graphics are built in; a
+//! Arrow keys fly; Esc then 1-8 (or click -= Ships =-) changes ship. The original graphics are built in; a
 //! `graphics` folder next to the program overrides them (ship packs).
 
 // No extra console window on Windows in release builds.
@@ -9,6 +9,7 @@
 
 mod art;
 mod game;
+mod ui;
 
 use art::{animation_frame, Art, Object, Source};
 use game::Game;
@@ -21,9 +22,7 @@ const MAP_BYTES: &[u8] = include_bytes!("../../../assets/maps/svs.lvl");
 const MENU_FONT: &[u8] = include_bytes!("../../../assets/fonts/SquarishSansCT-RegularSC.ttf");
 
 /// Colours from the owner's menu mockup.
-const PANEL: Color = Color::new(10.0 / 255.0, 25.0 / 255.0, 10.0 / 255.0, 0.92);
 const MENU_TEXT: Color = Color::new(103.0 / 255.0, 238.0 / 255.0, 88.0 / 255.0, 1.0);
-const MENU_DIM: Color = Color::new(50.0 / 255.0, 110.0 / 255.0, 45.0 / 255.0, 1.0);
 const EDGES: [Color; 3] = [
     Color::new(132.0 / 255.0, 132.0 / 255.0, 132.0 / 255.0, 1.0),
     Color::new(107.0 / 255.0, 99.0 / 255.0, 99.0 / 255.0, 1.0),
@@ -32,10 +31,18 @@ const EDGES: [Color; 3] = [
 const NAME_YELLOW: Color = Color::new(1.0, 0.85, 0.25, 1.0);
 
 fn window_conf() -> Conf {
+    // Developer option SSR_WINDOW=1920x1080 (for screenshots).
+    let (w, h) = std::env::var("SSR_WINDOW")
+        .ok()
+        .and_then(|v| {
+            let (w, h) = v.split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        })
+        .unwrap_or((1280, 720));
     Conf {
         window_title: "Subspace Reborn".to_owned(),
-        window_width: 1280,
-        window_height: 720,
+        window_width: w,
+        window_height: h,
         window_resizable: true,
         ..Default::default()
     }
@@ -51,6 +58,7 @@ fn texture(img: &art::Rgba) -> Texture2D {
 /// screenshots; players never need them).
 struct DevOptions {
     autopilot: bool,
+    menu: Option<ui::Menu>,
     screenshot: Option<(String, u32)>,
     start: Option<(i64, i64)>,
 }
@@ -65,8 +73,16 @@ impl DevOptions {
             let (x, y) = v.split_once(',')?;
             Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
         });
+        let menu = match std::env::var("SSR_MENU").as_deref() {
+            Ok("ships") => Some(ui::Menu::Ships),
+            Ok("arenas") => Some(ui::Menu::Arenas),
+            Ok("zones") => Some(ui::Menu::Zones),
+            Ok("hangar") => Some(ui::Menu::Hangar),
+            _ => None,
+        };
         Self {
             autopilot: std::env::var("SSR_AUTOPILOT").is_ok(),
+            menu,
             screenshot,
             start,
         }
@@ -87,6 +103,12 @@ async fn main() {
         Some(tile) => Game::new_at(map, tile),
         None => Game::new(map),
     };
+    let mut menu = ui::MenuBar::new(
+        ui::BitmapFont::new(&ui::tallfont()),
+        load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid"),
+        &ui::zones_frame(),
+    );
+    menu.open = dev.menu;
     let mut frame = 0u32;
 
     loop {
@@ -100,22 +122,8 @@ async fn main() {
         if dev.autopilot {
             input = autopilot(game.tick);
         }
-        for (i, key) in [
-            KeyCode::Key1,
-            KeyCode::Key2,
-            KeyCode::Key3,
-            KeyCode::Key4,
-            KeyCode::Key5,
-            KeyCode::Key6,
-            KeyCode::Key7,
-            KeyCode::Key8,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if is_key_pressed(key) {
-                game.change_ship(ShipKind::ALL[i]);
-            }
+        if let Some(ui::Action::ChangeShip(kind)) = menu.update() {
+            game.change_ship(kind);
         }
 
         // Physics at exactly 100 ticks per second.
@@ -136,7 +144,7 @@ async fn main() {
         draw_tiles(&game.map, &tiles_tex, cam, TileLayer::OverShips);
         draw_radar(&game, &radar_tex);
         draw_hud(&game, &art, &font);
-        draw_menu_bar(&font);
+        menu.draw();
 
         frame += 1;
         if let Some((path, at)) = &dev.screenshot {
@@ -426,38 +434,4 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
         14,
         GRAY,
     );
-}
-
-/// The bottom menu bar from the owner's in-game mockup. Only Ships works
-/// so far (keys 1-8); the others light up in later milestones.
-fn draw_menu_bar(font: &Font) {
-    let labels = [
-        "-= Ships =-",
-        "-= Arenas =-",
-        "-= Zones =-",
-        "-= To Hangar =-",
-    ];
-    let (w, h, gap) = (190.0, 26.0, 40.0);
-    let total = labels.len() as f32 * w + (labels.len() - 1) as f32 * gap;
-    let x0 = ((screen_width() - total) / 2.0).round();
-    let y = screen_height() - h - 10.0;
-    for (i, label) in labels.iter().enumerate() {
-        let x = x0 + i as f32 * (w + gap);
-        for (j, c) in EDGES.iter().enumerate() {
-            let j = j as f32;
-            draw_rectangle_lines(x + j, y + j, w - 2.0 * j, h - 2.0 * j, 1.0, *c);
-        }
-        draw_rectangle(x + 3.0, y + 3.0, w - 6.0, h - 6.0, PANEL);
-        let color = if i == 0 { MENU_TEXT } else { MENU_DIM };
-        let dim = measure_text(label, Some(font), 15, 1.0);
-        text(
-            font,
-            label,
-            (x + (w - dim.width) / 2.0).round(),
-            (y + h / 2.0 + dim.offset_y / 2.0).round(),
-            15,
-            color,
-        );
-    }
-    text(font, "1-8", x0 + w / 2.0 - 10.0, y - 6.0, 13, MENU_DIM);
 }
