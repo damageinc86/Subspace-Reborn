@@ -62,6 +62,8 @@ Done:
   `.lvl` loader (`TileMap::from_lvl`, tiles only) and `tests/zones.rs`:
   every ship of all 14 files flown on the SVS map, starting and upgraded
   (214 flights, ~3000 bounces) - all pass (31 tests in total).
+- Owner's menu mockups saved in `docs/mockups/` and described in
+  `docs/DESIGN.md` ("Look and menus"); CP437 font in `assets/fonts/`.
 
 Next:
 - Owner: the rest of the archive (maps, settings, ship sets, tile sets).
@@ -69,8 +71,11 @@ Next:
 - Milestone 2 map loader: use `testdata/svs/svs.lvl` as its first test.
 
 Open questions:
-- Which settings did the original read as signed 16-bit (e.g.
-  `BombThrust=64536`, negative `Gravity`)? Needed for Milestone 4.
+- Exact list of settings the original read as signed 16-bit (owner:
+  negatives are real, e.g. negative BulletSpeed fires backwards). Needed
+  for Milestone 4.
+- Which OFL Bank Gothic revival to use for menus (Bitstream original can't
+  be shipped).
 - Original CD settings have no `[Shark]`: was the Shark absent from early
   SubSpace, or set elsewhere? (ask owner)
 - Exact original rounding is only confirmed against `nullspace-rs`, not a

@@ -108,6 +108,36 @@ territory) built on the same physics; a ship-loadout editor alongside the
 ship-settings editor; rank-based ship unlocks tied to the stats ledger;
 role-based built-in bots; scenario packs shared like ship packs.
 
+## Look and menus (owner's mockups, 2026-11-28)
+
+Mockups in `docs/mockups/` (made by the owner in Photoshop):
+`hangar-with-menu-bar.png` (no bezel) and `in-game-with-bezel.png`.
+
+- **Hangar ("Hangar 18")**: the home screen is itself a flyable map
+  (players' ships visible with names, e.g. "An Alien Entity(3)"). A menu bar
+  along the bottom: `-= SHIPS =-`, `-= ARENAS =-`, `-= ZONES =-`,
+  `-= CREATE ZONE =-`, `-= LOCAL VS. =-`. Ship list pop-up above SHIPS:
+  `1 = Warbird` ... `8 = Shark`, `S = Spectator`.
+- **Create Zone** opens a *Zone Setup Wizard* in classic Windows-98 dialog
+  style (Back / Next / Cancel), with buttons per arena type (Pub, Dueling,
+  Basing). Each opens a settings dialog with tabs, e.g. *Pub Arena
+  Settings*: "Length of Round" slider (1:30 to 3:30), "Display winning
+  frequency stats at end of round" checkbox, "If teams are uneven by [N]
+  or more players then auto-even the teams". This is the model for all
+  wizards (goal 3): every option as a slider, checkbox or drop-down.
+- **In game**: the classic Continuum HUD (team chat line at top, player
+  list with "Team Sort", energy bar and timer at top centre, radar bottom
+  right, clock) plus the same bottom menu bar: `-= SHIPS =-`,
+  `-= ARENAS =-`, `-= ZONES =-`, `-= TO HANGAR =-`, with key hints above
+  (`ESC+#` for ships, `ESC+A` for arenas). Pop-ups open above their
+  button: arena list (Arena-name / Count), zone list (PING / ZONE NAME /
+  PLAYERS, official zones then a "USER ZONES" section).
+- **Bezel mode** (option): the play area is framed by decorative art
+  (planets, comet) on a wide screen; without bezel the play area fills the
+  screen.
+- **Fonts**: menu labels in a Bank Gothic style (OFL revival, see
+  `assets/fonts/README.md`); text in the CP437 8x16 PC font.
+
 ## Stats: no central billing server
 
 Replaces the SSC billing server. Stats (credits, kills, deaths, usage time,
@@ -241,8 +271,10 @@ Also reviewed (2026-11-28, session 2):
   - *16-bit values:* settings are 16-bit numbers. Files contain negatives
     (Gravity -100, GravityTopSpeed -10000, TurretSpeedPenalty -500) and
     wrapped values (`BombThrust=64536`, i.e. -1000 as a signed 16-bit
-    number). Which keys the original read as signed must be settled per key
-    before Milestone 4 (gravity, turrets, bomb thrust).
+    number). Owner confirms negatives are meaningful, e.g. a negative
+    `BulletSpeed` fires bullets out of the back of the ship. Rule: read
+    speeds/thrusts/adjustments as signed 16-bit; the exact signed/unsigned
+    list per key is still to be confirmed before Milestone 4.
   - *SVS changed over time:* the modern SVS file tunes ships differently
     from `svs.cfg` (e.g. Warbird rotation 290, speed 3000/3250). `sim`
     defaults stay on `svs.cfg`; a zone's own file always wins.
