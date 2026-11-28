@@ -115,10 +115,32 @@ integer velocity in pixels per 10 s, truncation rules, and wall bounce.
 Where `zero` (older, floating point) disagrees, `nullspace-rs` wins.
 Reference code is read for formulas only; nothing is copied.
 
+Also reviewed (2026-11-28, session 2):
+
+- **subspace-continuum** (owner attached zips of the Bitbucket repo): three
+  unfinished C projects in ASSS style. Not stored in this repo.
+  - *SSCC* (client): no ship movement (sends a fixed position). Its
+    `physics.c` is an unused, incomplete weapon tracker (references an
+    undefined `sintab`). Useful later: packet layouts (`packets.h`) for
+    Milestone 3; weapon wall rule for Milestone 4 (per tick: move y then x;
+    on a solid tile snap to the tile edge and reverse that axis, no bounce
+    factor) — cross-check against nullspace-rs `weapon_simulation.rs`
+    before trusting it; two sample maps (`distension.lvl`, `smallmap.lvl`)
+    as test input for the Milestone 2 map loader. Its `graphics/` are test
+    images, not the original art.
+  - *SSCB* (biller): accounts, scores, squads, bans, chats. Ideas for the
+    Milestone 5 stats ledger and name/identity handling.
+  - *SSCD* (directory server): zone listing protocol, for Milestone 7.
+- **dotproduct** (https://github.com/sharvil/dotproduct, TypeScript, 2017):
+  a browser SubSpace-like game with its own server. Floating point, smooth
+  (not 40-step) rotation, snaps the ship to the wall edge on a bounce, and
+  thrusts before moving. It agrees on the big picture (x then y, both axes
+  scaled on bounce, speed cap on total speed) but is not used as a physics
+  reference. Possibly useful for UI/web ideas.
+
 Still wanted from the owner:
 
-- The two Bitbucket repos as a zip (download button on Bitbucket), attached
-  to a chat
+- ASSS as a zip (Bitbucket: ⋯ → Download repository), attached to a chat
 - Recordings or logs from a real Continuum client (to confirm rounding)
 - Subspace Reticulum code, MervBot / other bot sources
 - Backups of `.cfg` ship settings, `.lvl` maps, graphics

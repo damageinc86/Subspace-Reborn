@@ -35,9 +35,12 @@ Done:
 - GitHub Actions: `ci.yml` (fmt, clippy, tests on Win/Mac/Linux) and
   `release.yml` (zips for Win/Mac/Linux attached to a Release on `v*` tags).
 - Reference links recorded in `docs/DESIGN.md`; Bitbucket ones unreachable.
+- Reviewed the owner's subspace-continuum zips (SSCC/SSCB/SSCD) and
+  dotproduct: no change to ship physics; notes on what each is good for
+  later are in `docs/DESIGN.md`.
 
 Next:
-- Owner: attach zips of the two Bitbucket repos (ASSS, subspace-continuum).
+- Owner: attach a zip of ASSS from Bitbucket (subspace-continuum received).
 - Milestone 2: `.lvl` loader, minimal client flying one ship, original graphics.
 - Add remaining SVS ships' settings when `.cfg` import lands.
 
