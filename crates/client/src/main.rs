@@ -1,17 +1,16 @@
 //! Subspace Reborn game client.
 //!
 //! Milestone 2 (in progress): fly one ship on the SVS map, locally.
-//! Arrow keys fly, 1-8 change ship. Uses the original graphics when a
-//! `graphics` folder with `tiles.bm2` / `ships.bm2` sits next to the program;
-//! otherwise simple stand-in pictures.
+//! Arrow keys fly, 1-8 change ship. The original graphics are built in; a
+//! `graphics` folder next to the program overrides them (ship packs).
 
 mod art;
 mod game;
 
-use art::{Art, Source};
+use art::{animation_frame, Art, Object, Source};
 use game::Game;
 use macroquad::prelude::*;
-use sim::map::{TileMap, TILE_LARGE_ASTEROID, TILE_SPACE_STATION, TILE_WORMHOLE};
+use sim::map::TileMap;
 use sim::settings::ShipKind;
 use sim::ship::Input;
 
@@ -50,6 +49,7 @@ fn texture(img: &art::Rgba) -> Texture2D {
 struct DevOptions {
     autopilot: bool,
     screenshot: Option<(String, u32)>,
+    start: Option<(i64, i64)>,
 }
 
 impl DevOptions {
@@ -58,9 +58,14 @@ impl DevOptions {
             let (path, frames) = v.rsplit_once(',')?;
             Some((path.to_owned(), frames.parse().ok()?))
         });
+        let start = std::env::var("SSR_START").ok().and_then(|v| {
+            let (x, y) = v.split_once(',')?;
+            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+        });
         Self {
             autopilot: std::env::var("SSR_AUTOPILOT").is_ok(),
             screenshot,
+            start,
         }
     }
 }
@@ -72,9 +77,13 @@ async fn main() {
     let art = Art::load(MAP_BYTES);
     let tiles_tex = texture(&art.tiles);
     let ships_tex = texture(&art.ships);
+    let object_tex: Vec<Texture2D> = art.objects.iter().map(|s| texture(&s.image)).collect();
     let radar_tex = texture(&radar_image(&map, 192));
     let font = load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid");
-    let mut game = Game::new(map);
+    let mut game = match dev.start {
+        Some(tile) => Game::new_at(map, tile),
+        None => Game::new(map),
+    };
     let mut frame = 0u32;
 
     loop {
@@ -118,9 +127,10 @@ async fn main() {
         clear_background(BLACK);
         let cam = (game.ship.x as f32 / 1000.0, game.ship.y as f32 / 1000.0);
         draw_stars(cam);
-        draw_tiles(&game.map, &tiles_tex, cam);
-        draw_objects(&game.map, cam);
+        draw_tiles(&game.map, &tiles_tex, cam, TileLayer::UnderShips);
+        draw_objects(&game, &art, &object_tex, cam);
         draw_ship(&game, &art, &ships_tex, &font);
+        draw_tiles(&game.map, &tiles_tex, cam, TileLayer::OverShips);
         draw_radar(&game, &radar_tex);
         draw_hud(&game, &art, &font);
         draw_menu_bar(&font);
@@ -175,75 +185,104 @@ fn draw_stars(cam: (f32, f32)) {
     }
 }
 
-fn draw_tiles(map: &TileMap, tiles: &Texture2D, cam: (f32, f32)) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TileLayer {
+    UnderShips,
+    OverShips,
+}
+
+/// Which tileset picture to draw at a tile, following the reference
+/// client: outside the map shows border tile 20; empty space, flags (170),
+/// goals (172) and objects above 190 are drawn separately. Doors (162-169)
+/// show their closed picture until door opening is built. Fly-over tiles
+/// (173-175) go on top of ships, everything else underneath.
+fn tile_to_draw(map: &TileMap, tx: i64, ty: i64, layer: TileLayer) -> Option<u8> {
+    let outside = !(0..1024).contains(&tx) || !(0..1024).contains(&ty);
+    let id = if outside { 20 } else { map.get(tx, ty) };
+    let over = (173..=175).contains(&id);
+    let drawn = id != 0 && id != 170 && id != 172 && id <= 190;
+    (drawn && over == (layer == TileLayer::OverShips)).then_some(id)
+}
+
+fn draw_sub(tex: &Texture2D, x: f32, y: f32, rect: (u32, u32, u32, u32)) {
+    let (sx, sy, w, h) = rect;
+    draw_texture_ex(
+        tex,
+        x,
+        y,
+        WHITE,
+        DrawTextureParams {
+            source: Some(Rect::new(sx as f32, sy as f32, w as f32, h as f32)),
+            ..Default::default()
+        },
+    );
+}
+
+/// Range of tiles on screen (with a margin of `extra` tiles).
+fn visible_tiles(
+    cam: (f32, f32),
+    extra: i64,
+) -> (std::ops::RangeInclusive<i64>, std::ops::RangeInclusive<i64>) {
     let (sw, sh) = (screen_width(), screen_height());
-    let tx0 = ((cam.0 - sw / 2.0) / 16.0).floor() as i64;
-    let ty0 = ((cam.1 - sh / 2.0) / 16.0).floor() as i64;
-    for ty in ty0..=ty0 + (sh / 16.0) as i64 + 1 {
-        for tx in tx0..=tx0 + (sw / 16.0) as i64 + 1 {
-            let Some((x, y, w, h)) = art::tile_rect(map.get(tx, ty)) else {
+    let tx0 = ((cam.0 - sw / 2.0) / 16.0).floor() as i64 - extra;
+    let ty0 = ((cam.1 - sh / 2.0) / 16.0).floor() as i64 - extra;
+    (
+        tx0..=tx0 + (sw / 16.0) as i64 + 1 + 2 * extra,
+        ty0..=ty0 + (sh / 16.0) as i64 + 1 + 2 * extra,
+    )
+}
+
+fn draw_tiles(map: &TileMap, tiles: &Texture2D, cam: (f32, f32), layer: TileLayer) {
+    let (xs, ys) = visible_tiles(cam, 0);
+    for ty in ys {
+        for tx in xs.clone() {
+            let Some(id) = tile_to_draw(map, tx, ty, layer) else {
+                continue;
+            };
+            let Some(rect) = art::tile_rect(id) else {
                 continue;
             };
             let (px, py) = to_screen(cam, (tx * 16) as f32, (ty * 16) as f32);
-            draw_texture_ex(
-                tiles,
-                px,
-                py,
-                WHITE,
-                DrawTextureParams {
-                    source: Some(Rect::new(x as f32, y as f32, w as f32, h as f32)),
-                    ..Default::default()
-                },
-            );
+            draw_sub(tiles, px, py, rect);
         }
     }
 }
 
-/// Asteroids, stations and wormholes (stand-in shapes for now).
-fn draw_objects(map: &TileMap, cam: (f32, f32)) {
-    let (sw, sh) = (screen_width(), screen_height());
-    let visible =
-        |x: f32, y: f32, size: f32| x > -size && y > -size && x < sw + size && y < sh + size;
-    let rock = Color::new(0.45, 0.33, 0.22, 1.0);
-    // Small asteroids are single tiles.
-    let tx0 = ((cam.0 - sw / 2.0) / 16.0).floor() as i64;
-    let ty0 = ((cam.1 - sh / 2.0) / 16.0).floor() as i64;
-    for ty in ty0..=ty0 + (sh / 16.0) as i64 + 1 {
-        for tx in tx0..=tx0 + (sw / 16.0) as i64 + 1 {
-            if matches!(map.get(tx, ty), 216 | 218) {
-                let (px, py) = to_screen(cam, (tx * 16) as f32, (ty * 16) as f32);
-                draw_circle(px + 8.0, py + 8.0, 7.0, rock);
+/// Animated asteroids, stations, wormholes and goals from their own pictures.
+fn draw_objects(game: &Game, art: &Art, textures: &[Texture2D], cam: (f32, f32)) {
+    let draw = |o: Object, tx: i64, ty: i64, row_offset: u32| {
+        let i = Object::ALL.iter().position(|x| *x == o).unwrap();
+        let sheet = art.object(o);
+        let frame = animation_frame(game.tick, o.loop_frames(sheet), o.duration()) + row_offset;
+        let (px, py) = to_screen(cam, (tx * 16) as f32, (ty * 16) as f32);
+        draw_sub(&textures[i], px, py, sheet.frame_rect(frame));
+    };
+    // Single-tile objects: small asteroids and goals (enemy-goal row until
+    // teams exist).
+    let (xs, ys) = visible_tiles(cam, 0);
+    for ty in ys {
+        for tx in xs.clone() {
+            match game.map.get(tx, ty) {
+                216 => draw(Object::SmallAsteroid, tx, ty, 0),
+                218 => draw(Object::SmallAsteroid2, tx, ty, 0),
+                172 => draw(Object::Goal, tx, ty, 9),
+                _ => {}
             }
         }
     }
-    for o in &map.objects {
-        let size = sim::map::object_size(o.id) as f32 * 16.0;
-        let (px, py) = to_screen(cam, (o.x * 16) as f32, (o.y * 16) as f32);
-        if !visible(px, py, size) {
+    // Multi-tile objects, drawn once from their top-left record.
+    let (xs, ys) = visible_tiles(cam, 6);
+    for o in &game.map.objects {
+        if !xs.contains(&o.x) || !ys.contains(&o.y) {
             continue;
         }
-        let (cx, cy) = (px + size / 2.0, py + size / 2.0);
-        match o.id {
-            TILE_LARGE_ASTEROID => draw_circle(cx, cy, size / 2.0 - 1.0, rock),
-            TILE_SPACE_STATION => {
-                draw_rectangle(
-                    px + 4.0,
-                    py + 4.0,
-                    size - 8.0,
-                    size - 8.0,
-                    Color::new(0.35, 0.37, 0.42, 1.0),
-                );
-                draw_rectangle_lines(px + 4.0, py + 4.0, size - 8.0, size - 8.0, 2.0, GRAY);
-                draw_circle(cx, cy, 10.0, Color::new(0.6, 0.8, 1.0, 1.0));
-            }
-            TILE_WORMHOLE => {
-                for (i, r) in [36.0, 28.0, 20.0, 12.0].into_iter().enumerate() {
-                    let c = 0.3 + i as f32 * 0.15;
-                    draw_circle_lines(cx, cy, r, 2.0, Color::new(c, 0.2, c + 0.2, 1.0));
-                }
-            }
-            _ => {}
-        }
+        let kind = match o.id {
+            217 => Object::LargeAsteroid,
+            219 => Object::SpaceStation,
+            220 => Object::Wormhole,
+            _ => continue,
+        };
+        draw(kind, o.x, o.y, 0);
     }
 }
 
@@ -360,6 +399,7 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
     );
     let describe = |s: &Source| match s {
         Source::StandIn => "stand-in pictures".to_owned(),
+        Source::BuiltIn => "original (built in)".to_owned(),
         Source::MapTileset => "map's own tileset".to_owned(),
         Source::File(p) => format!("original ({})", p.display()),
     };

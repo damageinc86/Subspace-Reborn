@@ -110,17 +110,40 @@ role-based built-in bots; scenario packs shared like ship packs.
 
 ## Graphics files
 
-The client uses the original graphics when it finds them, otherwise simple
-stand-in pictures in the same layout:
+The original default graphics are **built into the client**
+(`assets/graphics`, see its README for every file's layout and animation
+timing). Load order for each picture: a tileset built into the `.lvl` map
+(tiles only) > a `graphics` folder next to the program (any capitalisation,
+`.bm2` or `.bmp`; this is how ship packs work) > built-in > simple stand-in
+(only if a picture cannot be read). Pure black is see-through.
 
-- Tileset: a tileset built into the `.lvl` map if present, else
-  `graphics/tiles.bm2` (19 x 10 tiles of 16 px; tile id n = picture n-1).
-- Ships: `graphics/ships.bm2` (per ship 4 rows of 10 frames = 40
-  directions, square frames, frame = width/10; pure black = see-through).
-- `graphics` is looked for next to the program, then in the current folder.
-- Asteroids, stations and wormholes are stand-in shapes until their
-  original pictures are wired in. Layout assumptions above are to be
-  confirmed against the owner's real graphics files.
+Drawing rules follow nullspace-rs: tiles 1-190 from the tileset except
+flags (170), goals (172) and doors (162-169, shown closed for now);
+outside the map shows border tile 20; fly-over tiles (173-175) are drawn on
+top of ships; asteroids, stations, wormholes and goals use their own
+animated pictures (`over1-5.bm2`, `goal.bm2`).
+
+## Owner's archive (2026-11-28; not stored in the repo)
+
+Claude's workspace is temporary, so a later session must ask the owner to
+re-upload what it needs. Index of what the owner has (zip names as sent):
+
+- `Graphics.zip` (400 MB): default `graphics` (core set now in
+  `assets/graphics`; also bullets, bombs, mines, explosions, prizes,
+  fonts `tallfont/largefont/hugefont/specfont`, energy bar, radar edges,
+  turrets, repel, rocket, warp, backgrounds `bg01-14`, stars `star01-07`,
+  `*roll.bm2` ship spin animations, `junk*.bm2` ship debris) plus ~58
+  alternative packs (ship sets, bullet/bomb/repel/explosion/font packs).
+- `other_graphics_related_things.zip` (142 MB): sounds (`originals_snd`,
+  `subsounds`), `oldmaps`, `original` assets, VIE artwork (`vie1`,
+  `vie2`, `vieicons`), many ship sets, Photoshop ship-maker kits, intro
+  (`ss-intro`, `Opening`), Trench Wars sets, `twister_sourcecode`.
+- `Continuum.zip` (181 MB): the owner's Continuum folder: 24 zone folders
+  with each zone's `.lvl` maps and `.lvz` packs (good test material for
+  Milestone 8), 18 zone `.conf` settings (all now in `testdata/modern`),
+  `zone.dat` zone list, mervbot. Contains personal profile, key and bot
+  files: never commit those.
+- `Images.zip` (6 MB): large ship artwork per ship, logos, backgrounds.
 
 ## Look and menus (owner's mockups, 2026-11-28)
 

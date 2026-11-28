@@ -100,10 +100,20 @@ Done:
   virtual screen with `SSR_AUTOPILOT=1 SSR_SCREENSHOT=path,frames`).
 - 38 tests in total.
 
+- Owner sent their Continuum folder and graphics archives. Layouts
+  confirmed (tiles 304x160, ships 360x1152 with 36 px frames). Core
+  graphics now built in (`assets/graphics`): tiles, ships, asteroids,
+  station, wormhole, goal, flag, animated with reference timings. Drawing
+  follows nullspace-rs (skip list, border tile 20, fly-over on top).
+  Screenshots: `docs/screenshots/milestone2-*.png`. Archive index in
+  `docs/DESIGN.md`.
+- 10 more zone settings in `testdata/modern` (18 modern, 24 total):
+  374 flights incl. EG Super Ships at ~8000 speed, ~6000 bounces, pass.
+- Dev option `SSR_START=x,y` (start tile) for screenshots.
+
 Next (Milestone 2):
-- Owner: send the original `graphics` folder (tiles.bm2, ships.bm2, and
-  the asteroid/station/wormhole pictures) to confirm the layouts and
-  replace the stand-ins.
-- CP437 font for chat/text, energy bar, sounds later.
+- CP437 font for chat/text, energy bar and other HUD from the original
+  pictures; radar in original style; ship exhaust.
+- Map choice (load other `.lvl` files, e.g. from the zone folders).
 - Doors: SVS has many door tiles (162-169) drawn as closed walls for now;
   door opening/closing (DoorMode, DoorDelay) needs the original rules.

@@ -23,9 +23,14 @@ pub struct Game {
 
 impl Game {
     pub fn new(map: TileMap) -> Self {
+        Self::new_at(map, (512, 512))
+    }
+
+    /// Start at the open spot nearest to tile `near`.
+    pub fn new_at(map: TileMap, near: (i64, i64)) -> Self {
         let kind = ShipKind::Warbird;
         let settings = ShipSettings::svs(kind);
-        let ship = spawn(&map, &settings);
+        let ship = spawn(&map, &settings, near);
         Self {
             map,
             arena: ArenaSettings::svs(),
@@ -75,9 +80,9 @@ impl Game {
     }
 }
 
-/// An open spot near the middle of the map with room for the ship.
+/// The open spot nearest to tile `near` with room for the ship.
 /// (Proper spawn rules come with the server in Milestone 3.)
-pub fn spawn(map: &TileMap, settings: &ShipSettings) -> Ship {
+pub fn spawn(map: &TileMap, settings: &ShipSettings, near: (i64, i64)) -> Ship {
     let r = (settings.radius_pixels() + 16) * UNITS_PER_PIXEL;
     for ring in 0i64..512 {
         for dy in -ring..=ring {
@@ -85,7 +90,7 @@ pub fn spawn(map: &TileMap, settings: &ShipSettings) -> Ship {
                 if dx.abs() != ring && dy.abs() != ring {
                     continue;
                 }
-                let ship = Ship::spawn(settings, (512 + dx) * 16 + 8, (512 + dy) * 16 + 8);
+                let ship = Ship::spawn(settings, (near.0 + dx) * 16 + 8, (near.1 + dy) * 16 + 8);
                 let (x0, x1) = ((ship.x - r) / UNITS_PER_TILE, (ship.x + r) / UNITS_PER_TILE);
                 let (y0, y1) = ((ship.y - r) / UNITS_PER_TILE, (ship.y + r) / UNITS_PER_TILE);
                 if (y0..=y1).all(|y| (x0..=x1).all(|x| !map.is_solid(x, y))) {

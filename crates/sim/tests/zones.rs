@@ -60,6 +60,43 @@ const ZONES: &[(&str, &str)] = &[
         "chaos-svs-sscxx",
         include_str!("../../../testdata/modern/chaos-svs-sscxx.conf"),
     ),
+    (
+        "battlestar-galactica",
+        include_str!("../../../testdata/modern/battlestar-galactica.conf"),
+    ),
+    (
+        "deva-strikeball",
+        include_str!("../../../testdata/modern/deva-strikeball.conf"),
+    ),
+    (
+        "eg-super-ships",
+        include_str!("../../../testdata/modern/eg-super-ships.conf"),
+    ),
+    (
+        "hyperspace-ssce",
+        include_str!("../../../testdata/modern/hyperspace-ssce.conf"),
+    ),
+    (
+        "omega-fire-sscx",
+        include_str!("../../../testdata/modern/omega-fire-sscx.conf"),
+    ),
+    (
+        "redstar-sscb",
+        include_str!("../../../testdata/modern/redstar-sscb.conf"),
+    ),
+    ("t3", include_str!("../../../testdata/modern/t3.conf")),
+    (
+        "zone66",
+        include_str!("../../../testdata/modern/zone66.conf"),
+    ),
+    (
+        "deva-bombardment",
+        include_str!("../../../testdata/modern/deva-bombardment.conf"),
+    ),
+    (
+        "deva-the-abyss-base-wars",
+        include_str!("../../../testdata/modern/deva-the-abyss-base-wars.conf"),
+    ),
 ];
 
 /// Minimal `.cfg` lookup (the real importer comes later). Missing = 0, and
@@ -207,8 +244,8 @@ fn every_zone_every_ship_flies_by_the_rules() {
             }
         }
     }
-    // svs: 8 ships; 5 CD files: 7 ships each; 8 modern files: 8 ships; x2.
-    assert_eq!(flights, (8 + 5 * 7 + 8 * 8) * 2);
+    // svs: 8 ships; 5 CD files: 7 ships each; 18 modern files: 8 ships; x2.
+    assert_eq!(flights, (8 + 5 * 7 + 18 * 8) * 2);
     println!("{flights} flights, {bounces} wall bounces");
     assert!(
         bounces > flights * 5,

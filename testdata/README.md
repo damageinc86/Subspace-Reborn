@@ -16,7 +16,11 @@ Real files from the original game, used by automated tests.
   timed game, 3 per team) and `castle`. They have 7 ships (no `[Shark]`) and
   no `Radius` key, and 139 keys fewer than `svs.cfg` (added later). Ship
   movement and `BounceFactor` are identical in all five and in `svs.cfg`.
-- `modern/*.conf`: eight later Continuum-era zone settings, supplied by the
+- `modern/*.conf`: 18 later Continuum-era zone settings (eight sent first,
+  ten more from the owner's Continuum folder the same day:
+  Battlestar Galactica, Deva-Strikeball, EG Super Ships (speeds ~8000),
+  Hyperspace, Omega Fire, Redstar, T3, Zone66, Deva Bombardment, Deva
+  Abyss Base Wars). The first eight, supplied by the
   owner (2026-11-28): Deva, Powerball (ISOJ), Death Star Battle (SSCU),
   ASWZ (ISOJ), T3G, 17th Parallel (ISOJ), a modern SVS, and Chaos SVS
   (SSCX; same as the modern SVS except `PrizeFactor`). Flat files with the

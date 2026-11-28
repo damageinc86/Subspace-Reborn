@@ -1,9 +1,10 @@
 //! Tile and ship pictures.
 //!
-//! The game uses the original SubSpace/Continuum graphics when they are
-//! available (a `graphics` folder next to the program, or a tileset built
-//! into the `.lvl` map). Until then it draws simple stand-in pictures with
-//! the same layout, so the rest of the game does not care which it gets.
+//! The original SubSpace/Continuum graphics are built into the program
+//! (`assets/graphics`). A `graphics` folder next to the program overrides
+//! any of them file by file (ship packs, custom tilesets), and a tileset
+//! built into the `.lvl` map overrides the tiles. Simple stand-in pictures
+//! remain only as a last resort if a picture cannot be read.
 //!
 //! Layouts (the original files):
 //! - `tiles.bm2`: 19 columns x 10 rows of 16 x 16 tiles; tile id `n` is
@@ -76,9 +77,139 @@ impl Rgba {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
     StandIn,
+    BuiltIn,
     File(PathBuf),
     MapTileset,
 }
+
+/// A picture cut into equal frames, `columns` x `rows`.
+pub struct Sheet {
+    pub image: Rgba,
+    pub columns: u32,
+    pub rows: u32,
+}
+
+impl Sheet {
+    pub fn frame_size(&self) -> (u32, u32) {
+        (
+            self.image.width / self.columns,
+            self.image.height / self.rows,
+        )
+    }
+
+    pub fn frames(&self) -> u32 {
+        self.columns * self.rows
+    }
+
+    /// Pixel rectangle of frame `i` (counting left to right, top to bottom).
+    pub fn frame_rect(&self, i: u32) -> (u32, u32, u32, u32) {
+        let (w, h) = self.frame_size();
+        let i = i % self.frames();
+        ((i % self.columns) * w, (i / self.columns) * h, w, h)
+    }
+}
+
+/// Animation frame for a looping animation of `frames` frames that takes
+/// `duration` ticks per loop (as the reference client computes it).
+pub fn animation_frame(tick: u64, frames: u32, duration: u32) -> u32 {
+    let per = (duration / frames.max(1)).max(1) as u64;
+    ((tick / per) % frames.max(1) as u64) as u32
+}
+
+/// Map objects drawn from their own pictures, with their timings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Object {
+    SmallAsteroid,
+    LargeAsteroid,
+    SmallAsteroid2,
+    SpaceStation,
+    Wormhole,
+    Goal,
+    Flag,
+}
+
+impl Object {
+    pub const ALL: [Object; 7] = [
+        Object::SmallAsteroid,
+        Object::LargeAsteroid,
+        Object::SmallAsteroid2,
+        Object::SpaceStation,
+        Object::Wormhole,
+        Object::Goal,
+        Object::Flag,
+    ];
+
+    /// File name, built-in bytes, frame grid and ticks per animation loop.
+    fn spec(self) -> (&'static str, &'static [u8], u32, u32, u32) {
+        match self {
+            Object::SmallAsteroid => (
+                "over1.bm2",
+                include_bytes!("../../../assets/graphics/over1.bm2"),
+                15,
+                2,
+                150,
+            ),
+            Object::LargeAsteroid => (
+                "over2.bm2",
+                include_bytes!("../../../assets/graphics/over2.bm2"),
+                10,
+                3,
+                150,
+            ),
+            Object::SmallAsteroid2 => (
+                "over3.bm2",
+                include_bytes!("../../../assets/graphics/over3.bm2"),
+                15,
+                2,
+                150,
+            ),
+            Object::SpaceStation => (
+                "over4.bm2",
+                include_bytes!("../../../assets/graphics/over4.bm2"),
+                5,
+                2,
+                100,
+            ),
+            Object::Wormhole => (
+                "over5.bm2",
+                include_bytes!("../../../assets/graphics/over5.bm2"),
+                4,
+                6,
+                250,
+            ),
+            Object::Goal => (
+                "goal.bm2",
+                include_bytes!("../../../assets/graphics/goal.bm2"),
+                9,
+                2,
+                50,
+            ),
+            Object::Flag => (
+                "flag.bm2",
+                include_bytes!("../../../assets/graphics/flag.bm2"),
+                10,
+                2,
+                100,
+            ),
+        }
+    }
+
+    /// Ticks for one loop of the animation.
+    pub fn duration(self) -> u32 {
+        self.spec().4
+    }
+
+    /// Frames in one loop (goals: one row per side, 9 frames each).
+    pub fn loop_frames(self, sheet: &Sheet) -> u32 {
+        match self {
+            Object::Goal => sheet.columns,
+            _ => sheet.frames(),
+        }
+    }
+}
+
+const BUILT_IN_TILES: &[u8] = include_bytes!("../../../assets/graphics/tiles.bm2");
+const BUILT_IN_SHIPS: &[u8] = include_bytes!("../../../assets/graphics/ships.bm2");
 
 /// The pictures the game draws with.
 pub struct Art {
@@ -86,39 +217,78 @@ pub struct Art {
     pub tiles_source: Source,
     pub ships: Rgba,
     pub ships_source: Source,
+    /// One sheet per [`Object`], in `Object::ALL` order.
+    pub objects: Vec<Sheet>,
 }
 
 impl Art {
-    /// Original graphics where found, stand-ins otherwise.
     /// `map_bytes` is the `.lvl` file, which may carry its own tileset.
     pub fn load(map_bytes: &[u8]) -> Self {
-        let folders = graphics_folders();
-        let (tiles, tiles_source) = if let Some(t) = tileset_from_lvl(map_bytes) {
-            (t, Source::MapTileset)
-        } else if let Some((t, p)) = find_image(&folders, &["tiles.bm2", "tiles.bmp"]) {
-            (t, Source::File(p))
-        } else {
-            (stand_in_tileset(), Source::StandIn)
+        Self::load_from(map_bytes, &graphics_folders())
+    }
+
+    pub fn load_from(map_bytes: &[u8], folders: &[PathBuf]) -> Self {
+        let (mut tiles, tiles_source) = match tileset_from_lvl(map_bytes) {
+            Some(t) => (t, Source::MapTileset),
+            None => pick(folders, "tiles.bm2", BUILT_IN_TILES)
+                .unwrap_or((stand_in_tileset(), Source::StandIn)),
         };
-        let (ships, ships_source) = match find_image(&folders, &["ships.bm2", "ships.bmp"]) {
-            Some((mut s, p)) => {
-                s.black_to_transparent();
-                (s, Source::File(p))
-            }
-            None => (stand_in_ships(), Source::StandIn),
-        };
+        tiles.black_to_transparent();
+        let (mut ships, ships_source) = pick(folders, "ships.bm2", BUILT_IN_SHIPS)
+            .unwrap_or((stand_in_ships(), Source::StandIn));
+        ships.black_to_transparent();
+        let objects = Object::ALL
+            .iter()
+            .map(|o| {
+                let (name, bytes, columns, rows, _) = o.spec();
+                let mut image = pick(folders, name, bytes)
+                    .map(|(img, _)| img)
+                    .unwrap_or_else(|| Rgba::new(columns * 16, rows * 16));
+                image.black_to_transparent();
+                Sheet {
+                    image,
+                    columns,
+                    rows,
+                }
+            })
+            .collect();
         Self {
             tiles,
             tiles_source,
             ships,
             ships_source,
+            objects,
         }
+    }
+
+    pub fn object(&self, o: Object) -> &Sheet {
+        &self.objects[Object::ALL.iter().position(|x| *x == o).unwrap()]
     }
 
     /// Frame size of one ship picture.
     pub fn ship_frame(&self) -> u32 {
         self.ships.width / 10
     }
+}
+
+/// A picture from a `graphics` folder (also accepting `.bmp` and any
+/// capitalisation), else the built-in one.
+fn pick(folders: &[PathBuf], name: &str, built_in: &[u8]) -> Option<(Rgba, Source)> {
+    let stem = name.trim_end_matches(".bm2");
+    for folder in folders {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let file = entry.file_name().to_string_lossy().to_lowercase();
+            if file == name || file == format!("{stem}.bmp") {
+                if let Some(img) = decode_file(&entry.path()) {
+                    return Some((img, Source::File(entry.path())));
+                }
+            }
+        }
+    }
+    decode(built_in).map(|img| (img, Source::BuiltIn))
 }
 
 /// Folders searched for original graphics: `graphics` next to the program,
@@ -132,18 +302,6 @@ fn graphics_folders() -> Vec<PathBuf> {
     }
     v.push(PathBuf::from("graphics"));
     v
-}
-
-fn find_image(folders: &[PathBuf], names: &[&str]) -> Option<(Rgba, PathBuf)> {
-    for folder in folders {
-        for name in names {
-            let path = folder.join(name);
-            if let Some(img) = decode_file(&path) {
-                return Some((img, path));
-            }
-        }
-    }
-    None
 }
 
 fn decode_file(path: &Path) -> Option<Rgba> {
@@ -347,6 +505,56 @@ mod tests {
         img.black_to_transparent();
         assert_eq!(img.get(0, 0), [0, 0, 0, 0]);
         assert_eq!(img.get(1, 0), [255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn built_in_graphics_have_the_documented_layouts() {
+        let art = Art::load_from(&[], &[]);
+        assert_eq!(art.tiles_source, Source::BuiltIn);
+        assert_eq!(art.ships_source, Source::BuiltIn);
+        assert_eq!((art.tiles.width, art.tiles.height), (304, 160));
+        assert_eq!(
+            (art.ships.width, art.ships.height, art.ship_frame()),
+            (360, 1152, 36)
+        );
+        let sizes: Vec<_> = Object::ALL
+            .iter()
+            .map(|o| art.object(*o).frame_size())
+            .collect();
+        assert_eq!(
+            sizes,
+            [
+                (16, 16),
+                (32, 32),
+                (16, 16),
+                (96, 96),
+                (80, 80),
+                (16, 16),
+                (16, 16)
+            ]
+        );
+        // Black is see-through: the top-left corner of the Warbird facing up.
+        assert_eq!(art.ships.get(0, 0)[3], 0);
+    }
+
+    #[test]
+    fn graphics_folder_overrides_built_in() {
+        let dir = std::env::temp_dir().join(format!("ssr-art-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("SHIPS.BMP"), tiny_bmp()).unwrap();
+        let art = Art::load_from(&[], std::slice::from_ref(&dir));
+        assert_eq!(art.ships_source, Source::File(dir.join("SHIPS.BMP")));
+        assert_eq!(art.tiles_source, Source::BuiltIn);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn animation_frames_follow_reference_timing() {
+        // Wormhole: 24 frames per 250 ticks -> 10 ticks per frame.
+        assert_eq!(animation_frame(0, 24, 250), 0);
+        assert_eq!(animation_frame(9, 24, 250), 0);
+        assert_eq!(animation_frame(10, 24, 250), 1);
+        assert_eq!(animation_frame(240, 24, 250), 0);
     }
 
     #[test]
