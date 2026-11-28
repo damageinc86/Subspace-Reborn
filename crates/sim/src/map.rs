@@ -74,8 +74,8 @@ impl TileMap {
             return Err(LvlError::Truncated);
         }
         let mut map = Self::empty();
-        for rec in data.chunks_exact(4) {
-            let v = u32::from_le_bytes([rec[0], rec[1], rec[2], rec[3]]);
+        for rec in data.as_chunks::<4>().0 {
+            let v = u32::from_le_bytes(*rec);
             let x = (v & 0xFFF) as i64;
             let y = ((v >> 12) & 0xFFF) as i64;
             map.set(x, y, (v >> 24) as u8);
