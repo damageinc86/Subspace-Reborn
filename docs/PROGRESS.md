@@ -38,9 +38,13 @@ Done:
 - Reviewed the owner's subspace-continuum zips (SSCC/SSCB/SSCD) and
   dotproduct: no change to ship physics; notes on what each is good for
   later are in `docs/DESIGN.md`.
+- Reviewed ASSS (owner's zip): confirms client-side physics and setting
+  units; no physics change. Its SVS ship values conflict with the C# port's
+  (noted in `docs/DESIGN.md` and `settings.rs`).
 
 Next:
-- Owner: attach a zip of ASSS from Bitbucket (subspace-continuum received).
+- Owner: real `.cfg` backups, ideally from a standard SVS zone, to settle
+  which default ship values are right (ASSS and its C# port disagree).
 - Milestone 2: `.lvl` loader, minimal client flying one ship, original graphics.
 - Add remaining SVS ships' settings when `.cfg` import lands.
 

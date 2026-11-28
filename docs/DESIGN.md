@@ -138,12 +138,24 @@ Also reviewed (2026-11-28, session 2):
   scaled on bounce, speed cap on total speed) but is not used as a physics
   reference. Possibly useful for UI/web ideas.
 
+- **ASSS** (owner attached a zip of jowie/asss, 2026-11-28; GPL, so read
+  for facts only, never copied). Confirms that the server does not simulate
+  ship movement: it relays client positions, with speed sent as a whole
+  number (`i16`, pixels per 10 s), consistent with `sim`. Setting units
+  confirmed from `clientset.def` (400 rotation = 1 turn/s; `Radius` default
+  14; `BounceFactor` 16 = no speed loss). Its `dist/conf/svs` gives all eight
+  ships one identical movement template, while the C# port's `conf/svs` has
+  per-ship values (and differs in ~30 other settings). Neither is proven to
+  be the real SVS zone's settings; `sim` defaults use the C# port's per-ship
+  values for now, and real `.cfg` backups from the owner should settle it.
+  Useful later: `core/balls.c` (server-side powerball movement, Milestone 4),
+  `packets/` (Milestone 3), `funky/autoturret.c` (bots, Milestone 7).
+
 Still wanted from the owner:
 
-- ASSS as a zip (Bitbucket: ⋯ → Download repository), attached to a chat
 - Recordings or logs from a real Continuum client (to confirm rounding)
 - Subspace Reticulum code, MervBot / other bot sources
-- Backups of `.cfg` ship settings, `.lvl` maps, graphics
+- Backups of `.cfg` ship settings (especially a real SVS zone's), `.lvl` maps, graphics
 - Target platforms besides Windows
 
 ## Environment notes

@@ -32,7 +32,11 @@ impl ShipSettings {
         }
     }
 
-    /// Standard SubSpace (SVS) Warbird, from the ASSS `conf/svs` files.
+    /// Standard SubSpace (SVS) Warbird movement values, taken from the
+    /// `conf/svs` files of gigamon-dev/subspaceserver (an ASSS port).
+    /// The original ASSS `dist/conf/svs` gives all eight ships one identical
+    /// template instead (rotation 200/230, thrust 15/17, speed 2010/3250);
+    /// see `docs/DESIGN.md`. Real zone `.cfg` files replace these defaults.
     pub fn svs_warbird() -> Self {
         Self {
             initial_rotation: 210,
@@ -45,7 +49,7 @@ impl ShipSettings {
         }
     }
 
-    /// Standard SubSpace (SVS) Javelin, from the ASSS `conf/svs` files.
+    /// Standard SubSpace (SVS) Javelin; same source and caveat as [`Self::svs_warbird`].
     pub fn svs_javelin() -> Self {
         Self {
             initial_rotation: 200,
@@ -75,7 +79,8 @@ pub struct ArenaSettings {
 }
 
 impl ArenaSettings {
-    /// Standard SubSpace (SVS) arena settings, from the ASSS `conf/svs` files.
+    /// Standard SubSpace (SVS) arena settings (`Misc:BounceFactor=22` in both
+    /// ASSS and its C# port).
     pub fn svs() -> Self {
         Self { bounce_factor: 22 }
     }
