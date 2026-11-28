@@ -282,9 +282,10 @@ the server cross-compiles to a single small Linux binary for VPS hosting.
 
 ## Releases
 
-Version numbers start at 0.0.1 and count up (owner, 2026-11-28: many test
-releases expected). The owner publishes each release on GitHub as
-`v0.0.N`; the workspace version in `Cargo.toml` should match.
+For now the owner reuses **v0.0.1** for every test build (2026-11-28):
+they delete the previous v0.0.1 release *and its tag*, then publish a new
+v0.0.1 from main. Numbering will move on after later milestones. Keep
+`Cargo.toml` at 0.0.1 until the owner says otherwise.
 
 GitHub Actions builds Windows, macOS and Linux binaries when a release is
 published on GitHub (the owner creates it on the website; Claude's
