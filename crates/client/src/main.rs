@@ -4,6 +4,9 @@
 //! Arrow keys fly, 1-8 change ship. The original graphics are built in; a
 //! `graphics` folder next to the program overrides them (ship packs).
 
+// No extra console window on Windows in release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod art;
 mod game;
 
