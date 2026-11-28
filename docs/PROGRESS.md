@@ -117,3 +117,21 @@ Next (Milestone 2):
 - Map choice (load other `.lvl` files, e.g. from the zone folders).
 - Doors: SVS has many door tiles (162-169) drawn as closed walls for now;
   door opening/closing (DoorMode, DoorDelay) needs the original rules.
+
+## 2026-11-28 — Session 2, end
+
+Done since the last entry:
+- v0.1.0 released by the owner (then deleted; versions restart at 0.0.1,
+  `Cargo.toml` now 0.0.1). Owner flew it: "felt great" with SVS settings.
+- Release workflow runs when the owner publishes a release on GitHub
+  (Claude's workspace cannot push tags).
+- Menu bar + pop-ups rebuilt to match the owner's mockups (see DESIGN
+  "Look and menus"); Esc shortcuts as in Continuum; plain 1-8 removed.
+- Weapon/HUD graphics and original sounds stored in `assets/` for M4.
+- Screenshots: `docs/screenshots/menus-*.png`.
+
+Next: Milestone 4 (prizes and weapons), phase 1 (energy, recharge,
+afterburner, death/respawn, energy bar). Plan in `docs/DESIGN.md`.
+Reference repos to fetch: github.com/plushmonkey/nullspace-rs and
+github.com/plushmonkey/zero (public). ASSS source must be re-uploaded by
+the owner if needed (Bitbucket is blocked).

@@ -108,6 +108,35 @@ territory) built on the same physics; a ship-loadout editor alongside the
 ship-settings editor; rank-based ship unlocks tied to the stats ledger;
 role-based built-in bots; scenario packs shared like ship packs.
 
+## Milestone 4 plan: prizes and weapons (owner asked for this next)
+
+All rules go in `sim` (integer, deterministic, tested), drawn and heard in
+`client`. Reference for exact behaviour: nullspace-rs
+(`ship_controller.rs`, `simulation/weapon_simulation.rs`, `prize.rs`,
+`weapon.rs`), cross-checked with zero; ASSS for server-side prize and
+damage rules (facts only, GPL). Settings names/ranges: `docs/SETTINGS.md`.
+Graphics and sounds already in `assets/`.
+
+1. **Energy and ship state:** energy, recharge, afterburner (cost,
+   Maximum thrust/speed), Initial/Maximum/Upgrade values, engine shutdown,
+   safe zones, death and respawn (EnterDelay), HUD energy bar/number.
+2. **Guns:** bullet levels 1-3, speed, alive time, fire delay and energy,
+   double barrel, multifire (angle, delay, energy, toggle), bouncing
+   bullets, wall hits, damage (incl. ExactDamage and DamageFactor), sounds.
+3. **Bombs and mines:** levels 1-3, speed, alive time, explode delay and
+   radius, bounce count, proximity, EMP, bomb thrust (recoil, may be
+   negative), shrapnel (count, speed, bouncing, damage), mines (MaxMines,
+   TeamMaxMines), explosions.
+4. **Items:** repel, burst, decoy, rocket, brick, portal, warp, thor;
+   toggles stealth, cloak, X-radar, antiwarp (energy drain, statuses).
+5. **Prizes ("greens"):** placement and timing (PrizeFactor, PrizeDelay,
+   MinimumVirtual, UpgradeVirtual, PrizeMin/MaxExist, PrizeHideCount,
+   PrizeNegativeFactor, PrizeWeight table), pickup, negative prizes,
+   multiprize, death prizes, prize sharing, all prize effects.
+
+Open question carried in: which settings are signed 16-bit (owner:
+negative values are meaningful, e.g. negative BulletSpeed fires backwards).
+
 ## Graphics files
 
 The original default graphics are **built into the client**
