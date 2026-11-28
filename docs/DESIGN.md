@@ -214,8 +214,9 @@ the server cross-compiles to a single small Linux binary for VPS hosting.
 
 ## Releases
 
-GitHub Actions builds Windows, macOS and Linux binaries when a `v*` tag is
-pushed and attaches them to a GitHub Release.
+GitHub Actions builds Windows, macOS and Linux binaries when a release is
+published on GitHub (the owner creates it on the website; Claude's
+workspace may not push tags) and attaches them to that release.
 
 ## Milestones
 
