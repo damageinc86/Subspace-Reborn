@@ -64,7 +64,7 @@ impl Rgba {
     /// Make every pure-black pixel see-through (how the original marks
     /// transparency in ship and object pictures).
     pub fn black_to_transparent(&mut self) {
-        for px in self.pixels.chunks_exact_mut(4) {
+        for px in self.pixels.as_chunks_mut::<4>().0 {
             if px[0] == 0 && px[1] == 0 && px[2] == 0 {
                 px[3] = 0;
             }

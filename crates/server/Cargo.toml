@@ -10,5 +10,3 @@ name = "subspace-server"
 path = "src/main.rs"
 
 [dependencies]
-sim = { path = "../sim" }
-net = { path = "../net" }

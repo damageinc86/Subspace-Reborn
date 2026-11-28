@@ -62,7 +62,6 @@ version = "0.1.0"
 dependencies = [
  "image 0.25.10",
  "macroquad",
- "net",
  "sim",
 ]
 
@@ -331,10 +330,6 @@ checksum = "5a651516ddc9168ebd67b24afd085a718be02f8858fe406591b013d101ce2f40"
 [[package]]
 name = "server"
 version = "0.1.0"
-dependencies = [
- "net",
- "sim",
-]
 
 [[package]]
 name = "sim"
