@@ -56,8 +56,12 @@ Done:
   `testdata/original-cd/`): ship movement identical to `svs.cfg` in all;
   7 ships, no Radius. New test checks them (27 tests).
 - `docs/SETTINGS.md`: inventory of all 342 setting names (33 sections)
-  across the six reference files, with where each appears, values seen,
-  and which milestone needs it. Reference for the importer and editors.
+  across the 14 reference files, with where each appears, ranges, examples
+  and the milestone that needs it (`scripts/settings_inventory.py`).
+- Owner supplied eight modern zone settings (`testdata/modern/`). Added a
+  `.lvl` loader (`TileMap::from_lvl`, tiles only) and `tests/zones.rs`:
+  every ship of all 14 files flown on the SVS map, starting and upgraded
+  (214 flights, ~3000 bounces) - all pass (31 tests in total).
 
 Next:
 - Owner: the rest of the archive (maps, settings, ship sets, tile sets).
@@ -65,6 +69,8 @@ Next:
 - Milestone 2 map loader: use `testdata/svs/svs.lvl` as its first test.
 
 Open questions:
+- Which settings did the original read as signed 16-bit (e.g.
+  `BombThrust=64536`, negative `Gravity`)? Needed for Milestone 4.
 - Original CD settings have no `[Shark]`: was the Shark absent from early
   SubSpace, or set elsewhere? (ask owner)
 - Exact original rounding is only confirmed against `nullspace-rs`, not a

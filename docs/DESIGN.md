@@ -227,6 +227,27 @@ Also reviewed (2026-11-28, session 2):
   (so missing `Radius` = 14 px). Zones differ only in gameplay settings
   (flags, prizes, `[Cost]` buying, team size, `TimedGame`). Open question
   for the owner: how did 1990s zones handle the Shark?
+- **Eight modern zone settings** (owner, 2026-11-28; in `testdata/modern/`):
+  Deva, Powerball, Death Star Battle, ASWZ, T3G, 17th Parallel, modern SVS,
+  Chaos SVS. Findings that shape later work:
+  - *Ranges real zones use:* speed 800-6000, thrust 11-38, rotation
+    110-436, `BounceFactor` 22-38, `Radius` 0, 7 or 14. `sim` passes a test
+    that flies every ship of all 14 reference files (starting and fully
+    upgraded values) on the SVS map: 214 flights, ~3000 wall bounces, never
+    inside a wall, never over its speed limit, always deterministic.
+  - *Initial above Maximum happens* (e.g. a Javelin with InitialSpeed 3700,
+    MaximumSpeed 3550). The editor must allow it, not "fix" it; prizes only
+    raise values up to Maximum.
+  - *16-bit values:* settings are 16-bit numbers. Files contain negatives
+    (Gravity -100, GravityTopSpeed -10000, TurretSpeedPenalty -500) and
+    wrapped values (`BombThrust=64536`, i.e. -1000 as a signed 16-bit
+    number). Which keys the original read as signed must be settled per key
+    before Milestone 4 (gravity, turrets, bomb thrust).
+  - *SVS changed over time:* the modern SVS file tunes ships differently
+    from `svs.cfg` (e.g. Warbird rotation 290, speed 3000/3250). `sim`
+    defaults stay on `svs.cfg`; a zone's own file always wins.
+  - No setting names beyond those in `svs.cfg`; full list with ranges in
+    `docs/SETTINGS.md` (regenerate with `scripts/settings_inventory.py`).
   Useful later: `core/balls.c` (server-side powerball movement, Milestone 4),
   `packets/` (Milestone 3), `funky/autoturret.c` (bots, Milestone 7).
 

@@ -16,3 +16,10 @@ Real files from the original game, used by automated tests.
   timed game, 3 per team) and `castle`. They have 7 ships (no `[Shark]`) and
   no `Radius` key, and 139 keys fewer than `svs.cfg` (added later). Ship
   movement and `BounceFactor` are identical in all five and in `svs.cfg`.
+- `modern/*.conf`: eight later Continuum-era zone settings, supplied by the
+  owner (2026-11-28): Deva, Powerball (ISOJ), Death Star Battle (SSCU),
+  ASWZ (ISOJ), T3G, 17th Parallel (ISOJ), a modern SVS, and Chaos SVS
+  (SSCX; same as the modern SVS except `PrizeFactor`). Flat files with the
+  31 sections a zone sends to players (no `[Cost]`, `[King]`, `[Owner]`, ...).
+  Used by `crates/sim/tests/zones.rs`, which flies every ship of every file
+  here on `svs/svs.lvl`.
