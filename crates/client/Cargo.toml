@@ -12,3 +12,5 @@ path = "src/main.rs"
 [dependencies]
 sim = { path = "../sim" }
 net = { path = "../net" }
+macroquad = { version = "0.4", default-features = false }
+image = { version = "0.25", default-features = false, features = ["bmp", "png"] }

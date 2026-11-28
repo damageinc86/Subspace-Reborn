@@ -108,6 +108,20 @@ territory) built on the same physics; a ship-loadout editor alongside the
 ship-settings editor; rank-based ship unlocks tied to the stats ledger;
 role-based built-in bots; scenario packs shared like ship packs.
 
+## Graphics files
+
+The client uses the original graphics when it finds them, otherwise simple
+stand-in pictures in the same layout:
+
+- Tileset: a tileset built into the `.lvl` map if present, else
+  `graphics/tiles.bm2` (19 x 10 tiles of 16 px; tile id n = picture n-1).
+- Ships: `graphics/ships.bm2` (per ship 4 rows of 10 frames = 40
+  directions, square frames, frame = width/10; pure black = see-through).
+- `graphics` is looked for next to the program, then in the current folder.
+- Asteroids, stations and wormholes are stand-in shapes until their
+  original pictures are wired in. Layout assumptions above are to be
+  confirmed against the owner's real graphics files.
+
 ## Look and menus (owner's mockups, 2026-11-28)
 
 Mockups in `docs/mockups/` (made by the owner in Photoshop):
@@ -168,7 +182,7 @@ All Rust, one Cargo workspace.
 | `sim` | Deterministic physics/gameplay simulation. **No dependencies**, no rendering. Movement, rotation, tile collisions, bullets, bombs, mines, repels, bricks, prizes. Heavily unit-tested. |
 | `net` | Protocol, packets, reliability, encryption. |
 | `server` | Zones, arenas, game modes, bots, stats ledger. Embeddable + standalone binary. |
-| `client` | Game client (Bevy or macroquad) with egui for editors, wizards, lobby browser, ship-pack manager. |
+| `client` | Game client built on **macroquad** (decided 2026-11-28: small, quick to build, one self-contained program on Windows/macOS/Linux, no install step; Bevy was the heavier alternative). Editors, wizards, lobby browser and ship-pack manager will use egui inside it. |
 | `directory` | Small optional lobby directory / relay service. |
 
 Why Rust (not Godot): Claude works in text/code and cannot operate the Godot

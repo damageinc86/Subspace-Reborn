@@ -79,3 +79,31 @@ Open questions:
 - Exact original rounding is only confirmed against `nullspace-rs`, not a
   real Continuum client; compare against recorded position packets later.
 - Afterburner, doors, prizes, energy, gravity: deferred to Milestone 4.
+
+## 2026-11-28 — Session 2, continued (Milestone 2 started)
+
+Done:
+- Menu font: Squarish Sans CT (OFL) added after the owner approved a
+  side-by-side comparison with Bitstream Bank Gothic.
+- Map loader now matches nullspace-rs: large asteroid (2x2), space station
+  (6x6) and wormhole (5x5; ring = tile 241 which ships pass, centre 220)
+  fill their squares; solid tiles 243-251 (not 242/252); trailing bytes
+  ignored. `TileMap.objects` keeps the multi-tile object records.
+- `client` (macroquad): window, SVS map built in, ship flown with arrow
+  keys at exactly 100 ticks/s at any frame rate (tested at 30-240 fps),
+  1-8 change ship (SVS settings), camera follows, two-layer starfield,
+  tiles, stand-in objects, full-map radar, HUD in Squarish Sans, bottom
+  menu bar in the mockup style (only Ships active).
+- Original graphics loading (tiles.bm2, ships.bm2, map-embedded tileset),
+  tested with hand-made BMPs; falls back to stand-ins.
+- Screenshot: `docs/screenshots/milestone2-first-flight.png` (taken on a
+  virtual screen with `SSR_AUTOPILOT=1 SSR_SCREENSHOT=path,frames`).
+- 38 tests in total.
+
+Next (Milestone 2):
+- Owner: send the original `graphics` folder (tiles.bm2, ships.bm2, and
+  the asteroid/station/wormhole pictures) to confirm the layouts and
+  replace the stand-ins.
+- CP437 font for chat/text, energy bar, sounds later.
+- Doors: SVS has many door tiles (162-169) drawn as closed walls for now;
+  door opening/closing (DoorMode, DoorDelay) needs the original rules.

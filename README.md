@@ -14,6 +14,14 @@ change and share it for any non-commercial purpose; nobody may charge for
 it or for access to its servers; derivatives keep the same terms and
 publish their source.
 
+## Trying it
+
+Download the zip for your computer from **Releases**, unzip it, and run
+`subspace-reborn`. Arrow keys fly, 1-8 change ship.
+
+To see the original graphics, put the `graphics` folder from SubSpace /
+Continuum (with `tiles.bm2` and `ships.bm2`) next to the program.
+
 ## For developers
 
     cargo test      # run the physics tests
