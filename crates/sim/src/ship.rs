@@ -193,9 +193,9 @@ mod tests {
     const CENTER: i64 = 512 * 16; // middle of the map, in pixels
     const PX: i64 = UNITS_PER_PIXEL;
 
-    /// Settings for tests: SVS Warbird with round numbers where it helps.
+    /// Settings for tests: SVS Warbird.
     fn settings() -> ShipSettings {
-        ShipSettings::svs_warbird() // rotation 210, thrust 16, speed 2010
+        ShipSettings::svs(crate::settings::ShipKind::Warbird) // rotation 210, thrust 16, speed 2010
     }
 
     const NO_LOSS: ArenaSettings = ArenaSettings { bounce_factor: 16 };

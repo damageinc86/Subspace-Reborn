@@ -43,13 +43,19 @@ Done:
   (noted in `docs/DESIGN.md` and `settings.rs`).
 - Reviewed Stellar Frontier source (owner's zips) as future gameplay
   inspiration; summary in `docs/DESIGN.md` "Future gameplay ideas".
-  Proprietary EULA: ideas only, nothing copied or stored.
+  Shared Source licence (non-commercial, copyleft): ideas only, nothing
+  copied or stored.
+- Owner supplied a real `svs.cfg` and `svs.lvl` (now in `testdata/svs/`).
+  The cfg settles the SVS defaults question (C# port values were right);
+  `ShipSettings::svs(ShipKind)` now covers all 8 ships and a test checks it
+  against the file (26 tests). The map was fully decoded: 30 903 tiles, no
+  embedded tileset, includes doors, safe zones, goals, asteroids, a station
+  and a wormhole.
 
 Next:
-- Owner: real `.cfg` backups, ideally from a standard SVS zone, to settle
-  which default ship values are right (ASSS and its C# port disagree).
+- Owner: the rest of the archive (maps, settings, ship sets, tile sets).
 - Milestone 2: `.lvl` loader, minimal client flying one ship, original graphics.
-- Add remaining SVS ships' settings when `.cfg` import lands.
+- Milestone 2 map loader: use `testdata/svs/svs.lvl` as its first test.
 
 Open questions:
 - Project licence (none chosen yet; the manifests leave it unset).

@@ -49,11 +49,18 @@ classic physics or settings of a normal zone.
 ### Stellar Frontier (Stardock, 1997-2002)
 
 The owner supplied its source and support library (2026-11-28) as
-inspiration for future gameplay. **Licence:** the included `license.txt` is
-Stardock's proprietary EULA ("All Rights Reserved", no copying,
-redistribution or modification). Nothing in the zips states a later open
-release. So it is read for *ideas only*: no code, graphics, sounds, music or
-data files go into this repository, and it is not stored here.
+inspiration for future gameplay. **Licence:** the source was released under
+the *Stardock Shared Source Stellar Frontier License* (owner supplied the
+text; the `license.txt` inside the zip is the older retail EULA). In short:
+free for non-commercial use, modification and distribution; derivative
+works must carry the same licence and stay non-commercial, with source
+published; ideas remembered from reading it may be used freely, but that
+gives no rights to Stardock's code or art.
+
+Decision: use it for **ideas only**. Copying any of its code, graphics,
+sounds or data would make Subspace Reborn a derivative work bound to that
+non-commercial licence, which would also clash with the GPL-style or
+permissive licence this project may choose. The zips are not stored here.
 
 What it has that SubSpace does not:
 
@@ -189,10 +196,12 @@ Also reviewed (2026-11-28, session 2):
   number (`i16`, pixels per 10 s), consistent with `sim`. Setting units
   confirmed from `clientset.def` (400 rotation = 1 turn/s; `Radius` default
   14; `BounceFactor` 16 = no speed loss). Its `dist/conf/svs` gives all eight
-  ships one identical movement template, while the C# port's `conf/svs` has
-  per-ship values (and differs in ~30 other settings). Neither is proven to
-  be the real SVS zone's settings; `sim` defaults use the C# port's per-ship
-  values for now, and real `.cfg` backups from the owner should settle it.
+  ships one identical movement template (a placeholder, not the real SVS).
+- **Real SVS settings** (owner's `svs.cfg` and `svs.lvl`, 2026-11-28, kept in
+  `testdata/svs/`): match the C# port's per-ship values (e.g. Warbird
+  210/300 rotation, 16/19 thrust; Javelin speed 2200/3750; Shark max
+  rotation 280, max thrust 19; `BounceFactor=22`), so the conflict is
+  settled. `sim` defaults use this file and a test checks them against it.
   Useful later: `core/balls.c` (server-side powerball movement, Milestone 4),
   `packets/` (Milestone 3), `funky/autoturret.c` (bots, Milestone 7).
 
@@ -200,7 +209,7 @@ Still wanted from the owner:
 
 - Recordings or logs from a real Continuum client (to confirm rounding)
 - Subspace Reticulum code, MervBot / other bot sources
-- Backups of `.cfg` ship settings (especially a real SVS zone's), `.lvl` maps, graphics
+- More backups of `.cfg` ship settings (SVS received), `.lvl` maps, graphics
 - Target platforms besides Windows
 
 ## Environment notes

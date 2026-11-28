@@ -32,40 +32,79 @@ impl ShipSettings {
         }
     }
 
-    /// Standard SubSpace (SVS) Warbird movement values, taken from the
-    /// `conf/svs` files of gigamon-dev/subspaceserver (an ASSS port).
-    /// The original ASSS `dist/conf/svs` gives all eight ships one identical
-    /// template instead (rotation 200/230, thrust 15/17, speed 2010/3250);
-    /// see `docs/DESIGN.md`. Real zone `.cfg` files replace these defaults.
-    pub fn svs_warbird() -> Self {
+    /// Standard SubSpace (SVS) movement values for one ship, from a real
+    /// SVS zone's `svs.cfg` (supplied by the owner, kept in
+    /// `testdata/svs/svs.cfg`; a test checks this table against it).
+    /// Zones load their own `.cfg` values instead of these.
+    pub fn svs(kind: ShipKind) -> Self {
+        // (InitialRotation, MaximumRotation, InitialThrust, MaximumThrust,
+        //  InitialSpeed, MaximumSpeed)
+        let (ir, mr, it, mt, is, ms) = match kind {
+            ShipKind::Warbird => (210, 300, 16, 19, 2010, 3250),
+            ShipKind::Javelin => (200, 230, 15, 17, 2200, 3750),
+            ShipKind::Spider => (200, 230, 15, 17, 2010, 3250),
+            ShipKind::Leviathan => (200, 230, 15, 17, 2010, 3250),
+            ShipKind::Terrier => (200, 230, 15, 17, 2010, 3250),
+            ShipKind::Weasel => (200, 230, 15, 17, 2010, 3250),
+            ShipKind::Lancaster => (200, 230, 15, 17, 2010, 3250),
+            ShipKind::Shark => (200, 280, 15, 19, 2010, 3250),
+        };
         Self {
-            initial_rotation: 210,
-            maximum_rotation: 300,
-            initial_thrust: 16,
-            maximum_thrust: 19,
-            initial_speed: 2010,
-            maximum_speed: 3250,
+            initial_rotation: ir,
+            maximum_rotation: mr,
+            initial_thrust: it,
+            maximum_thrust: mt,
+            initial_speed: is,
+            maximum_speed: ms,
             radius: 0,
         }
     }
+}
 
-    /// Standard SubSpace (SVS) Javelin; same source and caveat as [`Self::svs_warbird`].
-    pub fn svs_javelin() -> Self {
-        Self {
-            initial_rotation: 200,
-            maximum_rotation: 230,
-            initial_thrust: 15,
-            maximum_thrust: 17,
-            initial_speed: 2200,
-            maximum_speed: 3750,
-            radius: 0,
+/// The eight ships, in the original order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ShipKind {
+    Warbird,
+    Javelin,
+    Spider,
+    Leviathan,
+    Terrier,
+    Weasel,
+    Lancaster,
+    Shark,
+}
+
+impl ShipKind {
+    /// All ships, in order.
+    pub const ALL: [ShipKind; 8] = [
+        ShipKind::Warbird,
+        ShipKind::Javelin,
+        ShipKind::Spider,
+        ShipKind::Leviathan,
+        ShipKind::Terrier,
+        ShipKind::Weasel,
+        ShipKind::Lancaster,
+        ShipKind::Shark,
+    ];
+
+    /// The `.cfg` section name, e.g. `Warbird`.
+    pub fn section_name(self) -> &'static str {
+        match self {
+            ShipKind::Warbird => "Warbird",
+            ShipKind::Javelin => "Javelin",
+            ShipKind::Spider => "Spider",
+            ShipKind::Leviathan => "Leviathan",
+            ShipKind::Terrier => "Terrier",
+            ShipKind::Weasel => "Weasel",
+            ShipKind::Lancaster => "Lancaster",
+            ShipKind::Shark => "Shark",
         }
     }
 }
 
 impl Default for ShipSettings {
     fn default() -> Self {
-        Self::svs_warbird()
+        Self::svs(ShipKind::Warbird)
     }
 }
 
@@ -79,8 +118,7 @@ pub struct ArenaSettings {
 }
 
 impl ArenaSettings {
-    /// Standard SubSpace (SVS) arena settings (`Misc:BounceFactor=22` in both
-    /// ASSS and its C# port).
+    /// Standard SubSpace (SVS) arena settings (`Misc:BounceFactor=22`).
     pub fn svs() -> Self {
         Self { bounce_factor: 22 }
     }
@@ -98,5 +136,48 @@ impl ArenaSettings {
 impl Default for ArenaSettings {
     fn default() -> Self {
         Self::svs()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Minimal `.cfg` lookup for tests (the real importer comes later).
+    fn cfg_value(cfg: &str, section: &str, key: &str) -> u16 {
+        let mut in_section = false;
+        for line in cfg.lines() {
+            let line = line.trim();
+            if line.starts_with('[') {
+                in_section = line == format!("[{section}]");
+            } else if in_section {
+                if let Some((k, v)) = line.split_once('=') {
+                    if k.trim() == key {
+                        return v.trim().parse().expect("number");
+                    }
+                }
+            }
+        }
+        panic!("{section}:{key} not found");
+    }
+
+    #[test]
+    fn svs_defaults_match_real_svs_cfg() {
+        let cfg = include_str!("../../../testdata/svs/svs.cfg");
+        for kind in ShipKind::ALL {
+            let sec = kind.section_name();
+            let expected = ShipSettings {
+                initial_rotation: cfg_value(cfg, sec, "InitialRotation"),
+                maximum_rotation: cfg_value(cfg, sec, "MaximumRotation"),
+                initial_thrust: cfg_value(cfg, sec, "InitialThrust"),
+                maximum_thrust: cfg_value(cfg, sec, "MaximumThrust"),
+                initial_speed: cfg_value(cfg, sec, "InitialSpeed"),
+                maximum_speed: cfg_value(cfg, sec, "MaximumSpeed"),
+                radius: cfg_value(cfg, sec, "Radius"),
+            };
+            assert_eq!(ShipSettings::svs(kind), expected, "{sec}");
+        }
+        let bounce = cfg_value(cfg, "Misc", "BounceFactor");
+        assert_eq!(ArenaSettings::svs().bounce_factor, bounce);
     }
 }
