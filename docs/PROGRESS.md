@@ -140,3 +140,28 @@ afterburner, death/respawn, energy bar). Plan in `docs/DESIGN.md`.
 Reference repos to fetch: github.com/plushmonkey/nullspace-rs and
 github.com/plushmonkey/zero (public). ASSS source must be re-uploaded by
 the owner if needed (Bitbucket is blocked).
+
+Findings for Milestone 4 phase 1 (from nullspace-rs `ship.rs`,
+`ship_controller.rs`; not yet built):
+- Energy is stored x1000: `max_energy = InitialEnergy * 1000`; recharge
+  adds `InitialRecharge` per tick (so the setting is energy per 10 s);
+  `AfterburnerEnergy` is subtracted per tick the same way.
+- Afterburner runs only if its key is held (Shift in Continuum) AND
+  forward or backward is held AND `energy > AfterburnerEnergy`; it uses
+  `MaximumThrust` and `MaximumSpeed`.
+- Per-tick order in the controller (after movement): effects, rotation,
+  gravity, acceleration (thrust, speed cap, then afterburner cost), then
+  recharge `energy = min(energy + recharge, max_energy)` unless EMP'd.
+- Energy number: `engyfont.bm2` digits (10 frames), right-aligned at the
+  top-right corner, value `energy / 1000`.
+- Energy bar: `hlthbar.bm2` frame 0 centred at the top; `gradient.bm2`
+  is 14 x 8 one-pixel colours. Bars are 35% of screen width: settings
+  maximum (gradient 5, 2 px tall, y 10), ship maximum scaled by
+  `max_energy/1000 / MaximumEnergy` (gradient 0, 2 px, y 10), current
+  energy (6 px tall, y 16; gradient row 0 >= 50%, row 1 (index +14) below
+  50%, row 2 (+28) below 25%; animated over 14 frames per 140 ticks).
+- SVS energy values (svs.cfg): InitialEnergy 1000, MaximumEnergy 1700
+  (Shark 1750), InitialRecharge 400 (Spider 500), MaximumRecharge 1150,
+  AfterburnerEnergy 1200.
+- Owner published v0.0.1 (menus + chat) on 2026-11-28 and is testing it.
+  The owner will start Milestone 4 in a new chat.
