@@ -144,7 +144,7 @@ mod tests {
     use super::*;
 
     /// Minimal `.cfg` lookup for tests (the real importer comes later).
-    fn cfg_value(cfg: &str, section: &str, key: &str) -> u16 {
+    fn cfg_lookup(cfg: &str, section: &str, key: &str) -> Option<u16> {
         let mut in_section = false;
         for line in cfg.lines() {
             let line = line.trim();
@@ -153,12 +153,64 @@ mod tests {
             } else if in_section {
                 if let Some((k, v)) = line.split_once('=') {
                     if k.trim() == key {
-                        return v.trim().parse().expect("number");
+                        return Some(v.trim().parse().expect("number"));
                     }
                 }
             }
         }
-        panic!("{section}:{key} not found");
+        None
+    }
+
+    fn cfg_value(cfg: &str, section: &str, key: &str) -> u16 {
+        cfg_lookup(cfg, section, key).unwrap_or_else(|| panic!("{section}:{key} not found"))
+    }
+
+    const ORIGINAL_CD: [(&str, &str); 5] = [
+        (
+            "hello-dolly",
+            include_str!("../../../testdata/original-cd/hello-dolly.cfg"),
+        ),
+        (
+            "alpha-zone",
+            include_str!("../../../testdata/original-cd/alpha-zone.cfg"),
+        ),
+        (
+            "jolly-roger",
+            include_str!("../../../testdata/original-cd/jolly-roger.cfg"),
+        ),
+        (
+            "mafia",
+            include_str!("../../../testdata/original-cd/mafia.cfg"),
+        ),
+        (
+            "castle",
+            include_str!("../../../testdata/original-cd/castle.cfg"),
+        ),
+    ];
+
+    /// The 1990s CD-ROM server settings have the same ship movement as the
+    /// later SVS file, for the 7 ships they define (no Shark, no Radius key;
+    /// a missing Radius means 0, i.e. the default 14 pixels).
+    #[test]
+    fn original_cd_settings_have_svs_movement() {
+        for (name, cfg) in ORIGINAL_CD {
+            for kind in &ShipKind::ALL[..7] {
+                let sec = kind.section_name();
+                let svs = ShipSettings::svs(*kind);
+                let got = ShipSettings {
+                    initial_rotation: cfg_value(cfg, sec, "InitialRotation"),
+                    maximum_rotation: cfg_value(cfg, sec, "MaximumRotation"),
+                    initial_thrust: cfg_value(cfg, sec, "InitialThrust"),
+                    maximum_thrust: cfg_value(cfg, sec, "MaximumThrust"),
+                    initial_speed: cfg_value(cfg, sec, "InitialSpeed"),
+                    maximum_speed: cfg_value(cfg, sec, "MaximumSpeed"),
+                    radius: cfg_lookup(cfg, sec, "Radius").unwrap_or(0),
+                };
+                assert_eq!(got, svs, "{name} [{sec}]");
+            }
+            assert!(cfg_lookup(cfg, "Shark", "InitialSpeed").is_none(), "{name}");
+            assert_eq!(cfg_value(cfg, "Misc", "BounceFactor"), 22, "{name}");
+        }
     }
 
     #[test]

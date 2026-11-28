@@ -202,6 +202,15 @@ Also reviewed (2026-11-28, session 2):
   210/300 rotation, 16/19 thrust; Javelin speed 2200/3750; Shark max
   rotation 280, max thrust 19; `BounceFactor=22`), so the conflict is
   settled. `sim` defaults use this file and a test checks them against it.
+- **Original 1990s CD-ROM `SERVER.CFG` files** (five, owner, 2026-11-28; in
+  `testdata/original-cd/`): ship movement and `BounceFactor=22` identical to
+  `svs.cfg` in all five, so standard ship handling never changed. They
+  define only 7 ships (no `[Shark]`) and lack `Radius` and ~30 other keys
+  added later (e.g. `SeeBombLevel`, `DisableFastShooting`, `[Spawn]`).
+  Importer rule (Milestone 8): a missing key means 0, as in the original
+  (so missing `Radius` = 14 px). Zones differ only in gameplay settings
+  (flags, prizes, `[Cost]` buying, team size, `TimedGame`). Open question
+  for the owner: how did 1990s zones handle the Shark?
   Useful later: `core/balls.c` (server-side powerball movement, Milestone 4),
   `packets/` (Milestone 3), `funky/autoturret.c` (bots, Milestone 7).
 

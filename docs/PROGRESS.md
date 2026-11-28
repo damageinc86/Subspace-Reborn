@@ -51,6 +51,9 @@ Done:
   against the file (26 tests). The map was fully decoded: 30 903 tiles, no
   embedded tileset, includes doors, safe zones, goals, asteroids, a station
   and a wormhole.
+- Owner supplied five original 1990s CD `SERVER.CFG` files (now in
+  `testdata/original-cd/`): ship movement identical to `svs.cfg` in all;
+  7 ships, no Radius. New test checks them (27 tests).
 
 Next:
 - Owner: the rest of the archive (maps, settings, ship sets, tile sets).
@@ -58,6 +61,8 @@ Next:
 - Milestone 2 map loader: use `testdata/svs/svs.lvl` as its first test.
 
 Open questions:
+- Original CD settings have no `[Shark]`: was the Shark absent from early
+  SubSpace, or set elsewhere? (ask owner)
 - Project licence (none chosen yet; the manifests leave it unset).
 - Exact original rounding is only confirmed against `nullspace-rs`, not a
   real Continuum client; compare against recorded position packets later.

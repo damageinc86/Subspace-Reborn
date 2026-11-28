@@ -9,3 +9,10 @@ Real files from the original game, used by automated tests.
   Plain `.lvl` (no embedded tileset): 30 903 tile records, 4 bytes each
   (x: 12 bits, y: 12 bits, tile id: 8 bits, little-endian). For the
   Milestone 2 map loader tests.
+- `original-cd/*.cfg`: five `SERVER.CFG` files from the original 1990s
+  SubSpace CD-ROM, supplied by the owner (2026-11-28). Renamed after each
+  file's `Misc:SheepMessage`: `hello-dolly` (the base of `svs.cfg`),
+  `alpha-zone`, `jolly-roger`, `mafia` (a buy zone: `[Cost]` prices, 3-minute
+  timed game, 3 per team) and `castle`. They have 7 ships (no `[Shark]`) and
+  no `Radius` key, and 139 keys fewer than `svs.cfg` (added later). Ship
+  movement and `BounceFactor` are identical in all five and in `svs.cfg`.
