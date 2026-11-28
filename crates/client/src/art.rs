@@ -210,6 +210,7 @@ impl Object {
 
 const BUILT_IN_TILES: &[u8] = include_bytes!("../../../assets/graphics/tiles.bm2");
 const BUILT_IN_SHIPS: &[u8] = include_bytes!("../../../assets/graphics/ships.bm2");
+const BUILT_IN_NIGHTWASP: &[u8] = include_bytes!("../../../assets/graphics/nightwasp.png");
 
 /// The pictures the game draws with.
 pub struct Art {
@@ -217,6 +218,8 @@ pub struct Art {
     pub tiles_source: Source,
     pub ships: Rgba,
     pub ships_source: Source,
+    /// The 9th ship (not in `ships.bm2`): 10 x 4 frames like one ship's rows.
+    pub nightwasp: Rgba,
     /// One sheet per [`Object`], in `Object::ALL` order.
     pub objects: Vec<Sheet>,
 }
@@ -237,6 +240,10 @@ impl Art {
         let (mut ships, ships_source) = pick(folders, "ships.bm2", BUILT_IN_SHIPS)
             .unwrap_or((stand_in_ships(), Source::StandIn));
         ships.black_to_transparent();
+        let mut nightwasp = pick(folders, "nightwasp.png", BUILT_IN_NIGHTWASP)
+            .map(|(img, _)| img)
+            .unwrap_or_else(|| Rgba::new(360, 144));
+        nightwasp.black_to_transparent();
         let objects = Object::ALL
             .iter()
             .map(|o| {
@@ -257,6 +264,7 @@ impl Art {
             tiles_source,
             ships,
             ships_source,
+            nightwasp,
             objects,
         }
     }

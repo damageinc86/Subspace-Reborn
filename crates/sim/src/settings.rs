@@ -48,6 +48,10 @@ impl ShipSettings {
             ShipKind::Weasel => (200, 230, 15, 17, 2010, 3250),
             ShipKind::Lancaster => (200, 230, 15, 17, 2010, 3250),
             ShipKind::Shark => (200, 280, 15, 19, 2010, 3250),
+            // No original Nightwasp settings survive; it held the Spider's
+            // slot in 1997, so it uses the Spider's values until the owner
+            // sets its own.
+            ShipKind::Nightwasp => (200, 230, 15, 17, 2010, 3250),
         };
         Self {
             initial_rotation: ir,
@@ -61,7 +65,8 @@ impl ShipSettings {
     }
 }
 
-/// The eight ships, in the original order.
+/// The ships: the classic eight in the original order, then the Nightwasp,
+/// a ship removed from early SubSpace that the owner is bringing back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ShipKind {
     Warbird,
@@ -72,11 +77,25 @@ pub enum ShipKind {
     Weasel,
     Lancaster,
     Shark,
+    Nightwasp,
 }
 
 impl ShipKind {
-    /// All ships, in order.
-    pub const ALL: [ShipKind; 8] = [
+    /// All ships, in order (keys 1-9).
+    pub const ALL: [ShipKind; 9] = [
+        ShipKind::Warbird,
+        ShipKind::Javelin,
+        ShipKind::Spider,
+        ShipKind::Leviathan,
+        ShipKind::Terrier,
+        ShipKind::Weasel,
+        ShipKind::Lancaster,
+        ShipKind::Shark,
+        ShipKind::Nightwasp,
+    ];
+
+    /// The eight ships of classic SubSpace/Continuum settings files.
+    pub const CLASSIC: [ShipKind; 8] = [
         ShipKind::Warbird,
         ShipKind::Javelin,
         ShipKind::Spider,
@@ -98,6 +117,7 @@ impl ShipKind {
             ShipKind::Weasel => "Weasel",
             ShipKind::Lancaster => "Lancaster",
             ShipKind::Shark => "Shark",
+            ShipKind::Nightwasp => "Nightwasp",
         }
     }
 }
@@ -194,7 +214,7 @@ mod tests {
     #[test]
     fn original_cd_settings_have_svs_movement() {
         for (name, cfg) in ORIGINAL_CD {
-            for kind in &ShipKind::ALL[..7] {
+            for kind in &ShipKind::CLASSIC[..7] {
                 let sec = kind.section_name();
                 let svs = ShipSettings::svs(*kind);
                 let got = ShipSettings {
@@ -216,7 +236,7 @@ mod tests {
     #[test]
     fn svs_defaults_match_real_svs_cfg() {
         let cfg = include_str!("../../../testdata/svs/svs.cfg");
-        for kind in ShipKind::ALL {
+        for kind in ShipKind::CLASSIC {
             let sec = kind.section_name();
             let expected = ShipSettings {
                 initial_rotation: cfg_value(cfg, sec, "InitialRotation"),

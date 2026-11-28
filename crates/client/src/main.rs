@@ -11,6 +11,7 @@
 mod art;
 mod chat;
 mod game;
+mod radar;
 mod ui;
 
 use art::{animation_frame, Art, Object, Source};
@@ -25,11 +26,6 @@ const MENU_FONT: &[u8] = include_bytes!("../../../assets/fonts/SquarishSansCT-Re
 
 /// Colours from the owner's menu mockup.
 const MENU_TEXT: Color = Color::new(103.0 / 255.0, 238.0 / 255.0, 88.0 / 255.0, 1.0);
-const EDGES: [Color; 3] = [
-    Color::new(132.0 / 255.0, 132.0 / 255.0, 132.0 / 255.0, 1.0),
-    Color::new(107.0 / 255.0, 99.0 / 255.0, 99.0 / 255.0, 1.0),
-    Color::new(82.0 / 255.0, 82.0 / 255.0, 82.0 / 255.0, 1.0),
-];
 const NAME_YELLOW: Color = Color::new(1.0, 0.85, 0.25, 1.0);
 
 fn window_conf() -> Conf {
@@ -98,8 +94,9 @@ async fn main() {
     let art = Art::load(MAP_BYTES);
     let tiles_tex = texture(&art.tiles);
     let ships_tex = texture(&art.ships);
+    let nightwasp_tex = texture(&art.nightwasp);
     let object_tex: Vec<Texture2D> = art.objects.iter().map(|s| texture(&s.image)).collect();
-    let radar_tex = texture(&radar_image(&map, 192));
+    let mut radar = radar::Radar::new();
     let font = load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid");
     let mut game = match dev.start {
         Some(tile) => Game::new_at(map, tile),
@@ -129,6 +126,15 @@ async fn main() {
     }
     chat.input = std::env::var("SSR_TYPING").unwrap_or_default();
     menu.open = dev.menu;
+    // Developer option SSR_SHIP=1..9: start as that ship (screenshots).
+    if let Some(i) = std::env::var("SSR_SHIP")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+    {
+        if (1..=ShipKind::ALL.len()).contains(&i) {
+            game.change_ship(ShipKind::ALL[i - 1]);
+        }
+    }
     let mut frame = 0u32;
 
     loop {
@@ -142,6 +148,9 @@ async fn main() {
         if dev.autopilot {
             input = autopilot(game.tick);
         }
+        // Keys that belong to the menus this frame (including the one that
+        // closes them, e.g. a ship number) must not also reach chat.
+        let menu_had_keyboard = menu.selectable();
         match menu.update() {
             Some(ui::Action::ChangeShip(kind)) => game.change_ship(kind),
             Some(ui::Action::ReturnToHangar) => chat.add(
@@ -151,7 +160,7 @@ async fn main() {
             ),
             None => {}
         }
-        chat.update(!menu.selectable(), "You");
+        chat.update(!menu_had_keyboard && !menu.selectable(), "You");
 
         // Physics at exactly 100 ticks per second.
         let dt = if dev.screenshot.is_some() {
@@ -167,15 +176,21 @@ async fn main() {
         draw_stars(cam);
         draw_tiles(&game.map, &tiles_tex, cam, TileLayer::UnderShips);
         draw_objects(&game, &art, &object_tex, cam);
-        draw_ship(&game, &art, &ships_tex, &font);
+        draw_ship(&game, &art, &ships_tex, &nightwasp_tex, &font);
         draw_tiles(&game.map, &tiles_tex, cam, TileLayer::OverShips);
-        draw_radar(&game, &radar_tex);
         draw_hud(&game, &art, &font);
         // Chat sits just above the menu bar, left of the radar.
+        radar.update(&game.map);
+        let full_map = is_key_down(KeyCode::LeftAlt)
+            || is_key_down(KeyCode::RightAlt)
+            || std::env::var("SSR_FULLMAP").is_ok();
+        let clock = chrono::Local::now().format("%-I:%M%P").to_string();
+        radar.draw(&menu.font, game.ship.pixel_pos(), full_map, &clock);
         chat.draw(
             &menu.font,
             screen_height() - 32.0,
-            screen_width() - 230.0,
+            // Chat runs up to the radar, as in the reference client.
+            screen_width() - radar.small_box() - 6.0 - radar::CORNER_INSET - 2.0,
             menu.selectable(),
             game.tick,
         );
@@ -332,12 +347,18 @@ fn draw_objects(game: &Game, art: &Art, textures: &[Texture2D], cam: (f32, f32))
     }
 }
 
-fn draw_ship(game: &Game, art: &Art, ships: &Texture2D, font: &Font) {
+fn draw_ship(game: &Game, art: &Art, ships: &Texture2D, nightwasp: &Texture2D, font: &Font) {
     let frame = art.ship_frame();
     let index = ShipKind::ALL
         .iter()
         .position(|k| *k == game.kind)
         .unwrap_or(0) as u32;
+    // The Nightwasp has its own picture (one ship's 4 rows).
+    let (ships, index) = if game.kind == ShipKind::Nightwasp {
+        (nightwasp, 0)
+    } else {
+        (ships, index)
+    };
     let (x, y, w, h) = art::ship_rect(frame, index, game.ship.direction());
     let (cx, cy) = (screen_width() / 2.0, screen_height() / 2.0);
     let half = frame as f32 / 2.0;
@@ -357,56 +378,6 @@ fn draw_ship(game: &Game, art: &Art, ships: &Texture2D, font: &Font) {
         cx + half - 4.0,
         cy + half + 6.0,
         16,
-        NAME_YELLOW,
-    );
-}
-
-/// The whole map shrunk to `size` x `size` pixels: walls light, the rest dark.
-fn radar_image(map: &TileMap, size: u32) -> art::Rgba {
-    let mut img = art::Rgba::new(size, size);
-    let per = 1024.0 / size as f32;
-    for ry in 0..size {
-        for rx in 0..size {
-            let (x0, y0) = ((rx as f32 * per) as i64, (ry as f32 * per) as i64);
-            let (x1, y1) = (
-                ((rx + 1) as f32 * per) as i64,
-                ((ry + 1) as f32 * per) as i64,
-            );
-            let wall = (y0..y1).any(|y| (x0..x1).any(|x| map.get(x, y) != 0));
-            let c = if wall {
-                [150, 160, 170, 255]
-            } else {
-                [6, 14, 8, 230]
-            };
-            img.put(rx, ry, c);
-        }
-    }
-    img
-}
-
-fn draw_radar(game: &Game, radar: &Texture2D) {
-    let size = radar.width();
-    let x = screen_width() - size - 16.0;
-    let y = screen_height() - size - 60.0;
-    draw_texture(radar, x, y, WHITE);
-    for (i, c) in EDGES.iter().enumerate() {
-        let i = i as f32;
-        draw_rectangle_lines(
-            x - 3.0 + i,
-            y - 3.0 + i,
-            size + 6.0 - 2.0 * i,
-            size + 6.0 - 2.0 * i,
-            1.0,
-            *c,
-        );
-    }
-    let (px, py) = game.ship.pixel_pos();
-    let s = size / 16384.0;
-    draw_rectangle(
-        x + px as f32 * s - 1.5,
-        y + py as f32 * s - 1.5,
-        3.0,
-        3.0,
         NAME_YELLOW,
     );
 }
@@ -463,7 +434,7 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
     );
     text(
         font,
-        "Arrow keys fly     1-8 change ship",
+        "Arrow keys fly   Esc: menus (then 1-9, A, Z, H)   Alt: full map   Type to chat",
         16.0,
         96.0,
         14,

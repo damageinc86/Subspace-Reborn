@@ -221,9 +221,28 @@ Mockups in `docs/mockups/` (made by the owner in Photoshop):
   screen while the menus are open; word wrap; colours public blue, team
   yellow, frequency/private/zone green, channel red; prefixes `'` `//`
   `"` `;` `:name:` `/`, `?`/`*` commands. Local only until Milestone 3.
+- **Radar (2026-11-28, from nullspace-rs/zero):** small radar bottom right
+  above the menu bar, `((w/6)/4)*4` px square, a 1:1 window into a
+  whole-map picture `w*8/MapZoomFactor` px across, centred on the ship and
+  clamped at the edges; hold **Alt** for the entire map (`w/2-64` px).
+  Above it, right-aligned: clock and map square ("3:36pm  G7", A-T across,
+  1-20 down). Colours from the references (walls grey, doors light grey,
+  safe zone green, enemy goal blue, own goal teal). Chat stops at the
+  radar. MapZoomFactor fixed at SVS's 10 until zone settings load.
 - **Fonts**: menu labels in *Squarish Sans CT* (OFL Bank Gothic revival,
   owner approved after a side-by-side comparison); text in the CP437 8x16
   PC font. See `assets/fonts/README.md`.
+
+## The Nightwasp (9th ship)
+
+Owner decision (2026-11-28): bring back the Nightwasp, a ship removed from
+early SubSpace, as ship 9 (Esc then 9). Its picture is the Spider slot of
+the owner's 1997 SubSpace 1.25 `ships.bm2` (`assets/graphics/nightwasp.png`;
+a `graphics/nightwasp.png` overrides it). No original Nightwasp settings
+survive, so it uses the Spider's SVS values until the owner sets its own
+(`[Nightwasp]` section; settings files of the classic 8 ships are
+unaffected). Omega Fire's `shipinfo.dat` once renamed its Weasel
+"Night Wasp - Solo rec ship" (a zone's naming, not original data).
 
 ## Stats: no central billing server
 

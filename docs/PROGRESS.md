@@ -165,3 +165,13 @@ Findings for Milestone 4 phase 1 (from nullspace-rs `ship.rs`,
   AfterburnerEnergy 1200.
 - Owner published v0.0.1 (menus + chat) on 2026-11-28 and is testing it.
   The owner will start Milestone 4 in a new chat.
+
+## 2026-11-28 — Owner feedback on v0.0.1, fixed (version 0.0.2)
+
+- Zones pop-up no longer shows the mockup's grey bezel strip; the game
+  draws its own lit Zones button.
+- Picking a ship with Esc then a number no longer types the number into
+  chat (keys used by the menus that frame never reach chat).
+- Nightwasp added as ship 9 (see DESIGN "The Nightwasp").
+- Radar rebuilt to match nullspace-rs/zero (see DESIGN "Look and menus").
+- Dev options added: SSR_SHIP=1..9, SSR_FULLMAP. 50 tests.

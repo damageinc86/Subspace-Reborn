@@ -1,0 +1,265 @@
+//! The radar, following the reference clients (nullspace-rs `radar.rs`,
+//! zero `Radar.cpp`):
+//!
+//! - Small radar in the bottom-right corner (6 px in, above the menu bar). Its box is
+//!   `((width / 6) / 4) * 4` pixels square and shows, at 1:1, a window of a
+//!   whole-map picture `width * 8 / MapZoomFactor` pixels across, centred on
+//!   the ship and stopped at the map edges.
+//! - Holding Alt shows the entire map instead, `width / 2 - 64` pixels.
+//! - (Width is limited to `height * 1.7777` so very wide windows don't get
+//!   a huge radar.)
+//! - Above the radar, right-aligned: the clock and the map square, e.g.
+//!   `3:31pm  K7` (20 x 20 squares, letters A-T across, 1-20 down).
+//! - Colours: background (10, 25, 10), walls (90, 90, 90), doors
+//!   (173, 173, 173), safe zone (24, 82, 24), enemy goal (8, 57, 255), own
+//!   goal (33, 156, 173). Tiles above 241 count as empty.
+
+use crate::art::Rgba;
+use crate::ui::{BitmapFont, TextColour};
+use macroquad::prelude::*;
+use sim::map::TileMap;
+
+pub const CORNER_INSET: f32 = 6.0;
+/// Space kept free below the radar for the menu bar (as in the owner's
+/// mockup, where the radar sits above the button row).
+pub const MENU_BAR_SPACE: f32 = 30.0;
+/// `Radar:MapZoomFactor` (SVS uses 10; zone settings will set it later).
+pub const MAP_ZOOM: u32 = 10;
+
+const BACKGROUND: [u8; 4] = [10, 25, 10, 255];
+
+/// Radar colour of a tile (goals shown as enemy goals until teams exist).
+pub fn tile_colour(id: u8) -> Option<[u8; 4]> {
+    match id {
+        0 | 242..=255 => None,
+        171 => Some([24, 82, 24, 255]),
+        172 => Some([8, 57, 255, 255]),
+        162..=169 => Some([173, 173, 173, 255]),
+        _ => Some([90, 90, 90, 255]),
+    }
+}
+
+/// The whole map drawn `dim` pixels square, as the reference does: below
+/// 1024 px each tile lands on pixel `tile * dim / 1024` (later tiles win);
+/// from 1024 px up each pixel shows the tile under it.
+pub fn map_image(map: &TileMap, dim: u32) -> Rgba {
+    let mut img = Rgba::new(dim, dim);
+    for y in 0..dim {
+        for x in 0..dim {
+            img.put(x, y, BACKGROUND);
+        }
+    }
+    if dim < 1024 {
+        for ty in 0..1024u32 {
+            let dy = ty * dim / 1024;
+            for tx in 0..1024u32 {
+                if let Some(c) = tile_colour(map.get(tx as i64, ty as i64)) {
+                    img.put(tx * dim / 1024, dy, c);
+                }
+            }
+        }
+    } else {
+        for y in 0..dim {
+            for x in 0..dim {
+                let (tx, ty) = ((x * 1024 / dim) as i64, (y * 1024 / dim) as i64);
+                if let Some(c) = tile_colour(map.get(tx, ty)) {
+                    img.put(x, y, c);
+                }
+            }
+        }
+    }
+    img
+}
+
+/// Screen width used for radar sizes.
+pub fn effective_width(width: u32, height: u32) -> u32 {
+    width.min((height as f32 * 1.7777) as u32)
+}
+
+/// Small radar box size for a screen width.
+pub fn small_dim(width: u32) -> u32 {
+    ((width / 6) / 4) * 4
+}
+
+/// Size of the whole-map picture the small radar looks into.
+pub fn zoomed_dim(width: u32, map_zoom: u32) -> u32 {
+    width * 8 / map_zoom.max(1)
+}
+
+/// Size of the full map shown while Alt is held.
+pub fn full_dim(width: u32) -> u32 {
+    (width / 2).saturating_sub(64)
+}
+
+/// Top-left corner (in the zoomed picture) of the small radar's window, for
+/// a ship at pixel position `(px, py)`.
+pub fn window_origin(px: i64, py: i64, view: u32, zoomed: u32) -> (u32, u32) {
+    let max = zoomed.saturating_sub(view) as i64;
+    let at = |p: i64| (p.max(0) * zoomed as i64 / 16384 - (view / 2) as i64).clamp(0, max) as u32;
+    (at(px), at(py))
+}
+
+/// Map square name ("A1" to "T20") for a pixel position.
+pub fn map_square(px: i64, py: i64) -> String {
+    let col = (px.clamp(0, 16383) * 20 / 16384) as u8;
+    let row = py.clamp(0, 16383) * 20 / 16384 + 1;
+    format!("{}{}", (b'A' + col) as char, row)
+}
+
+pub struct Radar {
+    built_for: (u32, u32),
+    small: Option<(Texture2D, u32, u32)>,
+    full: Option<(Texture2D, u32)>,
+}
+
+fn texture(img: &Rgba) -> Texture2D {
+    let t = Texture2D::from_rgba8(img.width as u16, img.height as u16, &img.pixels);
+    t.set_filter(FilterMode::Nearest);
+    t
+}
+
+impl Radar {
+    pub fn new() -> Self {
+        Self {
+            built_for: (0, 0),
+            small: None,
+            full: None,
+        }
+    }
+
+    /// Size of the small radar box (for laying out chat beside it).
+    pub fn small_box(&self) -> f32 {
+        self.small.as_ref().map_or(0.0, |s| s.1 as f32)
+    }
+
+    /// Rebuild the pictures when the window size changes.
+    pub fn update(&mut self, map: &TileMap) {
+        let size = (screen_width() as u32, screen_height() as u32);
+        if size == self.built_for {
+            return;
+        }
+        self.built_for = size;
+        if size.0 <= 128 || size.1 <= 128 {
+            self.small = None;
+            self.full = None;
+            return;
+        }
+        let w = effective_width(size.0, size.1);
+        // The zoomed picture uses the real width, as the reference does.
+        let zoomed = zoomed_dim(size.0, MAP_ZOOM);
+        self.small = Some((texture(&map_image(map, zoomed)), small_dim(w), zoomed));
+        let full = full_dim(w);
+        self.full = Some((texture(&map_image(map, full)), full));
+    }
+
+    /// Draw the radar (full map while `full`), the ship's dot, and the clock
+    /// and map square above it. `clock` is e.g. "3:31pm".
+    pub fn draw(&self, font: &BitmapFont, ship_px: (i64, i64), full: bool, clock: &str) {
+        let (bx, by) = (
+            screen_width() - CORNER_INSET,
+            screen_height() - CORNER_INSET - MENU_BAR_SPACE,
+        );
+        let (top_left, dot) = if full {
+            let Some((tex, dim)) = &self.full else { return };
+            let (x0, y0) = (bx - *dim as f32, by - *dim as f32);
+            draw_texture(tex, x0, y0, WHITE);
+            let s = *dim as f32 / 16384.0;
+            (
+                (x0, y0),
+                (x0 + ship_px.0 as f32 * s, y0 + ship_px.1 as f32 * s),
+            )
+        } else {
+            let Some((tex, view, zoomed)) = &self.small else {
+                return;
+            };
+            let (ox, oy) = window_origin(ship_px.0, ship_px.1, *view, *zoomed);
+            let (x0, y0) = (bx - *view as f32, by - *view as f32);
+            draw_texture_ex(
+                tex,
+                x0,
+                y0,
+                WHITE,
+                DrawTextureParams {
+                    source: Some(Rect::new(ox as f32, oy as f32, *view as f32, *view as f32)),
+                    ..Default::default()
+                },
+            );
+            let s = *zoomed as f32 / 16384.0;
+            (
+                (x0, y0),
+                (
+                    x0 + ship_px.0 as f32 * s - ox as f32,
+                    y0 + ship_px.1 as f32 * s - oy as f32,
+                ),
+            )
+        };
+        // 1-pixel border around the radar.
+        draw_rectangle_lines(
+            top_left.0 - 1.0,
+            top_left.1 - 1.0,
+            bx - top_left.0 + 2.0,
+            by - top_left.1 + 2.0,
+            1.0,
+            GRAY,
+        );
+        // Our ship: a 2 x 2 dot.
+        draw_rectangle(dot.0.floor() - 1.0, dot.1.floor() - 1.0, 2.0, 2.0, YELLOW);
+        // Clock and map square, right-aligned above the radar.
+        let label = format!("{clock}  {}", map_square(ship_px.0, ship_px.1));
+        let x = screen_width() - 5.0 - label.len() as f32 * BitmapFont::W;
+        font.draw(&label, x, top_left.1 - 16.0, TextColour::White);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_follow_reference_formulas() {
+        // 1280 x 720 window, SVS MapZoomFactor 10.
+        assert_eq!(small_dim(effective_width(1280, 720)), 212);
+        assert_eq!(zoomed_dim(1280, 10), 1024);
+        assert_eq!(full_dim(effective_width(1280, 720)), 575);
+        // A very wide window is limited to 16:9 for radar sizes.
+        assert_eq!(effective_width(3000, 720), 1279);
+    }
+
+    #[test]
+    fn window_follows_ship_and_stops_at_edges() {
+        // Middle of the map: centred.
+        assert_eq!(window_origin(8192, 8192, 212, 1024), (512 - 106, 512 - 106));
+        // Corners: clamped.
+        assert_eq!(window_origin(0, 0, 212, 1024), (0, 0));
+        assert_eq!(
+            window_origin(16383, 16383, 212, 1024),
+            (1024 - 212, 1024 - 212)
+        );
+    }
+
+    #[test]
+    fn map_squares() {
+        assert_eq!(map_square(0, 0), "A1");
+        assert_eq!(map_square(16383, 16383), "T20");
+        assert_eq!(map_square(8192, 8192), "K11");
+    }
+
+    #[test]
+    fn colours_and_map_image() {
+        assert_eq!(tile_colour(0), None);
+        assert_eq!(tile_colour(250), None);
+        assert_eq!(tile_colour(171), Some([24, 82, 24, 255]));
+        assert_eq!(tile_colour(165), Some([173, 173, 173, 255]));
+        assert_eq!(tile_colour(1), Some([90, 90, 90, 255]));
+        let mut map = TileMap::empty();
+        map.set(1023, 0, 1);
+        let small = map_image(&map, 512);
+        assert_eq!(small.get(511, 0), [90, 90, 90, 255]);
+        assert_eq!(small.get(0, 0), BACKGROUND);
+        let big = map_image(&map, 2048);
+        assert_eq!(
+            (big.get(2047, 0), big.get(2046, 1)),
+            ([90, 90, 90, 255], [90, 90, 90, 255])
+        );
+    }
+}

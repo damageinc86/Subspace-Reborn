@@ -114,7 +114,7 @@ const SLOTS: [Slot; 4] = [
         hint: Some("ESC+#"),
         left: -470.0,
         width: 115.0,
-        popup_height: 148.0,
+        popup_height: 160.0,
     },
     Slot {
         menu: Menu::Arenas,
@@ -217,7 +217,7 @@ impl MenuBar {
                 self.open_menu(Menu::Ships);
             }
         } else if self.open.is_some() {
-            const SHIP_KEYS: [KeyCode; 8] = [
+            const SHIP_KEYS: [KeyCode; 9] = [
                 KeyCode::Key1,
                 KeyCode::Key2,
                 KeyCode::Key3,
@@ -226,6 +226,7 @@ impl MenuBar {
                 KeyCode::Key6,
                 KeyCode::Key7,
                 KeyCode::Key8,
+                KeyCode::Key9,
             ];
             for (i, key) in SHIP_KEYS.into_iter().enumerate() {
                 if is_key_pressed(key) {
@@ -272,7 +273,7 @@ impl MenuBar {
                 let slot = &SLOTS[0];
                 let r = Self::popup_rect(slot);
                 let line = ((my - (r.y + 6.0)) / BitmapFont::H).floor();
-                if r.contains(p) && (0.0..8.0).contains(&line) {
+                if r.contains(p) && (0.0..9.0).contains(&line) {
                     action = Some(Action::ChangeShip(ShipKind::ALL[line as usize]));
                     self.open = None;
                 }
@@ -331,6 +332,9 @@ impl MenuBar {
         let r = Self::popup_rect(slot);
         if slot.menu == Menu::Zones {
             draw_texture(&self.zones_art, r.x, r.y, WHITE);
+            // Our own lit button below the frame (the mockup's bezel bar is
+            // not part of the menu).
+            self.draw_button(Self::button_rect(slot), slot.label, true);
             // Blank the list area with scanlines, then the placeholder.
             let (lx, ly, lw, lh) = (r.x + 8.0, r.y + 36.0, 347.0, 308.0);
             for i in 0..lh as i32 {
@@ -372,7 +376,7 @@ impl MenuBar {
                 self.font.draw(
                     "S = Spectator",
                     tx,
-                    ty + 8.0 * BitmapFont::H,
+                    ty + 9.0 * BitmapFont::H,
                     TextColour::White,
                 );
             }
@@ -472,7 +476,7 @@ mod tests {
         let f = tallfont();
         assert_eq!((f.width, f.height), (384, 192));
         let z = zones_frame();
-        assert_eq!((z.width, z.height), (382, 380));
+        assert_eq!((z.width, z.height), (382, 351));
     }
 
     #[test]
