@@ -68,6 +68,14 @@ pub fn parse(text: &str) -> Result<Layout, String> {
                 .and_then(|w| w.parse().ok())
                 .ok_or_else(|| err("expected a number"))
         };
+        let size = |i: usize| -> Result<u32, String> {
+            let n = num(i)?;
+            if n > 0 {
+                Ok(n as u32)
+            } else {
+                Err(err("sizes and counts must be 1 or more"))
+            }
+        };
         let point = |w: &str| -> Result<(i32, i32), String> {
             let (x, y) = w.split_once(',').ok_or_else(|| err("expected x,y"))?;
             Ok((
@@ -81,7 +89,7 @@ pub fn parse(text: &str) -> Result<Layout, String> {
                 x: num(2)?,
                 y: num(3)?,
                 frame: num(4)? as u32,
-                scale: num(5)?.clamp(1, 4) as u32,
+                scale: size(5)?.min(4),
             }),
             Some("station") => l.stations.push(Station {
                 name: name.ok_or_else(|| err("station needs a \"name\""))?,
@@ -93,10 +101,10 @@ pub fn parse(text: &str) -> Result<Layout, String> {
                     .get(1)
                     .ok_or_else(|| err("anim needs a sheet"))?
                     .to_string(),
-                frame_w: num(2)? as u32,
-                frame_h: num(3)? as u32,
-                frames: num(4)?.max(1) as u32,
-                ticks_per_frame: num(5)?.max(1) as u32,
+                frame_w: size(2)?,
+                frame_h: size(3)?,
+                frames: size(4)?,
+                ticks_per_frame: size(5)?,
                 path: words[6..]
                     .iter()
                     .map(|w| point(w))
@@ -164,6 +172,30 @@ runway 320,90 320,300
     fn rejects_unknown_word() {
         let e = parse("door 1 2\nbanana 3\n").unwrap_err();
         assert!(e.contains("line 2"), "{e}");
+    }
+
+    #[test]
+    fn rejects_sizes_that_are_not_positive() {
+        assert!(parse("anim a.png 0 8 2 5 1,1").is_err());
+        assert!(parse("anim a.png 8 -3 2 5 1,1").is_err());
+        assert!(parse("anim a.png 8 8 0 5 1,1").is_err());
+        assert!(parse("spot 0 1 1 0 0").is_err());
+    }
+
+    #[test]
+    fn built_in_stations_do_not_cover_ships() {
+        let l = parse(include_str!("../../../../assets/hangar/layout.txt")).unwrap();
+        for st in &l.stations {
+            let (x, y, w, h) = st.area;
+            for sp in &l.spots {
+                let half = 18 * sp.scale as i32;
+                let apart = x + w <= sp.x - half
+                    || x >= sp.x + half
+                    || y + h <= sp.y - half
+                    || y >= sp.y + half;
+                assert!(apart, "{} covers ship {}", st.name, sp.ship);
+            }
+        }
     }
 
     #[test]

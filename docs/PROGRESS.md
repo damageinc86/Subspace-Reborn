@@ -504,10 +504,10 @@ Owner approved the hangar design (`docs/superpowers/specs/2026-11-29-hangar-desi
 and plan (`docs/superpowers/plans/2026-11-29-hangar.md`), built inline.
 
 Done:
-- The program opens in **Hangar 18**: a still DOS-style picture looking
-  into the hangar (second draft after owner feedback: view inward, much
-  more refined art, Raptor as reference). Ships parked in numbered boxes
-  (own pictures facing you, perspective only), crew and robots moving,
+- The program opens in **Hangar 18**: a still DOS-style picture seen
+  from above (third version: owner chose top-down for now, after a
+  look-out and a look-in draft). Ships parked on numbered pads (their
+  original pictures, 2x, facing the mouth at the bottom), crew and robots moving,
   six stations (names show on hover / arrow keys; Enter or click opens a
   menu of future tools, "Coming soon."), faint bar Zones / Local VS.
   ("Will be for LAN play.") / Options, Esc → "Quit game?".
@@ -516,6 +516,12 @@ Done:
   the runway toward you, then the join screen, then the game. To Hangar
   brings the ship back up the runway into its spot.
 - Menu bar split into `BarState` (testable) and `MenuBar`.
+- Final review (fresh reviewer) fixed: "Quit game?" could not be answered
+  Yes (Left/Right left the panel); custom ship sets with other frame
+  sizes; clicks on ships opened stations; hangar/join timing now on the
+  100 Hz clock, not frames; bar clicks while a panel was open; macros ran
+  in the hangar; layout sizes must be 1 or more (a broken own layout is
+  reported and the built-in one used).
 - Art tool: `tools/hangar-art/` (Python 3 + Pillow + numpy).
 
 Developer options added: `SSR_SCREEN=game|join` (start there; any of

@@ -741,15 +741,14 @@ Until the server milestone, the local `World` plays the server's part
   animated work on the parked ships.
 - **Every ship has its own spot** on the runway. Coming back from play,
   the ship you were flying lands in its empty spot.
-- **Ships are never changed** except for angle and perspective (owner allowed
-  liberties for perspective): each parked ship is its own top-down picture
-  facing the viewer, squashed, with body thickness and a shadow. (The
+- **Ships are never changed**: seen from above they are exactly their
+  original pictures (2x, nose toward the mouth, a floor shadow). (The
   original roll files, `wbroll.bm2` ... in Continuum's graphics, show ships
   banking in flight and did not look parked; not used.)
 - **Built (v0.0.18):** design `docs/superpowers/specs/2026-11-29-hangar-design.md`,
   plan `docs/superpowers/plans/2026-11-29-hangar.md`. Art made by
-  `tools/hangar-art/make_hangar.py` (a small 3D room rendered with numpy,
-  ordered-dithered to a DOS-style palette) into `assets/hangar/`; a
+  `tools/hangar-art/make_hangar.py` (a lit height map, ordered-dithered to
+  a DOS-style palette) into `assets/hangar/`; a
   `hangar` folder next to the program overrides any picture or
   `layout.txt`. The program opens in the hangar; Zones → "Local test zone
   (SVS)" → the ship rolls out → join screen (Continuum style: ship with

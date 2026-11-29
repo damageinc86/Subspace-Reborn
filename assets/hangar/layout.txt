@@ -1,36 +1,38 @@
-# Hangar layout: where everything sits in the 640 x 360 picture.
-# Written by tools/hangar-art/make_hangar.py from the 3D scene.
+# Hangar layout: where everything sits in the 640 x 360 picture,
+# seen from above. Written by tools/hangar-art/make_hangar.py.
 # Ships: 0 Warbird, 1 Javelin, 2 Spider, 3 Leviathan, 4 Terrier,
-# 5 Weasel, 6 Lancaster, 7 Shark, 8 Nightwasp.
+# 5 Weasel, 6 Lancaster, 7 Shark, 8 Nightwasp. A spot is the
+# ship's centre; ships face the mouth (bottom of the screen).
 
-# The runway: from below the screen (where ships leave and arrive)
-# up to the parking rows.
+# The runway: from below the screen (the open mouth) up the middle.
 door 320 400
-runway 320,400 320,185
+runway 320,400 320,110
 
-spot 0 216 220 102 2
-spot 1 124 220 102 2
-spot 2 424 220 98 2
-spot 3 516 220 98 2
-spot 4 258 168 102 1
-spot 5 214 168 102 1
-spot 6 382 168 98 1
-spot 7 426 168 98 1
-spot 8 320 158 100 1
+spot 0 214 162 0 2
+spot 1 112 162 0 2
+spot 2 426 162 0 2
+spot 3 528 162 0 2
+spot 4 214 266 0 2
+spot 5 112 266 0 2
+spot 6 426 266 0 2
+spot 7 528 266 0 2
+spot 8 320 52 0 1
 
-station "Workshop" 25 107 98 118 74 103
-station "Map Making" 146 111 32 54 162 107
-station "Engineering" 192 115 19 49 201 111
-station "Archive & Records" 428 115 19 49 437 111
-station "Storage Depot" 461 111 32 70 477 107
-station "Deployment" 516 107 98 91 565 103
+station "Workshop" 16 14 88 78 60 96
+station "Map Making" 106 14 88 78 150 96
+station "Engineering" 196 14 76 78 234 96
+station "Archive & Records" 368 14 76 78 406 96
+station "Storage Depot" 446 14 88 78 490 96
+station "Deployment" 536 14 88 78 580 96
 
-anim door_light.png 5 5 2 50 281,95
-anim door_light.png 5 5 2 50 358,95
-anim welder.png 16 16 2 20 260,210
-anim sparks.png 14 14 4 6 265,196
-anim mechanic.png 12 24 4 25 398,156
-anim pilot.png 12 24 4 20 228,149 266,149
-anim drone.png 16 12 4 12 215,128 215,123
-anim cart.png 28 18 2 15 27,249 613,249
-anim screen.png 30 3 8 10 164,138
+# Moving parts: sheet, frame w h, frames, ticks per frame, path.
+anim beacon.png 6 6 2 50 46,332
+anim beacon.png 6 6 2 50 594,332
+anim beacon.png 6 6 2 35 320,52
+anim welder.png 12 12 2 20 252,170
+anim sparks.png 12 12 4 6 244,168
+anim mechanic.png 12 12 4 25 476,150
+anim pilot.png 12 12 4 15 160,214 268,214
+anim drone.png 16 16 4 4 490,40 490,54
+anim cart.png 24 14 2 15 60,326 580,326
+anim scan.png 54 34 9 10 150,50

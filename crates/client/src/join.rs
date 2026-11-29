@@ -32,9 +32,10 @@ impl Join {
         self.ship
     }
 
-    /// One frame; true when the zone has been entered.
-    pub fn update(&mut self) -> bool {
-        self.tick += 1;
+    /// `ticks` hundredths of a second have passed; true when the zone has
+    /// been entered.
+    pub fn update(&mut self, ticks: u32) -> bool {
+        self.tick += ticks;
         self.tick >= CONNECTING + DOWNLOADING + ENTERING
     }
 
@@ -123,9 +124,10 @@ impl Join {
             .position(|k| *k == self.ship)
             .unwrap_or(0) as u32;
         let (tex, (sx, sy, sw, sh)) = if self.ship == ShipKind::Nightwasp {
-            (nightwasp_tex, (0, 0, 36, 36))
+            let f = (art.nightwasp.width / 10).max(1);
+            (nightwasp_tex, (0, 0, f, f))
         } else {
-            (ships_tex, art::ship_rect(36, index, 0))
+            (ships_tex, art::ship_rect(art.ship_frame().max(1), index, 0))
         };
         draw_texture_ex(
             tex,
@@ -134,6 +136,7 @@ impl Join {
             WHITE,
             DrawTextureParams {
                 source: Some(Rect::new(sx as f32, sy as f32, sw as f32, sh as f32)),
+                dest_size: Some(vec2(36.0, 36.0)),
                 ..Default::default()
             },
         );
@@ -167,7 +170,7 @@ mod tests {
                 texts.push(t);
             }
             ticks += 1;
-            if j.update() {
+            if j.update(1) {
                 break;
             }
             assert!(ticks < 1000);
@@ -178,5 +181,13 @@ mod tests {
         assert!(texts.contains(&"Downloading level: 100%".to_owned()));
         assert_eq!(texts.last().unwrap(), "Entering arena");
         assert_eq!(j.ship(), ShipKind::Warbird);
+    }
+
+    #[test]
+    fn counts_time_not_frames() {
+        let mut j = Join::local(ShipKind::Warbird);
+        assert!(!j.update(0));
+        assert!(!j.update(199));
+        assert!(j.update(1));
     }
 }

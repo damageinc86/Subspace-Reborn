@@ -225,3 +225,11 @@ a faint neon outline; mouse hover highlights the same way.
   seen slightly from above (squashed), with a little body thickness and a
   floor shadow. The roll pictures are not used.
 - The Nightwasp waits on a lift at the far end of the runway.
+- **Top-down after all (owner, 2026-11-29, 07:31):** "for now, we can
+  switch to a top-down view, since those are the primary ship assets we
+  currently have." The hangar is seen from straight above, like the game:
+  ships shown exactly as their original pictures, at 2x, nose toward the
+  open mouth at the bottom, with a floor shadow; stations are rooms along
+  the top wall; the Nightwasp's lift sits between them; the runway runs
+  down the middle to the mouth. Art: a lit height map, dithered to the DOS
+  palette (`tools/hangar-art/make_hangar.py`).

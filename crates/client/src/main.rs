@@ -225,6 +225,8 @@ async fn main() {
     };
     menu.open = dev.menu;
     let mut frame = 0u32;
+    // Seconds not yet counted by the hangar's 100 Hz clock.
+    let mut menu_clock = 0.0f64;
 
     loop {
         // Settings that apply every frame.
@@ -256,7 +258,7 @@ async fn main() {
         if settings.open {
             settings.update(&mut options, &keyboard, &pad_pressed);
             actions = controls::Actions::default();
-        } else if !menu.selectable() {
+        } else if !menu.selectable() && matches!(screen, Screen::Playing) {
             run_macros(&options, &keyboard, &mut chat);
         }
         use options::Action as A;
@@ -312,6 +314,14 @@ async fn main() {
         };
         if !matches!(screen, Screen::Playing) {
             sounds.hold(sound::Sfx::Reverse, false);
+            // The hangar and join screen run on the game's 100 Hz clock.
+            menu_clock += if dev.screenshot.is_some() {
+                1.0 / 60.0
+            } else {
+                get_frame_time() as f64
+            };
+            let ticks = (menu_clock * 100.0).floor().min(50.0) as u32;
+            menu_clock -= ticks as f64 / 100.0;
             let mut next = None;
             match &mut screen {
                 Screen::Hangar(h) => {
@@ -320,7 +330,10 @@ async fn main() {
                     let p = hangar::logic::to_picture((mx, my), fit);
                     let inside = (0..640).contains(&p.0) && (0..360).contains(&p.1);
                     let click = !settings_was_open && is_mouse_button_pressed(MouseButton::Left);
+                    let bar_busy = menu.open.is_some();
                     let input = hangar::HangarInput {
+                        ticks,
+                        bar_busy,
                         keys: if settings_was_open {
                             ui::MenuKeys::default()
                         } else {
@@ -355,7 +368,7 @@ async fn main() {
                 }
                 Screen::Joining(j) => {
                     sounds.hold(sound::Sfx::Thrust, true);
-                    if j.update() {
+                    if j.update(ticks) {
                         let map = TileMap::from_lvl(MAP_BYTES).expect("built-in map is valid");
                         game = new_game(map, j.ship(), None);
                         effects = combat::Effects::default();

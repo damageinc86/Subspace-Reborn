@@ -110,14 +110,28 @@ impl Panel {
         }
     }
 
-    /// Clicking a station line chooses it (as Enter would).
-    pub fn click_line(&mut self, clicked: usize) {
-        if let Panel::Station { index, line, soon } = self {
-            if clicked < station_entries(*index).len() {
-                *soon = *line != clicked || !*soon;
-                *line = clicked;
+    /// A click on line `clicked` (as Enter on it would): a station's
+    /// entry, or "Quit game?"'s Yes (0) / No (1).
+    pub fn click_line(&mut self, clicked: usize) -> PanelResult {
+        match self {
+            Panel::Station { index, line, soon } => {
+                if clicked < station_entries(*index).len() {
+                    *soon = *line != clicked || !*soon;
+                    *line = clicked;
+                }
+                PanelResult::Stay
             }
+            Panel::Quit { .. } if clicked == 0 => PanelResult::QuitGame,
+            Panel::Quit { .. } => PanelResult::Close,
+            Panel::LocalVs => PanelResult::Close,
         }
+    }
+
+    /// Where "Quit game?"'s Yes (0) and No (1) sit, for mouse clicks.
+    pub fn answer_rect(area: Rect, i: usize) -> Rect {
+        let r = Self::line_rect(area, 0);
+        let x = area.x + 20.0 + i as f32 * 6.0 * BitmapFont::W - 4.0;
+        Rect::new(x, r.y, 4.0 * BitmapFont::W, r.h)
     }
 
     /// The window's size in screen pixels, for `title`.

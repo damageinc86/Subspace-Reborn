@@ -25,8 +25,8 @@ const BUILT_IN: [(&str, &[u8]); 10] = [
         include_bytes!("../../../../assets/hangar/front.png"),
     ),
     (
-        "door_light.png",
-        include_bytes!("../../../../assets/hangar/anims/door_light.png"),
+        "beacon.png",
+        include_bytes!("../../../../assets/hangar/anims/beacon.png"),
     ),
     (
         "sparks.png",
@@ -49,8 +49,8 @@ const BUILT_IN: [(&str, &[u8]); 10] = [
         include_bytes!("../../../../assets/hangar/anims/drone.png"),
     ),
     (
-        "screen.png",
-        include_bytes!("../../../../assets/hangar/anims/screen.png"),
+        "scan.png",
+        include_bytes!("../../../../assets/hangar/anims/scan.png"),
     ),
     (
         "pilot.png",
@@ -73,8 +73,15 @@ pub enum HangarEvent {
 }
 
 /// One frame of input, already turned into picture coordinates.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct HangarInput {
+    /// Time passed this frame, in hundredths of a second (the game's
+    /// 100 Hz clock), so animations run at the same speed at any frame
+    /// rate.
+    pub ticks: u32,
+    /// The menu bar had the mouse or a pop-up open before this frame's
+    /// clicks (so a click that closed a pop-up does nothing else).
+    pub bar_busy: bool,
     pub keys: MenuKeys,
     /// The mouse in picture pixels (None outside the window).
     pub mouse: Option<(i32, i32)>,
@@ -85,12 +92,30 @@ pub struct HangarInput {
     pub panel_line: Option<usize>,
 }
 
+impl Default for HangarInput {
+    fn default() -> Self {
+        Self {
+            ticks: 1,
+            bar_busy: false,
+            keys: MenuKeys::default(),
+            mouse: None,
+            click: false,
+            bar_mouse: None,
+            panel_line: None,
+        }
+    }
+}
+
 struct Textures {
     back: Texture2D,
     front: Texture2D,
     anims: Vec<Option<Texture2D>>,
     ships: Texture2D,
     nightwasp: Texture2D,
+    /// Frame size of one ship picture in `ships` (36 in the originals; a
+    /// player's own ship set may differ).
+    ship_frame: u32,
+    nightwasp_frame: u32,
 }
 
 pub struct Hangar {
@@ -139,11 +164,19 @@ fn tex(img: &Rgba) -> Texture2D {
 impl Hangar {
     /// The hangar with its pictures. `landing`: the last ship flies in.
     pub fn new(art: &Art, last_ship: ShipKind, landing: bool) -> Self {
-        let layout = std::env::current_exe()
+        let own = std::env::current_exe()
             .ok()
-            .and_then(|e| std::fs::read_to_string(e.parent()?.join("hangar/layout.txt")).ok())
-            .and_then(|t| layout::parse(&t).ok())
-            .unwrap_or_else(|| layout::parse(BUILT_IN_LAYOUT).expect("built-in hangar layout"));
+            .and_then(|e| std::fs::read_to_string(e.parent()?.join("hangar/layout.txt")).ok());
+        let layout = match own.map(|t| layout::parse(&t)) {
+            Some(Ok(l)) => l,
+            Some(Err(e)) => {
+                // A repainted hangar with a broken layout: say why, and
+                // use the built-in one.
+                eprintln!("hangar/layout.txt not used: {e}");
+                layout::parse(BUILT_IN_LAYOUT).expect("built-in hangar layout")
+            }
+            None => layout::parse(BUILT_IN_LAYOUT).expect("built-in hangar layout"),
+        };
         let blank = Rgba::new(640, 360);
         let textures = Textures {
             back: tex(&load_picture("back.png").unwrap_or_else(|| blank.clone())),
@@ -154,6 +187,8 @@ impl Hangar {
                 .map(|a| load_picture(&a.sheet).map(|i| tex(&i)))
                 .collect(),
             ships: tex(&art.ships),
+            ship_frame: art.ship_frame().max(1),
+            nightwasp_frame: (art.nightwasp.width / 10).max(1),
             nightwasp: tex(&art.nightwasp),
         };
         let mut h = Self::for_test(layout, last_ship, landing);
@@ -207,7 +242,7 @@ impl Hangar {
 
     /// One update (one frame).
     pub fn update(&mut self, input: &HangarInput, bar: &mut BarState) -> Option<HangarEvent> {
-        self.tick += 1;
+        self.tick += input.ticks;
         let k = &input.keys;
         let any = k.menu || k.left || k.right || k.up || k.down || k.enter || k.back || input.click;
         // Leaving: watch it go (Esc skips).
@@ -217,6 +252,12 @@ impl Hangar {
                 return Some(HangarEvent::Depart(self.picked, zone));
             }
             return None;
+        }
+        // A click on the menu bar always counts (it closes any window).
+        if let Some(a) = input.bar_mouse {
+            self.panel = None;
+            self.landing = None;
+            return self.bar_action(a);
         }
         // Landing: any key or click skips, and does nothing else.
         if let Some((_, start)) = self.landing {
@@ -228,14 +269,16 @@ impl Hangar {
                 self.landing = None;
             }
         }
-        // An open window takes the keys (Left/Right move on along the loop).
+        // An open window takes the keys. Left/Right move on along the loop,
+        // except in "Quit game?", where they choose Yes or No.
         if let Some(panel) = &mut self.panel {
-            if !(k.left || k.right) {
-                if let Some(line) = input.panel_line {
-                    panel.click_line(line);
-                    return None;
-                }
-                match panel.update(k) {
+            let moves_on = (k.left || k.right) && !matches!(panel, Panel::Quit { .. });
+            if !moves_on {
+                let result = match input.panel_line {
+                    Some(line) => panel.click_line(line),
+                    None => panel.update(k),
+                };
+                match result {
                     PanelResult::Stay => return None,
                     PanelResult::Close => {
                         self.panel = None;
@@ -246,25 +289,12 @@ impl Hangar {
             }
             self.panel = None;
         }
-        // The menu bar: clicks, and keys while a pop-up is open.
-        let bar_action = input.bar_mouse.or_else(|| {
-            (bar.open.is_some() && !(k.left || k.right))
-                .then(|| bar.keys(*k))
-                .flatten()
-        });
-        let bar_took_keys = bar.open.is_some() || input.bar_mouse.is_some();
-        match bar_action {
-            Some(Action::EnterZone(zone)) => {
-                self.departing = Some((zone, self.tick));
-                return None;
+        // The menu bar's pop-up takes the keys while open.
+        let bar_busy = input.bar_busy || bar.open.is_some();
+        if bar.open.is_some() && !(k.left || k.right) {
+            if let Some(a) = bar.keys(*k) {
+                return self.bar_action(a);
             }
-            Some(Action::OpenSettings) => return Some(HangarEvent::OpenSettings),
-            Some(Action::OpenLocalVs) => {
-                self.focus = Some(Focus::LocalVs);
-                self.panel = Some(Panel::LocalVs);
-                return None;
-            }
-            _ => {}
         }
         // The arrow-key loop.
         if k.left || k.right {
@@ -284,7 +314,7 @@ impl Hangar {
             }
             return None;
         }
-        if bar_took_keys {
+        if bar_busy {
             return None;
         }
         if k.enter {
@@ -299,23 +329,46 @@ impl Hangar {
         if k.menu {
             self.panel = Some(Panel::Quit { yes: false });
         }
-        // The mouse over the picture.
-        self.hover = input.mouse.and_then(|p| logic::station_at(&self.layout, p));
+        // The mouse over the picture: ships are in front of the stations.
+        let over_ship = input.mouse.and_then(|p| logic::spot_at(&self.layout, p));
+        self.hover = match over_ship {
+            Some(_) => None,
+            None => input.mouse.and_then(|p| logic::station_at(&self.layout, p)),
+        };
         if input.click {
-            if let Some(p) = input.mouse {
-                if let Some(i) = logic::station_at(&self.layout, p) {
-                    self.focus = Some(Focus::Station(i));
-                    self.panel = Some(Panel::station(i));
-                } else if let Some(spot) = logic::spot_at(&self.layout, p) {
-                    let ship = self.layout.spots[spot].ship;
-                    if let Some(kind) = ShipKind::ALL.get(ship) {
-                        self.picked = *kind;
-                        self.picked_at = Some(self.tick);
-                    }
+            if let Some(spot) = over_ship {
+                let ship = self.layout.spots[spot].ship;
+                if let Some(kind) = ShipKind::ALL.get(ship) {
+                    self.picked = *kind;
+                    self.picked_at = Some(self.tick);
                 }
+            } else if let Some(i) = self.hover {
+                self.focus = Some(Focus::Station(i));
+                self.panel = Some(Panel::station(i));
             }
         }
         None
+    }
+
+    /// What a menu bar choice does in the hangar.
+    fn bar_action(&mut self, a: Action) -> Option<HangarEvent> {
+        match a {
+            Action::EnterZone(zone) => {
+                self.focus = Some(Focus::Zones);
+                self.departing = Some((zone, self.tick));
+                None
+            }
+            Action::OpenSettings => {
+                self.focus = Some(Focus::Options);
+                Some(HangarEvent::OpenSettings)
+            }
+            Action::OpenLocalVs => {
+                self.focus = Some(Focus::LocalVs);
+                self.panel = Some(Panel::LocalVs);
+                None
+            }
+            _ => None,
+        }
     }
 
     /// The station whose name shows (arrow-key focus, else the mouse).
@@ -348,7 +401,7 @@ impl Hangar {
         // Ease in and out.
         let e = t * t * (3.0 - 2.0 * t);
         let pos = logic::path_pos(&path, e);
-        Some((ship, pos, flying_scale(pos.1, spot)))
+        Some((ship, pos, spot.scale as f32))
     }
 
     /// Draw the picture (screen pixels): room, ships, moving parts, front.
@@ -411,13 +464,13 @@ impl Hangar {
                             .is_some_and(|p| logic::outline_visible(self.tick - p))
                     {
                         let k = sp.scale as f32;
-                        let h = (36.0 * logic::SQUASH).round() * k + (logic::LIFT + 1) as f32 * k;
-                        let (x, y) = at(sp.x as f32 - 18.0 * k - 1.0, sp.y as f32 - h - 1.0);
+                        let (x, y) = at(sp.x as f32 - 18.0 * k - 1.0, sp.y as f32 - 18.0 * k - 1.0);
+                        let h = 36.0 * k;
                         draw_rectangle_lines(
                             x,
                             y,
                             (36.0 * k + 2.0) * s,
-                            (h + 3.0) * s,
+                            (h + 2.0) * s,
                             s,
                             Color::new(0.4, 1.0, 0.45, 0.8),
                         );
@@ -458,33 +511,30 @@ impl Hangar {
         full(&t.front);
     }
 
-    /// A ship standing (or rolling) on the floor at `foot`: its own
-    /// top-down picture facing you (`toward`) or away, seen from a little
-    /// above (squashed), lifted off the floor with a few pixels of body
-    /// thickness and a shadow underneath. Angle and perspective only; the
-    /// picture itself is the original.
+    /// A ship seen from above at `centre`: its original picture, facing
+    /// you (`toward`, the hangar's mouth) or away, with a shadow on the
+    /// floor below and to the right.
     #[allow(clippy::too_many_arguments)]
     fn draw_ship(
         &self,
         t: &Textures,
         ship: usize,
         toward: bool,
-        foot: (f32, f32),
+        centre: (f32, f32),
         scale: f32,
         s: f32,
         (ox, oy): (f32, f32),
     ) {
         let direction = if toward { 20 } else { 0 };
-        let (tex, (sx, sy, sw, sh)) = if ship < 8 {
-            (&t.ships, art::ship_rect(36, ship as u32, direction))
+        let (tex, frame, index) = if ship < 8 {
+            (&t.ships, t.ship_frame, ship as u32)
         } else {
-            (&t.nightwasp, art::ship_rect(36, 0, direction))
+            (&t.nightwasp, t.nightwasp_frame, 0)
         };
+        let (sx, sy, sw, sh) = art::ship_rect(frame, index, direction);
         let src = Rect::new(sx as f32, sy as f32, sw as f32, sh as f32);
-        let w = 36.0 * scale;
-        let h = (36.0 * scale * logic::SQUASH).round();
-        let lift = logic::LIFT as f32 * scale;
-        let draw = |x: f32, y: f32, w: f32, h: f32, c: Color| {
+        let size = 36.0 * scale;
+        let draw = |x: f32, y: f32, c: Color| {
             draw_texture_ex(
                 tex,
                 (ox + x * s).round(),
@@ -492,33 +542,15 @@ impl Hangar {
                 c,
                 DrawTextureParams {
                     source: Some(src),
-                    dest_size: Some(vec2(w * s, h * s)),
+                    dest_size: Some(vec2(size * s, size * s)),
                     ..Default::default()
                 },
             );
         };
-        let left = foot.0 - w / 2.0;
-        // Shadow on the floor.
-        draw(
-            left,
-            foot.1 - h / 4.0,
-            w,
-            (h / 2.0).max(2.0),
-            Color::new(0.0, 0.0, 0.0, 0.45),
-        );
-        // Body thickness, then the top.
-        let top = foot.1 - h - lift;
-        let thick = (logic::THICKNESS as f32 * scale).round().max(1.0) as i32;
-        for k in (1..=thick).rev() {
-            draw(
-                left,
-                top + k as f32,
-                w,
-                h,
-                Color::new(0.35, 0.35, 0.35, 1.0),
-            );
-        }
-        draw(left, top, w, h, WHITE);
+        let (left, top) = (centre.0 - size / 2.0, centre.1 - size / 2.0);
+        let off = 3.0 * scale;
+        draw(left + off, top + off, Color::new(0.0, 0.0, 0.0, 0.45));
+        draw(left, top, WHITE);
     }
 
     /// Station names and open windows (HUD pixels; call after
@@ -593,23 +625,18 @@ impl Hangar {
         Rect::new(x, y, w, h)
     }
 
-    /// Which panel line a HUD-pixel point is on.
+    /// Which panel line a HUD-pixel point is on ("Quit game?": 0 = Yes,
+    /// 1 = No).
     pub fn panel_line_at(&self, p: (f32, f32)) -> Option<usize> {
-        let Some(Panel::Station { index, .. }) = self.panel else {
-            return None;
-        };
         let area = self.panel_area();
-        (0..panels::station_entries(index).len())
-            .find(|&i| Panel::line_rect(area, i).contains(vec2(p.0, p.1)))
+        let p = vec2(p.0, p.1);
+        match self.panel? {
+            Panel::Station { index, .. } => (0..panels::station_entries(index).len())
+                .find(|&i| Panel::line_rect(area, i).contains(p)),
+            Panel::Quit { .. } => (0..2).find(|&i| Panel::answer_rect(area, i).contains(p)),
+            Panel::LocalVs => None,
+        }
     }
-}
-
-/// A rolling ship's size: bigger the nearer it is to you (lower on the
-/// screen), matching the parked ships at their rows.
-fn flying_scale(y: f32, spot: &layout::Spot) -> f32 {
-    let horizon = 118.0;
-    let k = spot.scale as f32 / (spot.y as f32 - horizon).max(1.0);
-    ((y - horizon) * k).clamp(0.5, 6.0)
 }
 
 /// A moving part's place: back and forth along its path at `ANIM_SPEED`;
@@ -648,6 +675,78 @@ mod tests {
 
     fn idle() -> HangarInput {
         HangarInput::default()
+    }
+
+    fn keys(f: fn(&mut MenuKeys)) -> HangarInput {
+        let mut k = MenuKeys::default();
+        f(&mut k);
+        HangarInput {
+            keys: k,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn quit_can_be_answered_yes() {
+        let mut h = hangar(false);
+        let mut bar = BarState::new(BarMode::Hangar);
+        h.update(&keys(|k| k.menu = true), &mut bar);
+        h.update(&keys(|k| k.left = true), &mut bar);
+        assert_eq!(h.panel, Some(panels::Panel::Quit { yes: true }));
+        assert_eq!(
+            h.update(&keys(|k| k.enter = true), &mut bar),
+            Some(HangarEvent::Quit)
+        );
+    }
+
+    #[test]
+    fn quit_answer_by_mouse() {
+        let mut h = hangar(false);
+        let mut bar = BarState::new(BarMode::Hangar);
+        h.update(&keys(|k| k.menu = true), &mut bar);
+        let click_yes = HangarInput {
+            panel_line: Some(0),
+            ..Default::default()
+        };
+        assert_eq!(h.update(&click_yes, &mut bar), Some(HangarEvent::Quit));
+    }
+
+    #[test]
+    fn bar_click_while_a_panel_is_open() {
+        let mut h = hangar(false);
+        let mut bar = BarState::new(BarMode::Hangar);
+        h.panel = Some(panels::Panel::station(2));
+        let click = HangarInput {
+            bar_mouse: Some(Action::OpenSettings),
+            bar_busy: true,
+            ..Default::default()
+        };
+        assert_eq!(h.update(&click, &mut bar), Some(HangarEvent::OpenSettings));
+        assert_eq!(h.panel, None);
+    }
+
+    #[test]
+    fn time_not_frames() {
+        // At a high frame rate each update carries less time: the landing
+        // still lasts LANDING_TICKS hundredths of a second.
+        let mut h = hangar(true);
+        let mut bar = BarState::new(BarMode::Hangar);
+        let fast = HangarInput {
+            ticks: 0,
+            ..Default::default()
+        };
+        for _ in 0..LANDING_TICKS * 2 {
+            h.update(&fast, &mut bar);
+        }
+        assert!(!h.ship_in_spot(0), "no time has passed");
+        let slow = HangarInput {
+            ticks: 3,
+            ..Default::default()
+        };
+        for _ in 0..LANDING_TICKS / 3 {
+            h.update(&slow, &mut bar);
+        }
+        assert!(h.ship_in_spot(0));
     }
 
     #[test]

@@ -75,21 +75,12 @@ pub fn station_at(l: &Layout, p: (i32, i32)) -> Option<usize> {
     })
 }
 
-/// Parked ships are seen from a little above: drawn at this fraction of
-/// their height (angle and perspective only; owner, 2026-11-29).
-pub const SQUASH: f32 = 0.55;
-/// How far a parked ship's body is raised off the floor, and its
-/// thickness, in picture pixels per scale step.
-pub const LIFT: i32 = 3;
-pub const THICKNESS: i32 = 2;
-
-/// The parking spot (index into `l.spots`) whose ship covers `p`. A spot's
-/// y is where its ship touches the floor; the ship stands above it.
+/// The parking spot (index into `l.spots`) whose ship covers `p`: seen
+/// from above, a square 36 x scale centred on the spot.
 pub fn spot_at(l: &Layout, p: (i32, i32)) -> Option<usize> {
     l.spots.iter().position(|s| {
-        let k = s.scale as i32;
-        let height = (36.0 * SQUASH).round() as i32 * k + (LIFT + 2) * k;
-        (p.0 - s.x).abs() < 18 * k && p.1 >= s.y - height && p.1 <= s.y + 2
+        let half = 18 * s.scale as i32;
+        (p.0 - s.x).abs() < half && (p.1 - s.y).abs() < half
     })
 }
 
@@ -177,12 +168,12 @@ mod tests {
         let l = layout();
         assert_eq!(station_at(&l, (15, 25)), Some(0));
         assert_eq!(station_at(&l, (45, 25)), None);
-        // A spot's y is where the ship touches the floor: the ship stands
-        // above that point (scale 2: about 50 px tall, 72 wide).
-        assert_eq!(spot_at(&l, (100, 180)), Some(0));
-        assert_eq!(spot_at(&l, (135, 160)), Some(0));
-        assert_eq!(spot_at(&l, (100, 210)), None);
-        assert_eq!(spot_at(&l, (140, 180)), None);
+        // Seen from above: the ship is a 36 x scale square on its spot.
+        assert_eq!(spot_at(&l, (100, 200)), Some(0));
+        assert_eq!(spot_at(&l, (135, 235)), Some(0));
+        assert_eq!(spot_at(&l, (100, 165)), Some(0));
+        assert_eq!(spot_at(&l, (140, 200)), None);
+        assert_eq!(spot_at(&l, (100, 160)), None);
     }
 
     #[test]
