@@ -522,7 +522,12 @@ The owner may revisit the numbering scheme later. Before each release,
 set `version` in the workspace `Cargo.toml` to the number the owner will
 publish.
 
-GitHub Actions builds Windows, macOS and Linux binaries when a release is
+**Test builds are now sent directly (owner, 2026-11-28):** every push to
+`main` builds the Windows, macOS and Linux zips in CI (`ci.yml`, kept 30
+days); Claude downloads them (`gh run download`) and sends them to the owner
+in the chat. Publishing a GitHub release is optional (for sharing).
+
+GitHub Actions also builds Windows, macOS and Linux binaries when a release is
 published on GitHub (the owner creates it on the website; Claude's
 workspace may not push tags) and attaches them to that release.
 
