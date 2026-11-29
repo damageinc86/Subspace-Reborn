@@ -560,3 +560,4 @@ time (owner picks the order). The server milestone waits for the owner.
   box, then hides them): our own four pages (Flying, Items, Toggles and
   screens, Chat) showing the player's own keys; only in a zone. New
   rebindable action "Help (F1)". Developer option `SSR_HELP=n`.
+- v0.0.20 published and delivered (settings.cfg copied from v0.0.19).
