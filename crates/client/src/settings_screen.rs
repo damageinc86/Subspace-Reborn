@@ -26,8 +26,20 @@ const SECTION_X: f32 = 10.0;
 const DIVIDER_X: f32 = 133.0;
 const COL1: f32 = 138.0;
 const COL2: f32 = 258.0;
-/// Where a value's ">" goes (24 characters after the "<").
-const ARROW_R: f32 = COL2 + 24.0 * 8.0;
+
+/// Where values start: further right in sections with long setting names
+/// ("Fullscreen windowed"), so names and values never overlap.
+fn col2(section: Section) -> f32 {
+    match section {
+        Section::Video | Section::Hud | Section::Audio => 298.0,
+        _ => COL2,
+    }
+}
+
+/// Where a value's ">" goes (22 characters after the "<").
+fn arrow_r(section: Section) -> f32 {
+    col2(section) + 22.0 * 8.0
+}
 const HEADER_Y: f32 = 28.0;
 const FIRST_ROW_Y: f32 = 42.0;
 const LINE_Y: f32 = 298.0;
@@ -367,6 +379,12 @@ pub struct SettingsScreen {
     /// Changed since the last save.
     pub dirty: bool,
     warned_unsaved: bool,
+    /// Opened by arrowing along the menu bar onto Options: Left/Right
+    /// still move along the bar until the window is used.
+    from_bar: bool,
+    /// Left (false) / Right (true) pressed while `from_bar`: the window
+    /// closed itself and the bar should move on.
+    pub bar_step: Option<bool>,
 }
 
 impl Default for SettingsScreen {
@@ -382,6 +400,8 @@ impl Default for SettingsScreen {
             lone_modifier: None,
             dirty: false,
             warned_unsaved: false,
+            from_bar: false,
+            bar_step: None,
         }
     }
 }
@@ -415,7 +435,32 @@ fn fit(text: &str, width: usize) -> String {
 }
 
 impl SettingsScreen {
+    /// Opened by arrowing along the menu bar onto Options.
+    pub fn show_from_bar(&mut self) {
+        self.show();
+        self.from_bar = true;
+    }
+
+    /// While opened from the bar: Left/Right close the window and say
+    /// which way the bar moves on; using the window (`engage`) keeps it.
+    pub fn bar_peek(&mut self, left: bool, right: bool, engage: bool) -> Option<bool> {
+        if !self.open || !self.from_bar {
+            return None;
+        }
+        if engage {
+            self.from_bar = false;
+            None
+        } else if left || right {
+            self.open = false;
+            self.from_bar = false;
+            Some(right)
+        } else {
+            None
+        }
+    }
+
     pub fn show(&mut self) {
+        self.from_bar = false;
         self.open = true;
         self.mode = Mode::Browse;
         self.status = None;
@@ -480,6 +525,26 @@ impl SettingsScreen {
         let pressed = |k: KeyCode| kb.pressed(Key::Code(k));
         if !matches!(self.mode, Mode::MacroText { .. }) {
             while get_char_pressed().is_some() {}
+        }
+        if matches!(self.mode, Mode::Browse) && self.from_bar {
+            let has = |b: PadButton| pad.contains(&b);
+            let left = pressed(KeyCode::Left) || has(PadButton::DpadLeft);
+            let right = pressed(KeyCode::Right) || has(PadButton::DpadRight);
+            let engage = pressed(KeyCode::Up)
+                || pressed(KeyCode::Down)
+                || pressed(KeyCode::PageUp)
+                || pressed(KeyCode::PageDown)
+                || pressed(KeyCode::Enter)
+                || pressed(KeyCode::KpEnter)
+                || pressed(KeyCode::Tab)
+                || has(PadButton::DpadUp)
+                || has(PadButton::DpadDown)
+                || has(PadButton::South)
+                || is_mouse_button_pressed(MouseButton::Left);
+            if let Some(step) = self.bar_peek(left, right, engage) {
+                self.bar_step = Some(step);
+                return;
+            }
         }
         match self.mode.clone() {
             Mode::Browse => {}
@@ -881,15 +946,17 @@ impl SettingsScreen {
         let section = self.section();
         match line {
             Line::Setting(s) if !s.is_switch() => {
-                if (COL2..COL2 + 16.0).contains(&x) {
+                if (col2(self.section())..col2(self.section()) + 16.0).contains(&x) {
                     s.change(o, false);
                     self.changed();
-                } else if (ARROW_R - 8.0..ARROW_R + 16.0).contains(&x) {
+                } else if (arrow_r(self.section()) - 8.0..arrow_r(self.section()) + 16.0)
+                    .contains(&x)
+                {
                     s.change(o, true);
                     self.changed();
                 }
             }
-            Line::Setting(_) if x >= COL2 => self.activate(o, line, 0),
+            Line::Setting(_) if x >= col2(self.section()) => self.activate(o, line, 0),
             Line::Restore | Line::AddMacro => self.activate(o, line, 0),
             _ => {
                 for (c, (label, bx)) in buttons(section, line).iter().enumerate() {
@@ -945,7 +1012,8 @@ impl SettingsScreen {
         let section = self.section();
         let (h1, h2) = section.headers();
         text(h1, COL1, HEADER_Y, TextColour::Crimson);
-        text(h2, COL2, HEADER_Y, TextColour::Crimson);
+        let (c2, ar) = (col2(section), arrow_r(section));
+        text(h2, c2, HEADER_Y, TextColour::Crimson);
         let list = lines(section, o);
         let info = section.info();
         let visible = self.visible();
@@ -954,7 +1022,7 @@ impl SettingsScreen {
             let count = format!("{}-{} of {}", self.scroll + 1, last, list.len());
             text(
                 &count,
-                ARROW_R + 96.0 - count.len() as f32 * 8.0 - 8.0,
+                ar + 96.0 - count.len() as f32 * 8.0 - 8.0,
                 HEADER_Y,
                 TextColour::Crimson,
             );
@@ -1002,14 +1070,14 @@ impl SettingsScreen {
                     text(s.label(), COL1, y, name_colour);
                     let v = s.value(o, tiles);
                     if s.is_switch() {
-                        text(&v, COL2, y, TextColour::White);
+                        text(&v, c2, y, TextColour::White);
                         if s.next_start() {
-                            text("(next start)", COL2 + 48.0, y, TextColour::Green);
+                            text("(next start)", c2 + 48.0, y, TextColour::Green);
                         }
                     } else {
-                        text("<", COL2, y, TextColour::Yellow);
-                        text(&fit(&v, 22), COL2 + 16.0, y, TextColour::White);
-                        text(">", ARROW_R, y, TextColour::Yellow);
+                        text("<", c2, y, TextColour::Yellow);
+                        text(&fit(&v, 20), c2 + 16.0, y, TextColour::White);
+                        text(">", ar, y, TextColour::Yellow);
                     }
                 }
                 Line::Action(a) => {
@@ -1019,7 +1087,7 @@ impl SettingsScreen {
                     } else {
                         (display_pad(o.pad_buttons(a)), 25)
                     };
-                    text(&fit(&shown, width), COL2, y, TextColour::White);
+                    text(&fit(&shown, width), c2, y, TextColour::White);
                 }
                 Line::Restore => {
                     let label = if section == Section::Keys {
@@ -1032,7 +1100,7 @@ impl SettingsScreen {
                 Line::Macro(m) => {
                     let mac = &o.macros[m];
                     text(&fit(&mac.bind.display(), 14), COL1, y, name_colour);
-                    text(&fit(&mac.text, 25), COL2, y, TextColour::White);
+                    text(&fit(&mac.text, 25), c2, y, TextColour::White);
                 }
                 Line::AddMacro => {
                     text("[Add a macro key]", COL1, y, TextColour::Yellow);
@@ -1174,6 +1242,33 @@ mod tests {
         s.activate(&mut o, Line::Setting(Setting::FillScreen), 0);
         assert!(o.fill_screen);
         assert_eq!(Setting::FillScreen.label(), "Fullscreen windowed");
+    }
+
+    #[test]
+    fn opened_from_the_bar_left_right_move_on() {
+        // Arrowing along the menu bar onto Options opens Settings; more
+        // Left/Right keep moving along the bar (owner, 2026-11-29) until
+        // Up/Down, Enter or a click starts using the window.
+        let mut s = SettingsScreen::default();
+        s.show_from_bar();
+        assert_eq!(s.bar_peek(false, true, false), Some(true));
+        assert!(!s.open);
+        s.show_from_bar();
+        assert_eq!(s.bar_peek(true, false, false), Some(false));
+        s.show_from_bar();
+        assert_eq!(s.bar_peek(false, false, true), None);
+        assert!(s.open);
+        assert_eq!(
+            s.bar_peek(false, true, false),
+            None,
+            "now Right changes values"
+        );
+        s.show();
+        assert_eq!(
+            s.bar_peek(false, true, false),
+            None,
+            "opened with Enter or a click"
+        );
     }
 
     #[test]

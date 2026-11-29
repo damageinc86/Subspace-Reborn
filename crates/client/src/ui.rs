@@ -124,6 +124,9 @@ pub enum Action {
     ChangeShip(ShipKind),
     ReturnToHangar,
     OpenSettings,
+    /// Arrowing along the bar reached Options: show Settings, but let
+    /// Left/Right keep moving along the bar.
+    PeekSettings,
     /// Enter the zone at this index in [`ZONES`].
     EnterZone(usize),
     OpenLocalVs,
@@ -336,6 +339,10 @@ impl BarState {
             } else {
                 (i + n - 1) % n
             };
+            if SLOTS[i].menu == Menu::Options {
+                self.open = None;
+                return Some(Action::PeekSettings);
+            }
             if let Some(a) = self.activate(SLOTS[i].menu) {
                 return Some(a);
             }
@@ -817,6 +824,22 @@ mod tests {
         ));
         assert!(b.activate(Menu::Zones).is_none());
         assert_eq!(b.open, Some(Menu::Zones));
+    }
+
+    #[test]
+    fn arrowing_onto_options_peeks() {
+        let mut b = BarState::new(BarMode::Game);
+        b.open = Some(Menu::Hangar);
+        let a = b.keys(MenuKeys {
+            right: true,
+            ..Default::default()
+        });
+        assert!(matches!(a, Some(Action::PeekSettings)));
+        // A click still opens it for use.
+        assert!(matches!(
+            b.activate(Menu::Options),
+            Some(Action::OpenSettings)
+        ));
     }
 
     #[test]

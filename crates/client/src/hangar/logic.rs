@@ -51,16 +51,15 @@ pub fn prev(f: Focus) -> Focus {
     }
 }
 
-/// How the picture fills a window: (scale, left, top). The largest whole
-/// scale that fits (at least 1), centred, black bars around.
+/// How the picture fills a window: (scale, left, top). It scales smoothly
+/// with the window (owner, 2026-11-29), keeping its shape, centred, with
+/// black bars only where the window's shape differs.
 pub fn fit(window: (f32, f32)) -> (f32, f32, f32) {
-    let s = ((window.0 / PICTURE_W).floor())
-        .min((window.1 / PICTURE_H).floor())
-        .max(1.0);
+    let s = (window.0 / PICTURE_W).min(window.1 / PICTURE_H).max(0.01);
     (
         s,
-        ((window.0 - PICTURE_W * s) / 2.0).floor(),
-        ((window.1 - PICTURE_H * s) / 2.0).floor(),
+        ((window.0 - PICTURE_W * s) / 2.0).max(0.0).floor(),
+        ((window.1 - PICTURE_H * s) / 2.0).max(0.0).floor(),
     )
 }
 
@@ -268,15 +267,20 @@ mod tests {
 
     #[test]
     fn fit_scales() {
+        // Scales smoothly with the window (owner), keeping its shape:
+        // black bars only where the window's shape differs.
         assert_eq!(fit((1280.0, 720.0)), (2.0, 0.0, 0.0));
         assert_eq!(fit((1920.0, 1080.0)), (3.0, 0.0, 0.0));
-        assert_eq!(fit((1366.0, 768.0)), (2.0, 43.0, 24.0));
-        assert_eq!(fit((500.0, 300.0)), (1.0, -70.0, -30.0));
+        assert_eq!(fit((1000.0, 720.0)), (1.5625, 0.0, 78.0));
+        assert_eq!(fit((500.0, 300.0)), (0.78125, 0.0, 9.0));
+        let (s, x, y) = fit((1366.0, 768.0));
+        assert!((s - 2.1333).abs() < 0.001 && x == 0.0 && y == 0.0);
     }
 
     #[test]
     fn mouse_maps_back() {
-        assert_eq!(to_picture((683.0, 384.0), fit((1366.0, 768.0))), (320, 180));
+        assert_eq!(to_picture((640.0, 360.0), fit((1280.0, 720.0))), (320, 180));
+        assert_eq!(to_picture((500.0, 438.0), fit((1000.0, 720.0))), (320, 230));
     }
 
     #[test]

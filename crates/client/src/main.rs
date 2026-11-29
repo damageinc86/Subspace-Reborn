@@ -275,6 +275,7 @@ async fn main() {
         let keyboard = controls::Keyboard::now();
         let pad_pressed = pads.poll();
         let settings_was_open = settings.open;
+        let mut bar_step: Option<bool> = None;
         let mut actions = controls::keyboard_actions(&options, &keyboard);
         // While the menu bar is open the gamepad drives it, not the ship.
         let bar_open = menu.selectable();
@@ -283,6 +284,9 @@ async fn main() {
         }
         if settings.open {
             settings.update(&mut options, &keyboard, &pad_pressed);
+            // Left/Right on a Settings window reached by arrowing along
+            // the bar: it closed itself; the bar moves on below.
+            bar_step = settings.bar_step.take();
             actions = controls::Actions::default();
         } else if !menu.selectable() && matches!(screen, Screen::Playing) {
             run_macros(&options, &keyboard, &mut chat);
@@ -362,7 +366,13 @@ async fn main() {
                         ship_px: hangar::logic::ship_picture_px(view::world_scale(), fit.0),
                         ticks,
                         bar_busy,
-                        keys: if settings_was_open {
+                        keys: if let Some(right) = bar_step {
+                            ui::MenuKeys {
+                                left: !right,
+                                right,
+                                ..Default::default()
+                            }
+                        } else if settings_was_open {
                             ui::MenuKeys::default()
                         } else {
                             menu_keys
@@ -383,6 +393,7 @@ async fn main() {
                     match h.update(&input, &mut menu.state) {
                         Some(hangar::HangarEvent::Depart(kind, _zone)) => depart = Some(kind),
                         Some(hangar::HangarEvent::OpenSettings) => settings.show(),
+                        Some(hangar::HangarEvent::PeekSettings) => settings.show_from_bar(),
                         Some(hangar::HangarEvent::Quit) => break,
                         None => {}
                     }
@@ -441,7 +452,14 @@ async fn main() {
             next_frame().await;
             continue;
         }
-        let chosen = if settings_was_open {
+        let chosen = if let Some(right) = bar_step {
+            menu.open = Some(ui::Menu::Options);
+            menu.update(ui::MenuKeys {
+                left: !right,
+                right,
+                ..Default::default()
+            })
+        } else if settings_was_open {
             None
         } else {
             menu.update(menu_keys)
@@ -453,6 +471,7 @@ async fn main() {
         }
         match chosen {
             Some(ui::Action::OpenSettings) => settings.show(),
+            Some(ui::Action::PeekSettings) => settings.show_from_bar(),
             Some(ui::Action::Quit) => break,
             Some(ui::Action::Spectate) => chat.add(
                 chat::Kind::Arena,

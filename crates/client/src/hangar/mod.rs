@@ -39,6 +39,9 @@ pub enum HangarEvent {
     /// departure has been shown).
     Depart(ShipKind, usize),
     OpenSettings,
+    /// The arrow keys reached Options: show Settings, Left/Right still
+    /// moving along.
+    PeekSettings,
     Quit,
 }
 
@@ -335,7 +338,7 @@ impl Hangar {
             match f {
                 Focus::Zones => bar.open_menu(Menu::Zones),
                 Focus::LocalVs => self.panel = Some(Panel::LocalVs),
-                Focus::Options => return Some(HangarEvent::OpenSettings),
+                Focus::Options => return Some(HangarEvent::PeekSettings),
                 Focus::Station(_) => {}
             }
             return None;
@@ -932,6 +935,13 @@ mod tests {
         assert_eq!(h.focus, Some(logic::Focus::Station(0)));
         h.update(&key(|k| k.enter = true), &mut bar);
         assert_eq!(h.panel, Some(panels::Panel::station(0)));
+        // Arrowing onto Options shows Settings without taking the keys.
+        let mut g = hangar(false);
+        g.focus = Some(logic::Focus::LocalVs);
+        assert_eq!(
+            g.update(&key(|k| k.right = true), &mut bar),
+            Some(HangarEvent::PeekSettings)
+        );
         // Right from an open station menu moves on to the next station.
         h.update(&key(|k| k.right = true), &mut bar);
         assert_eq!(h.panel, None);

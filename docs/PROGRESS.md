@@ -545,3 +545,13 @@ time (owner picks the order). The server milestone waits for the owner.
 - The picked ship's highlight now follows the ship's own contours (its
   picture's shape drawn in green one pixel bigger all round, under it).
 - v0.0.19 published and delivered. The owner had cleared the older version folders, so there was no settings.cfg to copy: v0.0.19 starts with default settings.
+
+### Session 5, continued: v0.0.20 (owner's tweaks after v0.0.19)
+
+- The hangar picture scales smoothly with the window (keeps its shape;
+  black bars only where the window's shape differs).
+- Settings: values start further right in Video/HUD/Audio so "Fullscreen
+  windowed" no longer overlaps its value.
+- Arrowing along the menu bar onto Options (hangar and game) opens Settings
+  "peeking": Left/Right keep moving along the bar; Up/Down, Enter, Tab,
+  gamepad A/d-pad up-down or a click start using the window.

@@ -118,7 +118,7 @@ dependencies = [
 
 [[package]]
 name = "client"
-version = "0.0.19"
+version = "0.0.20"
 dependencies = [
  "chrono",
  "gilrs",
@@ -175,7 +175,7 @@ checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
 
 [[package]]
 name = "directory"
-version = "0.0.19"
+version = "0.0.20"
 
 [[package]]
 name = "equivalent"
@@ -518,7 +518,7 @@ checksum = "e1bcdd74c20ad5d95aacd60ef9ba40fdf77f767051040541df557b7a9b2a2121"
 
 [[package]]
 name = "net"
-version = "0.0.19"
+version = "0.0.20"
 
 [[package]]
 name = "nix"
@@ -677,7 +677,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "server"
-version = "0.0.19"
+version = "0.0.20"
 
 [[package]]
 name = "shlex"
@@ -687,7 +687,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "sim"
-version = "0.0.19"
+version = "0.0.20"
 
 [[package]]
 name = "simd-adler32"
