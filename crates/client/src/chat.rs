@@ -83,8 +83,15 @@ pub struct Message {
 pub struct Chat {
     pub input: String,
     pub messages: Vec<Message>,
+    /// Test commands typed since the last frame (see [`LOCAL_COMMANDS`]),
+    /// for the game to carry out.
+    pub local_commands: Vec<String>,
     backspace_held: f32,
 }
+
+/// Commands the game handles itself for now (testing until weapons and
+/// prizes exist): `?kill` and `?shutdown`.
+pub const LOCAL_COMMANDS: [&str; 2] = ["?kill", "?shutdown"];
 
 /// Split `text` into lines of at most `width` characters, breaking at
 /// spaces where possible (as the reference client does).
@@ -171,6 +178,10 @@ impl Chat {
     pub fn send(&mut self, me: &str) {
         let line = std::mem::take(&mut self.input);
         if line.trim().is_empty() {
+            return;
+        }
+        if LOCAL_COMMANDS.contains(&line.trim()) {
+            self.local_commands.push(line.trim().to_owned());
             return;
         }
         if line.starts_with('?') || line.starts_with('*') {
@@ -296,6 +307,10 @@ mod tests {
             (chat.messages[1].kind, chat.messages[1].text.as_str()),
             (Kind::Private, "psst")
         );
+        chat.input = "?kill".into();
+        chat.send("me");
+        assert_eq!(chat.local_commands, vec!["?kill".to_string()]);
+        assert_eq!(chat.messages.len(), 2);
         chat.input = "?help".into();
         chat.send("me");
         assert_eq!(chat.messages[2].kind, Kind::Arena);

@@ -1,7 +1,7 @@
 //! Subspace Reborn game client.
 //!
-//! Milestone 2 (in progress): fly one ship on the SVS map, locally.
-//! Arrow keys fly; Esc then 1-8 (or click -= Ships =-) changes ship; type to
+//! Fly one ship on the SVS map, locally. Arrow keys fly, Shift is the
+//! afterburner; Esc then 1-9 (or click -= Ships =-) changes ship; type to
 //! chat, Enter sends. The original graphics are built in; a
 //! `graphics` folder next to the program overrides them (ship packs).
 
@@ -12,9 +12,10 @@ mod art;
 mod chat;
 mod game;
 mod radar;
+mod sound;
 mod ui;
 
-use art::{animation_frame, Art, Object, Source};
+use art::{animation_frame, Art, Effect, Object, Source};
 use game::Game;
 use macroquad::prelude::*;
 use sim::map::TileMap;
@@ -96,12 +97,18 @@ async fn main() {
     let ships_tex = texture(&art.ships);
     let nightwasp_tex = texture(&art.nightwasp);
     let object_tex: Vec<Texture2D> = art.objects.iter().map(|s| texture(&s.image)).collect();
+    let effect_tex: Vec<Texture2D> = art.effects.iter().map(|s| texture(&s.image)).collect();
     let mut radar = radar::Radar::new();
+    let mut sounds = sound::Sounds::load().await;
     let font = load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid");
-    let mut game = match dev.start {
-        Some(tile) => Game::new_at(map, tile),
-        None => Game::new(map),
-    };
+    // Developer options SSR_SHIP=1..9 (start as that ship) and
+    // SSR_START=x,y (start near that tile), for screenshots.
+    let kind = std::env::var("SSR_SHIP")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|i| (1..=ShipKind::ALL.len()).contains(i))
+        .map_or(ShipKind::Warbird, |i| ShipKind::ALL[i - 1]);
+    let mut game = Game::with(map, kind, dev.start);
     let mut menu = ui::MenuBar::new(
         ui::BitmapFont::new(&ui::tallfont()),
         load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid"),
@@ -126,15 +133,6 @@ async fn main() {
     }
     chat.input = std::env::var("SSR_TYPING").unwrap_or_default();
     menu.open = dev.menu;
-    // Developer option SSR_SHIP=1..9: start as that ship (screenshots).
-    if let Some(i) = std::env::var("SSR_SHIP")
-        .ok()
-        .and_then(|v| v.parse::<usize>().ok())
-    {
-        if (1..=ShipKind::ALL.len()).contains(&i) {
-            game.change_ship(ShipKind::ALL[i - 1]);
-        }
-    }
     let mut frame = 0u32;
 
     loop {
@@ -144,6 +142,7 @@ async fn main() {
             backward: is_key_down(KeyCode::Down),
             left: is_key_down(KeyCode::Left),
             right: is_key_down(KeyCode::Right),
+            afterburner: is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift),
         };
         if dev.autopilot {
             input = autopilot(game.tick);
@@ -161,6 +160,9 @@ async fn main() {
             None => {}
         }
         chat.update(!menu_had_keyboard && !menu.selectable(), "You");
+        for command in std::mem::take(&mut chat.local_commands) {
+            test_command(&mut game, &mut chat, &command);
+        }
 
         // Physics at exactly 100 ticks per second.
         let dt = if dev.screenshot.is_some() {
@@ -168,24 +170,27 @@ async fn main() {
         } else {
             get_frame_time() as f64
         };
+        let was_dead = game.player.is_dead();
         game.advance(dt, input);
+        play_sounds(&game, &mut sounds, was_dead);
 
         // Picture.
         clear_background(BLACK);
-        let cam = (game.ship.x as f32 / 1000.0, game.ship.y as f32 / 1000.0);
+        let cam = (game.ship().x as f32 / 1000.0, game.ship().y as f32 / 1000.0);
         draw_stars(cam);
         draw_tiles(&game.map, &tiles_tex, cam, TileLayer::UnderShips);
         draw_objects(&game, &art, &object_tex, cam);
-        draw_ship(&game, &art, &ships_tex, &nightwasp_tex, &font);
+        draw_ship(&game, &art, &ships_tex, &nightwasp_tex, &effect_tex, &font);
         draw_tiles(&game.map, &tiles_tex, cam, TileLayer::OverShips);
         draw_hud(&game, &art, &font);
+        draw_energy(&game, &art, &effect_tex);
         // Chat sits just above the menu bar, left of the radar.
         radar.update(&game.map);
         let full_map = is_key_down(KeyCode::LeftAlt)
             || is_key_down(KeyCode::RightAlt)
             || std::env::var("SSR_FULLMAP").is_ok();
         let clock = chrono::Local::now().format("%-I:%M%P").to_string();
-        radar.draw(&menu.font, game.ship.pixel_pos(), full_map, &clock);
+        radar.draw(&menu.font, game.ship().pixel_pos(), full_map, &clock);
         chat.draw(
             &menu.font,
             screen_height() - 32.0,
@@ -215,6 +220,47 @@ fn autopilot(tick: u64) -> Input {
         backward: false,
         left: phase == 1,
         right: phase == 2,
+        afterburner: phase == 0,
+    }
+}
+
+/// Sounds for what happened during this frame's ticks.
+fn play_sounds(game: &Game, sounds: &mut sound::Sounds, was_dead: bool) {
+    use sound::Sfx;
+    let p = &game.player;
+    // Ship explosion (owner confirmed EXPLODE1, 2026-11-28).
+    if p.is_dead() && !was_dead {
+        sounds.play(Sfx::Explode1);
+    }
+    // Afterburner: THRUST loops while it is on (owner's memory of
+    // Continuum, 2026-11-28). The ship appearing after death is silent.
+    sounds.hold(Sfx::Thrust, p.in_game && !p.is_dead() && p.ship.afterburner);
+}
+
+/// Temporary test commands typed in chat, until weapons and prizes exist:
+/// `?kill` blows up your ship, `?shutdown` shuts its engines down as an
+/// Engine Shutdown prize would.
+fn test_command(game: &mut Game, chat: &mut chat::Chat, command: &str) {
+    let arena = game.arena;
+    match command {
+        "?kill" => {
+            game.player.kill(&arena);
+            chat.add(chat::Kind::Arena, "", "Test: ship destroyed.");
+        }
+        "?shutdown" => {
+            game.player
+                .ship
+                .shut_down_engines(arena.engine_shutdown_time as i32);
+            chat.add(
+                chat::Kind::Arena,
+                "",
+                &format!(
+                    "Test: engines shut down for {:.1} seconds.",
+                    arena.engine_shutdown_time as f32 / 100.0
+                ),
+            );
+        }
+        _ => {}
     }
 }
 
@@ -347,20 +393,55 @@ fn draw_objects(game: &Game, art: &Art, textures: &[Texture2D], cam: (f32, f32))
     }
 }
 
-fn draw_ship(game: &Game, art: &Art, ships: &Texture2D, nightwasp: &Texture2D, font: &Font) {
+/// Draw a frame of an effect sheet centred on screen point `(cx, cy)`.
+fn draw_effect(art: &Art, textures: &[Texture2D], e: Effect, frame: u32, cx: f32, cy: f32) {
+    let i = Effect::ALL.iter().position(|x| *x == e).unwrap();
+    let sheet = art.effect(e);
+    let (fw, fh) = sheet.frame_size();
+    draw_sub(
+        &textures[i],
+        (cx - fw as f32 / 2.0).round(),
+        (cy - fh as f32 / 2.0).round(),
+        sheet.frame_rect(frame),
+    );
+}
+
+/// Frame of a one-shot animation of `duration` ticks with `remaining` ticks
+/// left (as the reference client picks explosion and flash frames).
+fn one_shot_frame(sheet: &art::Sheet, duration: u32, remaining: u32) -> u32 {
+    let per = (duration / sheet.frames()).max(1);
+    ((duration - remaining) / per).min(sheet.frames() - 1)
+}
+
+fn draw_ship(
+    game: &Game,
+    art: &Art,
+    ships: &Texture2D,
+    nightwasp: &Texture2D,
+    effects: &[Texture2D],
+    font: &Font,
+) {
+    let (cx, cy) = (screen_width() / 2.0, screen_height() / 2.0);
+    let p = &game.player;
+    // While exploding: the explosion instead of the ship. Afterwards
+    // nothing until the ship comes back.
+    if p.explosion_ticks > 0 {
+        let sheet = art.effect(Effect::Explosion);
+        let f = one_shot_frame(sheet, sim::player::EXPLOSION_TICKS, p.explosion_ticks);
+        draw_effect(art, effects, Effect::Explosion, f, cx, cy);
+    }
+    if p.is_dead() || !p.in_game {
+        return;
+    }
     let frame = art.ship_frame();
-    let index = ShipKind::ALL
-        .iter()
-        .position(|k| *k == game.kind)
-        .unwrap_or(0) as u32;
+    let index = game.kind().index() as u32;
     // The Nightwasp has its own picture (one ship's 4 rows).
-    let (ships, index) = if game.kind == ShipKind::Nightwasp {
+    let (ships, index) = if game.kind() == ShipKind::Nightwasp {
         (nightwasp, 0)
     } else {
         (ships, index)
     };
-    let (x, y, w, h) = art::ship_rect(frame, index, game.ship.direction());
-    let (cx, cy) = (screen_width() / 2.0, screen_height() / 2.0);
+    let (x, y, w, h) = art::ship_rect(frame, index, game.ship().direction());
     let half = frame as f32 / 2.0;
     draw_texture_ex(
         ships,
@@ -372,6 +453,11 @@ fn draw_ship(game: &Game, art: &Art, ships: &Texture2D, nightwasp: &Texture2D, f
             ..Default::default()
         },
     );
+    if p.flash_ticks > 0 {
+        let sheet = art.effect(Effect::Flash);
+        let f = one_shot_frame(sheet, sim::player::FLASH_TICKS, p.flash_ticks);
+        draw_effect(art, effects, Effect::Flash, f, cx, cy);
+    }
     text(
         font,
         "You",
@@ -379,6 +465,87 @@ fn draw_ship(game: &Game, art: &Art, ships: &Texture2D, nightwasp: &Texture2D, f
         cy + half + 6.0,
         16,
         NAME_YELLOW,
+    );
+}
+
+/// Energy number (top right) and energy bar (top centre), drawn as the
+/// reference client draws them:
+/// - the number in `engyfont.bm2` digits, right-aligned at the top-right
+///   corner, in whole energy points;
+/// - three bars 35% of the screen wide, centred: the settings' maximum
+///   (gradient colour 5, 2 px tall, centre y 10), this ship's maximum
+///   (colour 0, same place, as a share of the settings' maximum), and the
+///   current energy (6 px tall, centre y 16) in gradient row 0 at half
+///   energy or more, row 1 below half, row 2 below a quarter, its colour
+///   cycling through the 14 columns every 140 ticks;
+/// - the `hlthbar.bm2` frame on top, centred at the top.
+fn draw_energy(game: &Game, art: &Art, effects: &[Texture2D]) {
+    let ship = game.ship();
+    let w = screen_width() as u32;
+
+    // Number.
+    let font = art.effect(Effect::EnergyFont);
+    let (dw, _) = font.frame_size();
+    let mut x = w as f32;
+    let mut energy = ship.energy_points();
+    loop {
+        x -= dw as f32;
+        let i = Effect::ALL
+            .iter()
+            .position(|e| *e == Effect::EnergyFont)
+            .unwrap();
+        draw_sub(&effects[i], x, 0.0, font.frame_rect(energy % 10));
+        energy /= 10;
+        if energy == 0 {
+            break;
+        }
+    }
+
+    // Bars.
+    let gradient = &art.effect(Effect::Gradient).image;
+    let colour = |index: u32| {
+        let [r, g, b, a] = gradient.get(index % 14, (index / 14).min(7));
+        Color::from_rgba(r, g, b, a)
+    };
+    let bar = |width: u32, height: u32, centre_y: u32, c: Color| {
+        draw_rectangle(
+            (w / 2 - width / 2) as f32,
+            (centre_y - height / 2) as f32,
+            width as f32,
+            height as f32,
+            c,
+        );
+    };
+    let full = (w as f32 * 0.35) as u32;
+    bar(full, 2, 10, colour(5));
+    let config_max = game.settings().maximum_energy.max(1) as f32;
+    let upgrade = (ship.max_energy / 1000) as f32 / config_max;
+    let ship_full = (w as f32 * 0.35 * upgrade) as u32;
+    bar(ship_full, 2, 10, colour(0));
+    let percent = ship.energy as f32 / ship.max_energy.max(1) as f32;
+    let row = if percent < 0.25 {
+        2
+    } else if percent < 0.5 {
+        1
+    } else {
+        0
+    };
+    let column = animation_frame(game.tick, 14, 140);
+    bar(
+        (percent * ship_full as f32) as u32,
+        6,
+        16,
+        colour(row * 14 + column),
+    );
+    let frame = art.effect(Effect::HealthBar);
+    let (_, fh) = frame.frame_size();
+    draw_effect(
+        art,
+        effects,
+        Effect::HealthBar,
+        0,
+        (w / 2) as f32,
+        (fh / 2) as f32,
     );
 }
 
@@ -397,23 +564,53 @@ fn text(font: &Font, s: &str, x: f32, y: f32, size: u16, color: Color) {
 }
 
 fn draw_hud(game: &Game, art: &Art, font: &Font) {
-    let (px, py) = game.ship.pixel_pos();
+    let ship = game.ship();
+    let (px, py) = ship.pixel_pos();
     let speed = game.speed();
-    let limit = game.ship.speed;
-    text(font, &format!("{:?}", game.kind), 16.0, 28.0, 22, MENU_TEXT);
+    let limit = if ship.afterburner {
+        game.settings().maximum_speed
+    } else {
+        ship.speed
+    };
+    text(
+        font,
+        &format!("{:?}", game.kind()),
+        16.0,
+        28.0,
+        22,
+        MENU_TEXT,
+    );
     text(
         font,
         &format!(
             "Speed {speed} / {limit}     Tile ({}, {})     Facing {}",
             px / 16,
             py / 16,
-            game.ship.direction()
+            ship.direction()
         ),
         16.0,
         52.0,
         16,
         LIGHTGRAY,
     );
+    let mut status = format!(
+        "Energy {} / {}   Recharge {}",
+        ship.energy_points(),
+        ship.max_energy / 1000,
+        ship.recharge
+    );
+    for (on, label) in [
+        (ship.afterburner, "AFTERBURNER"),
+        (ship.safe, "SAFE ZONE"),
+        (ship.shutdown_ticks > 0, "ENGINES OFF"),
+        (game.player.is_dead(), "DESTROYED"),
+    ] {
+        if on {
+            status.push_str("   ");
+            status.push_str(label);
+        }
+    }
+    text(font, &status, 16.0, 118.0, 14, GRAY);
     let describe = |s: &Source| match s {
         Source::StandIn => "stand-in pictures".to_owned(),
         Source::BuiltIn => "original (built in)".to_owned(),
@@ -434,7 +631,7 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
     );
     text(
         font,
-        "Arrow keys fly   Esc: menus (then 1-9, A, Z, H)   Alt: full map   Type to chat",
+        "Arrows fly   Shift: afterburner   Esc: menus (1-9, A, Z, H)   Alt: full map   Type to chat (?kill, ?shutdown to test)",
         16.0,
         96.0,
         14,

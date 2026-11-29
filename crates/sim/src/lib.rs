@@ -2,7 +2,8 @@
 //!
 //! Rules for this crate (see `CLAUDE.md`):
 //! - no dependencies, no rendering, no floating point in the simulation;
-//! - one call to [`ship::step`] is one tick: 1/100 s (a "centisecond"),
+//! - one call to [`player::Player::tick`] (or [`ship::step`] for a ship
+//!   that cannot die) is one tick: 1/100 s (a "centisecond"),
 //!   exactly as in the original game.
 //!
 //! # Units
@@ -25,9 +26,13 @@
 //! second = one turn per second. The visible direction (sprite frame,
 //! `0..40`) is `rotation / 1000`.
 
+pub mod cfg;
 pub mod map;
+pub mod player;
+pub mod rng;
 pub mod settings;
 pub mod ship;
+pub mod spawn;
 pub mod trig;
 
 /// Simulation ticks per second (the original game runs at 100 Hz).

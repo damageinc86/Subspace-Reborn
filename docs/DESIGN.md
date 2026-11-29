@@ -134,8 +134,110 @@ Graphics and sounds already in `assets/`.
    PrizeNegativeFactor, PrizeWeight table), pickup, negative prizes,
    multiprize, death prizes, prize sharing, all prize effects.
 
-Open question carried in: which settings are signed 16-bit (owner:
-negative values are meaningful, e.g. negative BulletSpeed fires backwards).
+### Phase 1 built (2026-11-28): energy, afterburner, death and respawn
+
+All in `sim` (`ship.rs`, `player.rs`, `spawn.rs`, `rng.rs`, `cfg.rs`),
+following nullspace-rs and cross-checked with zero:
+
+- **Energy** is kept in 1/1000 points. A ship starts with
+  `InitialEnergy` (full); `InitialRecharge` is added every tick (so the
+  setting is energy per 10 s), up to the ship's maximum.
+- **Initial values are capped at Maximum when a ship spawns** (energy,
+  recharge, rotation, thrust, speed): both references do this. So a file
+  with Initial above Maximum is allowed and kept as written, but the ship
+  plays at the Maximum value.
+- **Afterburner** (Shift): on only while forward or backward is held and
+  energy is *more than* `AfterburnerEnergy`; it thrusts with
+  `MaximumThrust`, caps speed at `MaximumSpeed`, and costs
+  `AfterburnerEnergy` per tick, taken *before* recharge (with recharge above
+  the cost the ship stays at full energy, as in Continuum).
+- **Engine shutdown** (`Prize:EngineShutdownTime`, x3 for the negative
+  prize; a longer running shutdown is kept): no thrust, but turning,
+  afterburner cost/speed and recharge carry on.
+- **Safe zone**: the tile under the ship's centre is 171. No damage there
+  (firing rules come with weapons).
+- **Death**: at 0 energy the ship explodes (72 ticks, `explode1.bm2`); the
+  wreck drifts with its last speed during the explosion, then leaves the
+  map; it comes back `EnterDelay` + 72 ticks after dying (SVS: 2.72 s) at a
+  start position, as new, flashing 54 ticks (`warp.bm2`). Changing ship
+  also puts the new ship at a start position.
+- **Start positions** (`sim::spawn`): `[Spawn]` team areas if set, else a
+  random clear spot near the centre that widens with the player count
+  (capped by `Misc:WarpRadiusLimit`), or the team's half/quarter with
+  `Radar:RadarMode` 1-4; seeded with the game tick through the original
+  random number generator. The references differ on small details here
+  (see the notes in `spawn.rs`); starts are random either way.
+- **HUD** as in the reference client: energy number top right in
+  `engyfont.bm2` digits; energy bar top centre (`hlthbar.bm2` frame and
+  `gradient.bm2` colours: settings maximum, ship maximum, current energy
+  turning to the warning rows below 50% and 25%).
+- **Settings files**: `sim::cfg` reads `.cfg`/`.conf` files (case-insensitive,
+  missing = 0, 16-bit wrapping); the built-in SVS defaults are read from
+  `testdata/svs/svs.cfg` instead of a hand-typed table.
+- **Temporary test commands** typed in chat until weapons and prizes exist:
+  `?kill` and `?shutdown`. Remove when phase 2/5 make them unnecessary.
+- Sounds: see "Sound" below.
+- Not yet: ship exhaust, EMP, and the rules that need weapons or prizes
+  (bounty, self-damage, prize loss).
+
+### Signed and unsigned settings (answers the open 16-bit question)
+
+The original settings packet stores every setting at a fixed place with a
+fixed type; nullspace-rs `arena_settings.rs` records the layout. That is
+the list the owner asked for. In short:
+
+- **Signed (i16):** per ship `Gravity`, `GravityTopSpeed`, `BulletSpeed`,
+  `BombSpeed`, `TurretThrustPenalty`, `TurretSpeedPenalty`; and almost all
+  arena-wide 16-bit settings (`Kill:EnterDelay`, `Prize:EngineShutdownTime`,
+  `Misc:WarpRadiusLimit`, `Misc:BounceFactor`, prize, door, flag, repel,
+  brick, shrapnel and flagger settings, `[Spawn]` X/Y).
+- **Unsigned (u16):** every Initial/Maximum/Upgrade value, all energy and
+  fire-energy costs, fire delays, `BombThrust`, `BurstSpeed`, `Radius`,
+  `DamageFactor`, `[Spawn]` radius. Counts (MaxMines, repels...) are 8-bit.
+
+`sim` settings fields use exactly these types, so any value a legacy
+file holds is read the way the original read it. **Phase 3 must check
+`BombThrust`** (the recoil that pushes your own ship back when you fire a
+bomb): the packet type is unsigned, yet one zone file writes
+`BombThrust=64536` (-1000 as a signed number); how the original client
+applied that needs checking before bombs are built.
+
+### Owner decisions on settings (2026-11-28)
+
+- **SVS is the testing baseline.** `testdata/svs/svs.cfg` defines what
+  "correct" means for behaviour and for hand-checked test values. The
+  heavily customized zone files in `testdata/modern/` stay only as
+  robustness checks (nothing crashes, ends up inside a wall, or breaks the
+  rules); never take behaviour cues from them. Odd values there (negative
+  speeds, wrapped numbers) were legacy workarounds.
+- **No more "off switches" by strange values.** In the old ecosystem zones
+  turned features off with tricks (a zero, negative or wrapped value). In
+  Subspace Reborn the game-mode editor (Milestone 6) has explicit
+  parameters, e.g. "bombs allowed" yes/no, and the game itself enforces
+  them on ships and behaviour. Legacy files are still read faithfully, but
+  new features are never designed around those tricks.
+
+### Sound (built 2026-11-28)
+
+The 33 original `.WA2` sounds (plain 8-bit WAV; 22 050 Hz except GUN3 and
+HUM at 11 025 Hz and WARPPNT at 8000 Hz) are built into the client
+(`client/src/sound.rs`). A `sound` or `sounds` folder next to the program
+replaces single sounds (`.wa2` or `.wav`), like ship packs for pictures.
+Every file is checked and converted to 16-bit stereo 44 100 Hz before the
+audio library sees it (each output sample repeats the nearest original one,
+keeping the original sound); a damaged or unsupported file is ignored and
+the built-in sound used. With no sound device the game runs silently.
+Linux builds need the ALSA headers (`libasound2-dev`, added to the GitHub
+workflows); Windows and macOS need nothing.
+
+Which sound plays when (no reference client has sound, so these come from
+the owner's memory of Continuum):
+- ship explodes: `EXPLODE1` (owner confirmed);
+- afterburner: `THRUST`, looping while it is on (owner confirmed);
+- ship appearing after death: silent (owner confirmed);
+- `ALARM` and `HUM`: purpose unknown, unused for now.
+Weapon, prize and item sounds get wired as those are built (names in
+`assets/sounds/README.md`); ask the owner when unsure.
 
 ## Graphics files
 
@@ -378,15 +480,17 @@ Also reviewed (2026-11-28, session 2):
     upgraded values) on the SVS map: 214 flights, ~3000 wall bounces, never
     inside a wall, never over its speed limit, always deterministic.
   - *Initial above Maximum happens* (e.g. a Javelin with InitialSpeed 3700,
-    MaximumSpeed 3550). The editor must allow it, not "fix" it; prizes only
-    raise values up to Maximum.
+    MaximumSpeed 3550). The editor must allow it, not "fix" it; but the
+    game caps each Initial value at its Maximum when the ship spawns
+    (confirmed in both reference clients, built in Milestone 4 phase 1),
+    and prizes only raise values up to Maximum.
   - *16-bit values:* settings are 16-bit numbers. Files contain negatives
     (Gravity -100, GravityTopSpeed -10000, TurretSpeedPenalty -500) and
     wrapped values (`BombThrust=64536`, i.e. -1000 as a signed 16-bit
     number). Owner confirms negatives are meaningful, e.g. a negative
-    `BulletSpeed` fires bullets out of the back of the ship. Rule: read
-    speeds/thrusts/adjustments as signed 16-bit; the exact signed/unsigned
-    list per key is still to be confirmed before Milestone 4.
+    `BulletSpeed` fires bullets out of the back of the ship. The exact
+    signed/unsigned list is now recorded under "Signed and unsigned
+    settings" in the Milestone 4 plan.
   - *SVS changed over time:* the modern SVS file tunes ships differently
     from `svs.cfg` (e.g. Warbird rotation 290, speed 3000/3250). `sim`
     defaults stay on `svs.cfg`; a zone's own file always wins.
@@ -394,6 +498,13 @@ Also reviewed (2026-11-28, session 2):
     `docs/SETTINGS.md` (regenerate with `scripts/settings_inventory.py`).
   Useful later: `core/balls.c` (server-side powerball movement, Milestone 4),
   `packets/` (Milestone 3), `funky/autoturret.c` (bots, Milestone 7).
+
+**Every session:** clone nullspace-rs and zero from GitHub (public) and
+use them for every system. The owner's zips (ASSS, subspace-continuum,
+Stellar Frontier, graphics/sound archives, Continuum folder) are not kept
+in Claude's workspace between chats; ask the owner to re-attach the ones a
+task needs (e.g. ASSS for prize and damage rules in phases 2-5) rather than
+working without them.
 
 Still wanted from the owner:
 

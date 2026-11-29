@@ -5,8 +5,11 @@
 //! fly a long random path with its starting values and again with its fully
 //! upgraded ("Maximum") values, and check the built-in rules hold: the ship
 //! never ends up inside a wall or outside the map, its speed never exceeds
-//! its limit, and the same inputs always give the same flight.
+//! its limit (higher with the afterburner), energy follows the afterburner
+//! and recharge rules and never passes the ship's maximum, and the same
+//! inputs always give the same flight.
 
+use sim::cfg::Cfg;
 use sim::map::TileMap;
 use sim::settings::{ArenaSettings, ShipKind, ShipSettings};
 use sim::ship::{step, Input, Ship};
@@ -99,38 +102,6 @@ const ZONES: &[(&str, &str)] = &[
     ),
 ];
 
-/// Minimal `.cfg` lookup (the real importer comes later). Missing = 0, and
-/// values are stored as 16-bit numbers like the original settings.
-fn value(cfg: &str, section: &str, key: &str) -> Option<u16> {
-    let mut in_section = false;
-    for line in cfg.lines() {
-        let line = line.trim();
-        if line.starts_with('[') {
-            in_section = line.eq_ignore_ascii_case(&format!("[{section}]"));
-        } else if in_section {
-            if let Some((k, v)) = line.split_once('=') {
-                if k.trim().eq_ignore_ascii_case(key) {
-                    return Some(v.trim().parse::<i64>().expect("number") as u16);
-                }
-            }
-        }
-    }
-    None
-}
-
-fn ship_settings(cfg: &str, kind: ShipKind) -> Option<ShipSettings> {
-    let s = kind.section_name();
-    Some(ShipSettings {
-        initial_rotation: value(cfg, s, "InitialRotation")?,
-        maximum_rotation: value(cfg, s, "MaximumRotation")?,
-        initial_thrust: value(cfg, s, "InitialThrust")?,
-        maximum_thrust: value(cfg, s, "MaximumThrust")?,
-        initial_speed: value(cfg, s, "InitialSpeed")?,
-        maximum_speed: value(cfg, s, "MaximumSpeed")?,
-        radius: value(cfg, s, "Radius").unwrap_or(0),
-    })
-}
-
 struct Lcg(u64);
 impl Lcg {
     fn next(&mut self) -> u64 {
@@ -177,6 +148,9 @@ fn fly(
         ship.rotation_rate = settings.maximum_rotation;
         ship.thrust = settings.maximum_thrust;
         ship.speed = settings.maximum_speed;
+        ship.max_energy = settings.maximum_energy as u32 * 1000;
+        ship.energy = ship.max_energy;
+        ship.recharge = settings.maximum_recharge as u32;
     }
     let mut rng = Lcg(seed);
     let mut input = Input::default();
@@ -189,9 +163,18 @@ fn fly(
                 backward: r & 0x30 == 0x30,
                 left: r & 0x40 != 0,
                 right: r & 0x80 != 0,
+                afterburner: r & 0x300 == 0x300,
             };
         }
+        let before = ship.energy;
         step(&mut ship, input, settings, arena, map);
+        assert!(ship.energy <= ship.max_energy, "energy over max: {ship:?}");
+        if ship.afterburner {
+            let cost = settings.afterburner_energy as u32;
+            assert!(before > cost, "afterburner without energy: {ship:?}");
+            let expected = (before - cost + ship.recharge).min(ship.max_energy);
+            assert_eq!(ship.energy, expected, "{ship:?}");
+        }
         trail.push(ship);
     }
     trail
@@ -203,25 +186,31 @@ fn every_zone_every_ship_flies_by_the_rules() {
     let mut flights = 0;
     let mut bounces = 0;
     for (zone, cfg) in ZONES {
-        let arena = ArenaSettings {
-            bounce_factor: value(cfg, "Misc", "BounceFactor").unwrap_or(0),
-        };
+        let cfg = Cfg::parse(cfg);
+        let arena = ArenaSettings::from_cfg(&cfg);
         for kind in ShipKind::ALL {
-            let Some(settings) = ship_settings(cfg, kind) else {
+            let Some(settings) = ShipSettings::from_cfg(&cfg, kind) else {
                 continue; // 1990s files have no Shark
             };
             for upgraded in [false, true] {
                 let seed = flights as u64 + 1;
                 let trail = fly(&map, &arena, &settings, upgraded, seed);
-                let limit = if upgraded {
+                // Initial values are capped at Maximum when the ship spawns;
+                // the afterburner allows MaximumSpeed.
+                let normal = if upgraded {
                     settings.maximum_speed
                 } else {
-                    settings.initial_speed
+                    settings.initial_speed.min(settings.maximum_speed)
                 } as i64;
                 let r = settings.radius_pixels();
                 for (t, ship) in trail.iter().enumerate() {
                     let what = format!("{zone} {kind:?} upgraded={upgraded} tick {t}: {ship:?}");
                     assert!(!overlaps_wall(&map, ship, r), "inside a wall: {what}");
+                    let limit = if ship.afterburner {
+                        settings.maximum_speed as i64
+                    } else {
+                        normal
+                    };
                     assert!(
                         ship.vx * ship.vx + ship.vy * ship.vy <= limit * limit,
                         "too fast: {what}"

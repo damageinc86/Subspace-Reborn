@@ -51,8 +51,12 @@ impl Rgba {
         }
     }
 
-    #[cfg(test)]
+    /// The pixel at `(x, y)`; black outside the picture (e.g. a small
+    /// replacement gradient in a ship pack).
     pub fn get(&self, x: u32, y: u32) -> [u8; 4] {
+        if x >= self.width || y >= self.height {
+            return [0, 0, 0, 255];
+        }
         let i = ((y * self.width + x) * 4) as usize;
         [
             self.pixels[i],
@@ -208,6 +212,67 @@ impl Object {
     }
 }
 
+/// HUD and effect pictures (layouts from nullspace-rs `game_sprites.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
+    /// `engyfont.bm2`: digits 0-9, 16 x 24 each.
+    EnergyFont,
+    /// `hlthbar.bm2`: the energy bar frame (2 pictures; the first is used).
+    HealthBar,
+    /// `gradient.bm2`: 14 x 8 one-pixel colours for the energy bars.
+    Gradient,
+    /// `explode1.bm2`: ship explosion, 36 frames over 72 ticks.
+    Explosion,
+    /// `warp.bm2`: the flash when a ship appears, 18 frames over 54 ticks.
+    Flash,
+}
+
+impl Effect {
+    pub const ALL: [Effect; 5] = [
+        Effect::EnergyFont,
+        Effect::HealthBar,
+        Effect::Gradient,
+        Effect::Explosion,
+        Effect::Flash,
+    ];
+
+    /// File name, built-in bytes and frame grid.
+    fn spec(self) -> (&'static str, &'static [u8], u32, u32) {
+        match self {
+            Effect::EnergyFont => (
+                "engyfont.bm2",
+                include_bytes!("../../../assets/graphics/engyfont.bm2"),
+                10,
+                1,
+            ),
+            Effect::HealthBar => (
+                "hlthbar.bm2",
+                include_bytes!("../../../assets/graphics/hlthbar.bm2"),
+                2,
+                1,
+            ),
+            Effect::Gradient => (
+                "gradient.bm2",
+                include_bytes!("../../../assets/graphics/gradient.bm2"),
+                14,
+                8,
+            ),
+            Effect::Explosion => (
+                "explode1.bm2",
+                include_bytes!("../../../assets/graphics/explode1.bm2"),
+                6,
+                6,
+            ),
+            Effect::Flash => (
+                "warp.bm2",
+                include_bytes!("../../../assets/graphics/warp.bm2"),
+                6,
+                3,
+            ),
+        }
+    }
+}
+
 const BUILT_IN_TILES: &[u8] = include_bytes!("../../../assets/graphics/tiles.bm2");
 const BUILT_IN_SHIPS: &[u8] = include_bytes!("../../../assets/graphics/ships.bm2");
 const BUILT_IN_NIGHTWASP: &[u8] = include_bytes!("../../../assets/graphics/nightwasp.png");
@@ -222,6 +287,8 @@ pub struct Art {
     pub nightwasp: Rgba,
     /// One sheet per [`Object`], in `Object::ALL` order.
     pub objects: Vec<Sheet>,
+    /// One sheet per [`Effect`], in `Effect::ALL` order.
+    pub effects: Vec<Sheet>,
 }
 
 impl Art {
@@ -259,6 +326,24 @@ impl Art {
                 }
             })
             .collect();
+        let effects = Effect::ALL
+            .iter()
+            .map(|e| {
+                let (name, bytes, columns, rows) = e.spec();
+                let mut image = pick(folders, name, bytes)
+                    .map(|(img, _)| img)
+                    .unwrap_or_else(|| Rgba::new(columns, rows));
+                // The gradient is a colour table, not a picture.
+                if *e != Effect::Gradient {
+                    image.black_to_transparent();
+                }
+                Sheet {
+                    image,
+                    columns,
+                    rows,
+                }
+            })
+            .collect();
         Self {
             tiles,
             tiles_source,
@@ -266,11 +351,16 @@ impl Art {
             ships_source,
             nightwasp,
             objects,
+            effects,
         }
     }
 
     pub fn object(&self, o: Object) -> &Sheet {
         &self.objects[Object::ALL.iter().position(|x| *x == o).unwrap()]
+    }
+
+    pub fn effect(&self, e: Effect) -> &Sheet {
+        &self.effects[Effect::ALL.iter().position(|x| *x == e).unwrap()]
     }
 
     /// Frame size of one ship picture.

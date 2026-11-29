@@ -3,7 +3,7 @@
 A ground-up re-programming of the classic SubSpace / Continuum: original
 physics, modern easy hosting, built-in editors and game modes.
 
-Status: early development (Milestone 1 of 8). See `docs/DESIGN.md` for the
+Status: early development (Milestone 4 of 8 under way). See `docs/DESIGN.md` for the
 plan and `docs/PROGRESS.md` for what is done.
 
 ## Licence
@@ -17,7 +17,8 @@ publish their source.
 ## Trying it
 
 Download the zip for your computer from **Releases**, unzip it, and run
-`subspace-reborn`. Arrow keys fly, 1-8 change ship.
+`subspace-reborn`. Arrow keys fly, Shift is the afterburner, Esc then 1-9
+changes ship, and typing chats.
 
 To see the original graphics, put the `graphics` folder from SubSpace /
 Continuum (with `tiles.bm2` and `ships.bm2`) next to the program.
@@ -28,4 +29,4 @@ Continuum (with `tiles.bm2` and `ships.bm2`) next to the program.
     cargo run --bin subspace-reborn
 
 Downloads for Windows, macOS and Linux appear under **Releases** when a
-version tag (e.g. `v0.1.0`) is pushed.
+release is published on GitHub.

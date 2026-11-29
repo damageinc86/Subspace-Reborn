@@ -28,6 +28,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Linux sound headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - run: cargo test --all
       - run: cargo build --release --bins
       - name: Package
@@ -49,7 +52,8 @@ jobs:
           files: subspace-reborn-*.zip
           body: |
             Test build. Download the zip for your computer, unzip it, and run `subspace-reborn`.
-            Arrow keys fly, 1-8 change ship. Put a `graphics` folder next to the program to use a ship pack.
+            Arrow keys fly, Shift is the afterburner, Esc then 1-9 changes ship, and typing chats.
+            Put a `graphics` folder next to the program to use a ship pack, or a `sound` folder for your own sounds.
 
             - **Windows:** if "Windows protected your PC" appears, click **More info**, then **Run anyway**.
             - **Mac (Apple Silicon):** right-click `subspace-reborn`, choose **Open**, then **Open** again.

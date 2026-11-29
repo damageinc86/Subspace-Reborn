@@ -176,3 +176,62 @@ Findings for Milestone 4 phase 1 (from nullspace-rs `ship.rs`,
 - Radar rebuilt to match nullspace-rs/zero (see DESIGN "Look and menus").
 - Dev options added: SSR_SHIP=1..9, SSR_FULLMAP. 50 tests.
 - Owner will keep replacing v0.0.1 for test builds for a while.
+
+## 2026-11-28 — Session 3 (Milestone 4 phase 1: energy, death, respawn)
+
+Done (details and rules in DESIGN "Phase 1 built"):
+- `sim::cfg`: real `.cfg`/`.conf` reader (case-insensitive, missing = 0,
+  16-bit wrapping). SVS defaults now come from `testdata/svs/svs.cfg`
+  (read once); `ShipSettings::from_cfg`, `all_from_cfg` (Nightwasp falls
+  back to `[Spider]`), `ArenaSettings::from_cfg`.
+- Ship settings gained Upgrade values and all energy settings; arena
+  settings gained `EnterDelay`, `EngineShutdownTime`, `WarpRadiusLimit`,
+  `RadarMode` and `[Spawn]` areas. Field types follow the original packet
+  (signed/unsigned list now in DESIGN; `BounceFactor` became signed).
+- Ship: energy, recharge, afterburner, engine shutdown, safe-zone flag;
+  Initial values capped at Maximum on spawn (both references do this).
+- `sim::player`: death (EnterDelay + 72-tick explosion), drifting wreck,
+  respawn at a start position, 54-tick flash, ship change respawns.
+- `sim::spawn` + `sim::rng`: original start-position rules and random
+  number generator.
+- Client: Shift = afterburner; energy number and bar as in the reference;
+  explosion and arrival flash pictures; HUD status line (energy, recharge,
+  AFTERBURNER / SAFE ZONE / ENGINES OFF / DESTROYED); temporary chat test
+  commands `?kill` and `?shutdown`.
+- Zone flight test now also uses the afterburner and checks the energy
+  rules for every ship of all 24 files. 73 tests in total.
+- Screenshots: `docs/screenshots/m4-energy-bar.png`, `m4-explosion.png`,
+  `m4-respawn-flash.png`.
+- README brought up to date (controls, status).
+
+Next:
+- Owner: try it (fly with Shift until energy runs low, type `?kill`,
+  `?shutdown`, sit in a safe zone).
+- Milestone 4 phase 2: guns (see the plan in DESIGN). Bring bounty, the
+  "can't fire in safe zone" rule and fire costs with it.
+- Ship exhaust (`exhaust.bm2`), still open from Milestone 2.
+
+Open questions:
+- `BombThrust` (bomb recoil) is unsigned in the settings packet, but one
+  zone file writes 64536 (= -1000). Check how the original applied it
+  before phase 3 (SVS itself is the baseline; see DESIGN).
+- With `EnterDelay` 0 the reference never respawns the ship (it keeps
+  flying at 0 energy). No real zone uses 0; confirm with the owner if one
+  ever does.
+- Earlier questions (Shark in 1990s zones; rounding against a real
+  Continuum client) still open.
+
+### Session 3, continued: sound
+
+- Owner decisions recorded in DESIGN: SVS is the testing baseline (custom
+  zone files are robustness checks only); feature on/off will be explicit
+  game-mode parameters, not legacy value tricks; always use the reference
+  repos and ask for the owner's zips when needed.
+- Sound working (`client/src/sound.rs`): all 33 original sounds built in,
+  checked and converted safely, `sound` folder overrides, silent (no
+  crash) without a sound device. Ship explosion plays `EXPLODE1`; the
+  afterburner loops `THRUST` (owner confirmed both; arrival is silent).
+- GitHub workflows install the Linux sound headers; release notes updated
+  with the controls. 76 tests.
+- Next: owner publishes a new v0.0.1 to try it; then phase 2 (guns, with
+  GUN1-3 sounds). `ALARM`/`HUM` purpose still unknown.

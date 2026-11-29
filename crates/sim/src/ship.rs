@@ -1,23 +1,47 @@
-//! Ship movement: thrust, rotation, speed limit and wall bounce.
+//! One ship's flight and energy: thrust, rotation, speed limit, wall bounce,
+//! afterburner, recharge, engine shutdown and safe zones.
 //!
 //! One tick, in the same order as the integer reference client
 //! `nullspace-rs` (`player_simulation::integrate_player`, then
-//! `ShipController::update`):
+//! `ShipController::tick`):
 //!
-//! 1. **Move** along x, bouncing off walls; then along y, bouncing.
-//! 2. **Rotate**: left subtracts the rotation rate, right adds it.
-//! 3. **Thrust** along the (new) facing direction. Forward and backward are
-//!    applied independently, so holding both cancels out.
-//! 4. **Cap speed**: if the velocity vector is longer than the top speed it
-//!    is scaled down to it (the total, not each axis).
+//! 1. **Move** along x, bouncing off walls; then along y, bouncing. Then
+//!    note whether the ship's centre is on a safe-zone tile.
+//! 2. **Timers**: an engine shutdown counts down one tick.
+//! 3. **Rotate**: left subtracts the rotation rate, right adds it.
+//! 4. **Afterburner** is on if its key is held, forward or backward is
+//!    held, and energy is *more than* `AfterburnerEnergy` (before anything
+//!    else this tick).
+//! 5. **Thrust** along the (new) facing direction: `MaximumThrust` with the
+//!    afterburner, else the ship's thrust; 0 while the engines are shut
+//!    down. Forward and backward are applied independently, so holding both
+//!    cancels out.
+//! 6. **Cap speed**: if the velocity vector is longer than the top speed
+//!    (`MaximumSpeed` with the afterburner, else the ship's speed) it is
+//!    scaled down to it (the total, not each axis).
+//! 7. **Energy**: the afterburner cost is taken, then recharge is added, up
+//!    to the ship's maximum.
 //!
 //! So input held during a tick changes the velocity at the end of that tick,
 //! and the ship moves with it from the next tick on.
+//!
+//! Energy is kept in 1/1000 energy points, so `InitialRecharge` and
+//! `AfterburnerEnergy` (energy per 10 s) are simply added or taken each
+//! tick. An engine shutdown stops thrust only: the ship can still turn,
+//! the afterburner still uses energy and raises the speed limit, and energy
+//! still recharges (as in both reference clients).
 
 use crate::map::TileMap;
 use crate::settings::{ArenaSettings, ShipSettings};
 use crate::trig::scaled;
 use crate::{isqrt, ROTATION_FULL_TURN, UNITS_PER_PIXEL, UNITS_PER_TILE};
+
+/// Tile id of the safe zone: no damage and no firing while the ship's centre
+/// is on it.
+pub const TILE_SAFE: u8 = 171;
+
+/// Energy units per energy point (the number shown on screen).
+pub const ENERGY_UNITS: u32 = 1000;
 
 /// Player controls held during one tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -26,9 +50,11 @@ pub struct Input {
     pub backward: bool,
     pub left: bool,
     pub right: bool,
+    /// The afterburner key (Shift in Continuum).
+    pub afterburner: bool,
 }
 
-/// The moving state of one ship. See the crate docs for units.
+/// The state of one ship. See the crate docs for units.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Ship {
     /// Position in 1/1000 pixel.
@@ -44,21 +70,60 @@ pub struct Ship {
     pub rotation_rate: u16,
     pub thrust: u16,
     pub speed: u16,
+    /// Current energy, in 1/1000 energy points.
+    pub energy: u32,
+    /// This ship's maximum energy, in 1/1000 energy points (starts at
+    /// `InitialEnergy`; Energy prizes raise it).
+    pub max_energy: u32,
+    /// Energy regained per tick, in 1/1000 energy points (starts at
+    /// `InitialRecharge`; Recharge prizes raise it).
+    pub recharge: u32,
+    /// Ticks left until the engines work again (Engine Shutdown prize).
+    pub shutdown_ticks: u32,
+    /// Whether the ship's centre is on a safe-zone tile.
+    pub safe: bool,
+    /// Whether the afterburner was on during the last tick (for the
+    /// exhaust and sound).
+    pub afterburner: bool,
 }
 
 impl Ship {
-    /// A stationary ship facing up at pixel position `(px, py)`.
+    /// A fresh, stationary ship facing up at pixel position `(px, py)`,
+    /// with its starting values and full energy (see [`Ship::reset`]).
     pub fn spawn(settings: &ShipSettings, px: i64, py: i64) -> Self {
-        Self {
+        let mut ship = Self {
             x: px * UNITS_PER_PIXEL,
             y: py * UNITS_PER_PIXEL,
             vx: 0,
             vy: 0,
             rotation: 0,
-            rotation_rate: settings.initial_rotation,
-            thrust: settings.initial_thrust,
-            speed: settings.initial_speed,
-        }
+            rotation_rate: 0,
+            thrust: 0,
+            speed: 0,
+            energy: 0,
+            max_energy: 0,
+            recharge: 0,
+            shutdown_ticks: 0,
+            safe: false,
+            afterburner: false,
+        };
+        ship.reset(settings);
+        ship
+    }
+
+    /// Back to the starting values, as when a ship enters or respawns:
+    /// each `Initial` value, but never above its `Maximum` (both reference
+    /// clients cap it; a file may set Initial above Maximum), then full
+    /// energy. Position and facing are kept; velocity is not touched.
+    pub fn reset(&mut self, s: &ShipSettings) {
+        self.rotation_rate = s.initial_rotation.min(s.maximum_rotation);
+        self.thrust = s.initial_thrust.min(s.maximum_thrust);
+        self.speed = s.initial_speed.min(s.maximum_speed);
+        self.max_energy = s.initial_energy.min(s.maximum_energy) as u32 * ENERGY_UNITS;
+        self.recharge = s.initial_recharge.min(s.maximum_recharge) as u32;
+        self.energy = self.max_energy;
+        self.shutdown_ticks = 0;
+        self.afterburner = false;
     }
 
     /// Whole-pixel position (rounded down).
@@ -73,9 +138,109 @@ impl Ship {
     pub fn direction(&self) -> u32 {
         (self.rotation / 1000) as u32 % 40
     }
+
+    /// Energy in whole points, as shown on screen (rounded down).
+    pub fn energy_points(&self) -> u32 {
+        self.energy / ENERGY_UNITS
+    }
+
+    /// Whether energy is at this ship's maximum.
+    pub fn is_max_energy(&self) -> bool {
+        self.energy >= self.max_energy
+    }
+
+    /// Shut the engines down for `ticks` (an Engine Shutdown prize gives
+    /// `EngineShutdownTime`, the negative prize three times that). A longer
+    /// shutdown already running is kept.
+    pub fn shut_down_engines(&mut self, ticks: i32) {
+        // The reference compares as unsigned, so a negative time (a signed
+        // setting) becomes very long.
+        let ticks = ticks as u32;
+        if ticks > self.shutdown_ticks {
+            self.shutdown_ticks = ticks;
+        }
+    }
+
+    /// Move one tick along x then y with wall bounces, then update [`safe`].
+    ///
+    /// [`safe`]: Ship::safe
+    pub fn integrate(&mut self, settings: &ShipSettings, arena: &ArenaSettings, map: &TileMap) {
+        let radius = settings.radius_pixels();
+        let bounce = arena.effective_bounce_factor();
+        move_axis(self, Axis::X, radius, bounce, map);
+        move_axis(self, Axis::Y, radius, bounce, map);
+        self.safe = self.tile(map) == TILE_SAFE;
+    }
+
+    /// The tile id under the ship's centre.
+    pub fn tile(&self, map: &TileMap) -> u8 {
+        map.get(self.x / UNITS_PER_TILE, self.y / UNITS_PER_TILE)
+    }
+
+    /// The controls part of a tick: timers, rotation, thrust, speed cap,
+    /// afterburner cost and recharge (steps 2-7 in the module docs).
+    pub fn control(&mut self, input: Input, s: &ShipSettings) {
+        // 2. Timers.
+        if self.shutdown_ticks > 0 {
+            self.shutdown_ticks -= 1;
+        }
+
+        // 3. Rotation.
+        let rate = self.rotation_rate as i64;
+        if input.left {
+            self.rotation -= rate;
+        }
+        if input.right {
+            self.rotation += rate;
+        }
+        self.rotation = self.rotation.rem_euclid(ROTATION_FULL_TURN);
+
+        // 4. Afterburner.
+        let ab_cost = s.afterburner_energy as u32;
+        let afterburner =
+            input.afterburner && self.energy > ab_cost && (input.forward || input.backward);
+
+        // 5. Thrust along the facing direction.
+        let mut thrust = if afterburner {
+            s.maximum_thrust
+        } else {
+            self.thrust
+        } as i64;
+        if self.shutdown_ticks > 0 {
+            thrust = 0;
+        }
+        let direction = self.direction();
+        if input.forward {
+            let (dx, dy) = scaled(direction, thrust);
+            self.vx += dx;
+            self.vy += dy;
+        }
+        if input.backward {
+            let (dx, dy) = scaled((direction + 20) % 40, thrust);
+            self.vx += dx;
+            self.vy += dy;
+        }
+
+        // 6. Speed cap.
+        let speed = if afterburner {
+            s.maximum_speed
+        } else {
+            self.speed
+        };
+        cap_speed(self, speed as i64);
+
+        // 7. Energy.
+        if afterburner {
+            self.energy -= ab_cost;
+        }
+        self.energy = (self.energy + self.recharge).min(self.max_energy);
+        self.afterburner = afterburner;
+    }
 }
 
-/// Advance one ship by one tick (1/100 s).
+/// Advance one living ship by one tick (1/100 s): [`Ship::integrate`] then
+/// [`Ship::control`]. Death and respawn are handled by
+/// [`crate::player::Player::tick`].
 pub fn step(
     ship: &mut Ship,
     input: Input,
@@ -83,38 +248,8 @@ pub fn step(
     arena: &ArenaSettings,
     map: &TileMap,
 ) {
-    // 1. Movement with wall collision, one axis at a time.
-    let radius = settings.radius_pixels();
-    let bounce = arena.effective_bounce_factor();
-    move_axis(ship, Axis::X, radius, bounce, map);
-    move_axis(ship, Axis::Y, radius, bounce, map);
-
-    // 2. Rotation.
-    let rate = ship.rotation_rate as i64;
-    if input.left {
-        ship.rotation -= rate;
-    }
-    if input.right {
-        ship.rotation += rate;
-    }
-    ship.rotation = ship.rotation.rem_euclid(ROTATION_FULL_TURN);
-
-    // 3. Thrust along the facing direction.
-    let thrust = ship.thrust as i64;
-    let direction = ship.direction();
-    if input.forward {
-        let (dx, dy) = scaled(direction, thrust);
-        ship.vx += dx;
-        ship.vy += dy;
-    }
-    if input.backward {
-        let (dx, dy) = scaled((direction + 20) % 40, thrust);
-        ship.vx += dx;
-        ship.vy += dy;
-    }
-
-    // 4. Speed cap.
-    cap_speed(ship, ship.speed as i64);
+    ship.integrate(settings, arena, map);
+    ship.control(input, settings);
 }
 
 /// Scale the velocity down to `max` if it is longer, truncating each axis
@@ -198,11 +333,16 @@ mod tests {
         ShipSettings::svs(crate::settings::ShipKind::Warbird) // rotation 210, thrust 16, speed 2010
     }
 
-    const NO_LOSS: ArenaSettings = ArenaSettings { bounce_factor: 16 };
+    fn no_loss() -> ArenaSettings {
+        ArenaSettings {
+            bounce_factor: 16,
+            ..ArenaSettings::svs()
+        }
+    }
 
     fn run(ship: &mut Ship, input: Input, ticks: u32, s: &ShipSettings, map: &TileMap) {
         for _ in 0..ticks {
-            step(ship, input, s, &NO_LOSS, map);
+            step(ship, input, s, &no_loss(), map);
         }
     }
 
@@ -211,12 +351,14 @@ mod tests {
         backward: false,
         left: false,
         right: false,
+        afterburner: false,
     };
     const NONE: Input = Input {
         forward: false,
         backward: false,
         left: false,
         right: false,
+        afterburner: false,
     };
 
     #[test]
@@ -315,6 +457,7 @@ mod tests {
     fn rotation_400_is_one_turn_per_second() {
         let mut s = settings();
         s.initial_rotation = 400;
+        s.maximum_rotation = 400;
         let map = TileMap::empty();
         let mut ship = Ship::spawn(&s, CENTER, CENTER);
         let right = Input {
@@ -352,6 +495,7 @@ mod tests {
     fn thrust_uses_direction_after_this_ticks_rotation() {
         let mut s = settings();
         s.initial_rotation = 1000; // one direction step per tick
+        s.maximum_rotation = 1000;
         let map = TileMap::empty();
         let mut ship = Ship::spawn(&s, CENTER, CENTER);
         let fwd_right = Input {
@@ -398,7 +542,7 @@ mod tests {
         ship.vx = 1000;
         ship.vy = 300;
         // Right edge 8314 px; leading edge enters the wall after 6 px = 6 ticks.
-        assert_eq!(ticks_until_bounce(&mut ship, &s, &NO_LOSS, &map), 6);
+        assert_eq!(ticks_until_bounce(&mut ship, &s, &no_loss(), &map), 6);
         assert_eq!((ship.vx, ship.vy), (-1000, 300)); // BounceFactor 16: no loss
         assert_eq!(ship.x, 8305 * PX); // the 6th move was undone
     }
@@ -410,7 +554,10 @@ mod tests {
         let mut ship = Ship::spawn(&s, 8300, CENTER);
         ship.vx = 1000;
         ship.vy = 400;
-        let arena = ArenaSettings { bounce_factor: 32 };
+        let arena = ArenaSettings {
+            bounce_factor: 32,
+            ..ArenaSettings::svs()
+        };
         ticks_until_bounce(&mut ship, &s, &arena, &map);
         assert_eq!((ship.vx, ship.vy), (-500, 200));
     }
@@ -433,7 +580,15 @@ mod tests {
         let map = wall_column(520);
         let mut ship = Ship::spawn(&s, 8300, CENTER);
         ship.vx = 1000;
-        ticks_until_bounce(&mut ship, &s, &ArenaSettings { bounce_factor: 0 }, &map);
+        ticks_until_bounce(
+            &mut ship,
+            &s,
+            &ArenaSettings {
+                bounce_factor: 0,
+                ..ArenaSettings::svs()
+            },
+            &map,
+        );
         assert_eq!(ship.vx, -1000);
     }
 
@@ -456,7 +611,7 @@ mod tests {
         let mut ship = Ship::spawn(&s, 8300, CENTER);
         ship.vx = 1000;
         // Edge at 8306 px reaches 8320 after 14 ticks.
-        assert_eq!(ticks_until_bounce(&mut ship, &s, &NO_LOSS, &map), 14);
+        assert_eq!(ticks_until_bounce(&mut ship, &s, &no_loss(), &map), 14);
     }
 
     /// Small deterministic pseudo-random generator (no dependencies).
@@ -503,6 +658,7 @@ mod tests {
                     backward: r & 6 == 6,
                     left: r & 8 != 0,
                     right: r & 16 != 0,
+                    afterburner: false,
                 };
             }
             step(&mut ship, input, &s, &arena, &map);
@@ -533,5 +689,193 @@ mod tests {
     fn simulation_is_deterministic() {
         assert_eq!(random_flight(42, 3000), random_flight(42, 3000));
         assert_ne!(random_flight(42, 3000), random_flight(43, 3000));
+    }
+
+    // ---- Energy, afterburner, engine shutdown (Milestone 4 phase 1) ----
+
+    fn ab(forward: bool) -> Input {
+        Input {
+            forward,
+            afterburner: true,
+            ..NONE
+        }
+    }
+
+    #[test]
+    fn spawn_has_full_initial_energy() {
+        let s = settings();
+        let ship = Ship::spawn(&s, CENTER, CENTER);
+        assert_eq!((ship.energy, ship.max_energy), (1_000_000, 1_000_000));
+        assert_eq!((ship.energy_points(), ship.recharge), (1000, 400));
+        assert!(ship.is_max_energy());
+    }
+
+    #[test]
+    fn initial_values_above_maximum_are_capped_at_spawn() {
+        // Real files do this (e.g. a Javelin with InitialSpeed 3700 and
+        // MaximumSpeed 3550); both references cap at spawn.
+        let s = ShipSettings {
+            initial_speed: 3700,
+            maximum_speed: 3550,
+            initial_energy: 2000,
+            maximum_energy: 1500,
+            initial_recharge: 900,
+            maximum_recharge: 800,
+            initial_rotation: 300,
+            maximum_rotation: 250,
+            initial_thrust: 30,
+            maximum_thrust: 20,
+            ..settings()
+        };
+        let ship = Ship::spawn(&s, CENTER, CENTER);
+        assert_eq!(
+            (ship.speed, ship.rotation_rate, ship.thrust),
+            (3550, 250, 20)
+        );
+        assert_eq!(
+            (ship.max_energy, ship.energy, ship.recharge),
+            (1_500_000, 1_500_000, 800)
+        );
+    }
+
+    #[test]
+    fn recharge_is_energy_per_ten_seconds() {
+        let s = settings(); // InitialRecharge 400
+        let map = TileMap::empty();
+        let mut ship = Ship::spawn(&s, CENTER, CENTER);
+        ship.energy = 0;
+        run(&mut ship, NONE, 1, &s, &map);
+        assert_eq!(ship.energy, 400);
+        // 10 s = 1000 ticks gives back 400 points.
+        run(&mut ship, NONE, 999, &s, &map);
+        assert_eq!(ship.energy_points(), 400);
+        // Never above the ship's maximum.
+        run(&mut ship, NONE, 5000, &s, &map);
+        assert_eq!(ship.energy, ship.max_energy);
+    }
+
+    #[test]
+    fn afterburner_uses_maximum_thrust_and_speed() {
+        let s = settings(); // thrust 16/19, speed 2010/3250
+        let map = TileMap::empty();
+        let mut ship = Ship::spawn(&s, CENTER, CENTER);
+        run(&mut ship, ab(true), 1, &s, &map);
+        assert_eq!((ship.vx, ship.vy), (0, -19));
+        assert!(ship.afterburner);
+        // Without it the ship caps at 2010; with it, at 3250.
+        let mut slow = Ship::spawn(&s, CENTER, CENTER);
+        run(&mut slow, FWD, 400, &s, &map);
+        assert_eq!(slow.vy, -2010);
+        let mut fast = Ship::spawn(&s, CENTER, CENTER);
+        fast.recharge = 2000; // keep the afterburner going
+        run(&mut fast, ab(true), 400, &s, &map);
+        assert_eq!(fast.vy, -3250);
+        // Letting go of the afterburner caps the speed again at once.
+        run(&mut fast, FWD, 1, &s, &map);
+        assert_eq!(fast.vy, -2010);
+    }
+
+    #[test]
+    fn afterburner_costs_energy_before_recharge() {
+        let s = settings(); // AfterburnerEnergy 1200, recharge 400
+        let map = TileMap::empty();
+        let mut ship = Ship::spawn(&s, CENTER, CENTER);
+        let full = ship.energy;
+        run(&mut ship, ab(true), 1, &s, &map);
+        // 1200 taken, then 400 added: a net 800 per tick.
+        assert_eq!(ship.energy, full - 800);
+        // With recharge above the cost, it stays at full energy (zero notes
+        // Continuum does this).
+        ship.energy = full;
+        ship.recharge = 1500;
+        run(&mut ship, ab(true), 10, &s, &map);
+        assert_eq!(ship.energy, full);
+    }
+
+    #[test]
+    fn afterburner_needs_thrust_and_more_energy_than_its_cost() {
+        let s = settings();
+        let map = TileMap::empty();
+        // Held alone (no forward/backward): nothing, no cost.
+        let mut ship = Ship::spawn(&s, CENTER, CENTER);
+        ship.energy = 500_000;
+        run(&mut ship, ab(false), 1, &s, &map);
+        assert!(!ship.afterburner);
+        assert_eq!(ship.energy, 500_400);
+        // Backward counts.
+        run(
+            &mut ship,
+            Input {
+                backward: true,
+                afterburner: true,
+                ..NONE
+            },
+            1,
+            &s,
+            &map,
+        );
+        assert!(ship.afterburner);
+        assert_eq!(ship.vy, 19);
+        // Energy exactly equal to the cost is not enough ("more than").
+        ship.energy = 1200;
+        run(&mut ship, ab(true), 1, &s, &map);
+        assert!(!ship.afterburner);
+        assert_eq!(ship.energy, 1600);
+        ship.energy = 1201;
+        run(&mut ship, ab(true), 1, &s, &map);
+        assert!(ship.afterburner);
+        assert_eq!(ship.energy, 401);
+    }
+
+    #[test]
+    fn afterburner_runs_down_then_stops() {
+        let s = settings();
+        let map = TileMap::empty();
+        let mut ship = Ship::spawn(&s, CENTER, CENTER);
+        let mut ticks = 0;
+        while {
+            run(&mut ship, ab(true), 1, &s, &map);
+            ship.afterburner
+        } {
+            ticks += 1;
+        }
+        // 1 000 000 at a net -800 per tick lasts 1249 ticks (~12.5 s) until
+        // energy is no longer above 1200.
+        assert_eq!(ticks, 1249);
+        assert!(ship.energy <= 1200 + 400);
+    }
+
+    #[test]
+    fn engine_shutdown_stops_thrust_only() {
+        let s = settings();
+        let map = TileMap::empty();
+        let mut ship = Ship::spawn(&s, CENTER, CENTER);
+        ship.shut_down_engines(3);
+        ship.shut_down_engines(1); // a shorter one does not cut it short
+        assert_eq!(ship.shutdown_ticks, 3);
+        let turn = Input { left: true, ..FWD };
+        ship.energy = 0;
+        run(&mut ship, turn, 2, &s, &map);
+        // No thrust, but turning and recharge carry on.
+        assert_eq!((ship.vx, ship.vy), (0, 0));
+        assert_eq!(ship.rotation, 40_000 - 420);
+        assert_eq!(ship.energy, 800);
+        // The timer counts down before thrust, so the 3rd tick thrusts.
+        run(&mut ship, FWD, 1, &s, &map);
+        assert_ne!((ship.vx, ship.vy), (0, 0));
+        assert_eq!(ship.shutdown_ticks, 0);
+    }
+
+    #[test]
+    fn safe_zone_is_the_tile_under_the_centre() {
+        let s = settings();
+        let mut map = TileMap::empty();
+        map.set(CENTER / 16, CENTER / 16, TILE_SAFE);
+        let mut ship = Ship::spawn(&s, CENTER, CENTER);
+        run(&mut ship, NONE, 1, &s, &map);
+        assert!(ship.safe);
+        ship.x += 16 * PX;
+        run(&mut ship, NONE, 1, &s, &map);
+        assert!(!ship.safe);
     }
 }
