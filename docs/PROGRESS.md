@@ -472,5 +472,6 @@ DESIGN: the server hands out green and door seeds every 60 s (ASSS
 `security.c`), picks death prizes (`game.c`), lays bricks; the local
 stand-ins (`greens::SeedSource`, `World::kill` prize pick, brick rule)
 should become server messages. Owner's reference zips (ASSS, Gigamon C#
-server, SSCB/C/D, dotproduct) were re-sent this session; ask again if
-needed.
+server, SSCB/C/D, dotproduct) are now stored on the owner's PC in
+`Documents\Subspace Reborn\reference\` (see `CLAUDE.md`).
+- Owner confirmed: NVIDIA screen recording works in fullscreen with v0.0.16.

@@ -577,8 +577,7 @@ Mockups in `docs/mockups/` (made by the owner in Photoshop):
   the monitor's size gets promoted by the NVIDIA OpenGL driver to exclusive
   fullscreen, and NVIDIA's recorder then captured a black screen; the extra
   (unseen) pixel keeps it an ordinary window. Mac/Linux use the windowing
-  library's fullscreen. Not tested on a real Windows PC by Claude: owner to
-  confirm recording works.
+  library's fullscreen. Owner confirmed recording works (v0.0.16).
 - **Big radar (owner, 2026-11-29, v0.0.14):** Settings > Video > Big
   radar fade (0-90%, default 0 = solid) makes the Alt map see-through. The
   big radar shows each of the 20 x 20 map squares' name ("N10") in its

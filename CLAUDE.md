@@ -11,3 +11,12 @@ owner (damageinc86). Keep it up to date when decisions change.
 - Keep `sim` dependency-free and deterministic (integer math, fixed 100 Hz tick).
 - Log progress at the end of each session in `docs/PROGRESS.md` (what was done,
   what is next, open questions), so the next session can pick up.
+- The owner's reference source zips (ASSS by Grelminar and jowie's fork,
+  Gigamon's C# SubspaceServer, SSCB/SSCC/SSCD, dotproduct) are kept on the
+  owner's PC in `Documents\Subspace Reborn\reference\`. In a session
+  linked to that PC, read them from there (copy into the workspace) instead
+  of asking the owner to upload them again. GPL code there is read for
+  facts only, never copied (see `docs/DESIGN.md`).
+- Builds reach the owner via GitHub releases: see "Delivery routine" in
+  `docs/PROGRESS.md`.
+
