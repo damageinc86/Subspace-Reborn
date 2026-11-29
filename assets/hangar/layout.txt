@@ -1,18 +1,39 @@
-# Hangar layout (placeholder positions; tuned with the art).
-door 320 70
-runway 320,70 320,250
-spot 0 200 200 0 2
-spot 1 250 200 0 2
-spot 2 390 200 0 2
-spot 3 440 200 0 2
-spot 4 160 260 0 2
-spot 5 220 260 0 2
-spot 6 420 260 0 2
-spot 7 480 260 0 2
-spot 8 540 260 0 2
-station "Workshop" 10 100 60 60 40 95
-station "Map Making" 80 60 60 50 110 55
-station "Engineering" 150 30 50 40 175 25
-station "Archive & Records" 440 30 50 40 465 25
-station "Storage Depot" 500 60 60 50 530 55
-station "Deployment" 570 100 60 60 600 95
+# Hangar layout: where everything sits in the 640 x 360 picture.
+# Lines: see crates/client/src/hangar/layout.rs. Ships: 0 Warbird,
+# 1 Javelin, 2 Spider, 3 Leviathan, 4 Terrier, 5 Weasel, 6 Lancaster,
+# 7 Shark, 8 Nightwasp. Roll frames: 42 / 78 far row (tilted, nose toward
+# the runway), 82 / 118 near row (seen more from above).
+
+door 320 120
+runway 320,120 320,226
+
+# Near row (scale 2)
+spot 0 150 252 82 2
+spot 1 228 256 82 2
+spot 2 420 254 118 2
+# Far row (scale 1)
+spot 3 150 180 42 1
+spot 4 192 182 42 1
+spot 5 236 184 42 1
+spot 6 404 184 78 1
+spot 7 446 182 78 1
+spot 8 488 180 78 1
+
+# Stations, in arrow-key order (left to right): name, area x y w h, sign x y
+station "Workshop" 9 74 51 160 34 68
+station "Map Making" 73 62 39 134 92 56
+station "Engineering" 121 75 29 92 135 69
+station "Archive & Records" 489 75 29 92 503 69
+station "Storage Depot" 528 72 38 124 547 66
+station "Deployment" 579 61 51 173 604 55
+
+# Moving parts: sheet, frame w h, frames, ticks per frame, path (x,y ...)
+anim door_light.png 4 4 2 50 212,50
+anim door_light.png 4 4 2 50 428,50
+anim welder.png 12 14 2 20 186,270
+anim sparks.png 12 12 4 6 194,262
+anim mechanic.png 10 21 4 25 470,262
+anim drone.png 12 10 4 12 440,166 440,160
+anim cart.png 18 12 2 15 260,330 380,330
+anim pilot.png 10 21 4 20 260,196 290,196
+anim screen.png 16 4 6 10 92,110
