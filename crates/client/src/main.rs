@@ -99,8 +99,7 @@ async fn main() {
     let object_tex: Vec<Texture2D> = art.objects.iter().map(|s| texture(&s.image)).collect();
     let effect_tex: Vec<Texture2D> = art.effects.iter().map(|s| texture(&s.image)).collect();
     let mut radar = radar::Radar::new();
-    let sounds = sound::Sounds::load().await;
-    let mut engine_sound = sound::EngineSound::default();
+    let mut sounds = sound::Sounds::load().await;
     let mut energy_alarm = sound::EnergyAlarm::default();
     let font = load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid");
     // Developer options SSR_SHIP=1..9 (start as that ship) and
@@ -180,14 +179,14 @@ async fn main() {
         // Engine and low-energy alarm (zubspace's rules).
         let p = &game.player;
         let alive = p.in_game && !p.is_dead();
-        let thrust = if alive {
-            sound::Thrust::from_keys(input.forward, input.backward, p.ship.shutdown_ticks > 0)
-        } else {
-            sound::Thrust::None
-        };
-        if let Some(sfx) = engine_sound.update(thrust, p.ship.afterburner) {
-            sounds.play(sfx);
-        }
+        let engine = sound::engine_loop(
+            alive,
+            input.forward || input.backward,
+            p.ship.afterburner,
+            p.ship.shutdown_ticks > 0,
+        );
+        sounds.hold(sound::Sfx::Reverse, engine == Some(sound::Sfx::Reverse));
+        sounds.hold(sound::Sfx::Thrust, engine == Some(sound::Sfx::Thrust));
         if energy_alarm.update(ticks, p.ship.energy, p.ship.max_energy, alive) {
             sounds.play(sound::Sfx::Alarm);
         }

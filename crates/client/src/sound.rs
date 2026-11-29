@@ -11,7 +11,7 @@
 //! built-in sound is used instead. With no sound device the game simply
 //! runs silently (the library opens the device on its own thread).
 
-use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams, Sound};
+use macroquad::audio::{load_sound_from_bytes, play_sound, stop_sound, PlaySoundParams, Sound};
 use std::path::PathBuf;
 
 /// Every original sound, by file name.
@@ -344,6 +344,8 @@ fn replacement(folders: &[PathBuf], sfx: Sfx) -> Option<Pcm> {
 /// The loaded sounds.
 pub struct Sounds {
     loaded: Vec<(Sfx, Sound)>,
+    /// Sounds currently playing in a loop.
+    looping: Vec<Sfx>,
     /// 0.0 to 1.0.
     pub volume: f32,
 }
@@ -365,12 +367,36 @@ impl Sounds {
         }
         Self {
             loaded,
+            looping: Vec::new(),
             volume: 1.0,
         }
     }
 
     fn get(&self, sfx: Sfx) -> Option<&Sound> {
         self.loaded.iter().find(|(s, _)| *s == sfx).map(|(_, s)| s)
+    }
+
+    /// Keep `sfx` playing in a loop while `on` is true; it stops as soon
+    /// as `on` is false. Call every frame.
+    pub fn hold(&mut self, sfx: Sfx, on: bool) {
+        let playing = self.looping.contains(&sfx);
+        if on == playing {
+            return;
+        }
+        let Some(sound) = self.get(sfx) else { return };
+        if on {
+            play_sound(
+                sound,
+                PlaySoundParams {
+                    looped: true,
+                    volume: self.volume,
+                },
+            );
+            self.looping.push(sfx);
+        } else {
+            stop_sound(sound);
+            self.looping.retain(|s| *s != sfx);
+        }
     }
 
     /// Play once.
@@ -387,59 +413,23 @@ impl Sounds {
     }
 }
 
-/// Which way the engine is pushing this frame (for the engine sound).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Thrust {
-    None,
-    Forward,
-    Reverse,
-}
-
-impl Thrust {
-    /// From the keys held. Reverse wins when both are held; nothing while
-    /// the engines are shut down (as zubspace decides it).
-    pub fn from_keys(forward: bool, backward: bool, engines_off: bool) -> Self {
-        if engines_off {
-            Thrust::None
-        } else if backward {
-            Thrust::Reverse
-        } else if forward {
-            Thrust::Forward
-        } else {
-            Thrust::None
-        }
-    }
-}
-
-/// The engine sound, following zubspace (`thrust_sound_transition`):
-/// `thrust` plays once when forward thrust starts, `rev` once when reverse
-/// thrust starts or the direction changes, and either replays when the
-/// afterburner comes on while thrusting. Nothing repeats while held.
-#[derive(Default)]
-pub struct EngineSound {
-    started: bool,
-    reversing: bool,
-    afterburning: bool,
-}
-
-impl EngineSound {
-    /// Call once per frame; returns the sound to play, if any.
-    pub fn update(&mut self, thrust: Thrust, afterburning: bool) -> Option<Sfx> {
-        let reversing = match thrust {
-            Thrust::None => {
-                *self = Self::default();
-                return None;
-            }
-            Thrust::Forward => false,
-            Thrust::Reverse => true,
-        };
-        let direction_changed = self.started && self.reversing != reversing;
-        let afterburner_started = afterburning && (!self.started || !self.afterburning);
-        let play = !self.started || direction_changed || afterburner_started;
-        self.started = true;
-        self.reversing = reversing;
-        self.afterburning = afterburning;
-        play.then_some(if reversing { Sfx::Reverse } else { Sfx::Thrust })
+/// Which engine loop should be playing (owner, 2026-11-28, from playing
+/// Continuum): while thrusting in either direction the engine sound `rev`
+/// loops; while the afterburner is on, `thrust` loops instead. Both stop
+/// the moment the key is let go, and nothing plays with the engines shut
+/// down or the ship dead.
+pub fn engine_loop(
+    alive: bool,
+    thrusting: bool,
+    afterburner: bool,
+    engines_off: bool,
+) -> Option<Sfx> {
+    if !alive || !thrusting || engines_off {
+        None
+    } else if afterburner {
+        Some(Sfx::Thrust)
+    } else {
+        Some(Sfx::Reverse)
     }
 }
 
@@ -504,20 +494,12 @@ mod tests {
     }
 
     #[test]
-    fn engine_sound_plays_on_changes_only() {
-        let mut e = EngineSound::default();
-        use Thrust::*;
-        assert_eq!(e.update(None, false), Option::None);
-        assert_eq!(e.update(Forward, false), Some(Sfx::Thrust)); // starts
-        assert_eq!(e.update(Forward, false), Option::None); // held: quiet
-        assert_eq!(e.update(Forward, true), Some(Sfx::Thrust)); // afterburner on
-        assert_eq!(e.update(Forward, true), Option::None);
-        assert_eq!(e.update(Forward, false), Option::None); // afterburner off
-        assert_eq!(e.update(Reverse, false), Some(Sfx::Reverse)); // turned round
-        assert_eq!(e.update(None, false), Option::None); // let go
-        assert_eq!(e.update(Reverse, true), Some(Sfx::Reverse)); // starts again
-        assert_eq!(Thrust::from_keys(true, true, false), Reverse);
-        assert_eq!(Thrust::from_keys(true, false, true), None);
+    fn engine_loop_choice() {
+        assert_eq!(engine_loop(true, true, false, false), Some(Sfx::Reverse));
+        assert_eq!(engine_loop(true, true, true, false), Some(Sfx::Thrust));
+        assert_eq!(engine_loop(true, false, false, false), None);
+        assert_eq!(engine_loop(true, true, true, true), None);
+        assert_eq!(engine_loop(false, true, false, false), None);
     }
 
     #[test]
