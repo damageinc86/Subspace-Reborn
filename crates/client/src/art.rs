@@ -606,7 +606,7 @@ fn graphics_folders() -> Vec<PathBuf> {
     v
 }
 
-fn decode_file(path: &Path) -> Option<Rgba> {
+pub fn decode_file(path: &Path) -> Option<Rgba> {
     decode(&std::fs::read(path).ok()?)
 }
 

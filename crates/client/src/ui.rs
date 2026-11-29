@@ -119,6 +119,7 @@ pub enum BarMode {
 pub const ZONES: [&str; 1] = ["Local test zone (SVS)"];
 
 /// What the player asked for this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     ChangeShip(ShipKind),
     ReturnToHangar,
@@ -504,6 +505,15 @@ impl MenuBar {
                 self.open = None;
             }
         }
+        if let Some(a) = self.mouse() {
+            action = Some(a);
+        }
+        action
+    }
+
+    /// Mouse clicks on the bar and its open pop-up.
+    pub fn mouse(&mut self) -> Option<Action> {
+        let mut action = None;
         if is_mouse_button_pressed(MouseButton::Left) {
             let (mx, my) = view::ui_mouse();
             let p = vec2(mx, my);
