@@ -533,3 +533,4 @@ game), `SSR_HANGAR_FOCUS=n` (arrow onto station n), `SSR_HANGAR_LANDING=1`,
 
 Next: owner's feedback on the hangar art; then the six stations one at a
 time (owner picks the order). The server milestone waits for the owner.
+- v0.0.18 published by the owner and delivered to the PC (settings.cfg copied from v0.0.17).
