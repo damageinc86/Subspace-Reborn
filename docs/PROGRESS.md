@@ -541,5 +541,6 @@ time (owner picks the order). The server milestone waits for the owner.
   ships); no station outlines, the name shows on mouse-over; ships as big
   as in the game; join screen with the game's exhaust trail; Video >
   Fullscreen windowed.
-- Asked the owner: the hangar menu bar measures the same as the game's at
-  1280 x 720; what differs on their screen?
+- Menu bar size: owner confirmed it is fine.
+- The picked ship's highlight now follows the ship's own contours (its
+  picture's shape drawn in green one pixel bigger all round, under it).

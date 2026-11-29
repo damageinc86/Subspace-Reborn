@@ -85,6 +85,9 @@ struct Textures {
     anims: Vec<Option<Texture2D>>,
     ships: Texture2D,
     nightwasp: Texture2D,
+    /// The same pictures as white shapes (for the picked ship's outline).
+    ships_shape: Texture2D,
+    nightwasp_shape: Texture2D,
     /// Frame size of one ship picture in `ships` (36 in the originals; a
     /// player's own ship set may differ).
     ship_frame: u32,
@@ -127,6 +130,18 @@ fn load_picture(name: &str) -> Option<Rgba> {
             .find(|(n, _)| *n == name)
             .and_then(|(_, b)| art::decode(b))
     })
+}
+
+/// A picture's shape in plain white (every visible pixel opaque white),
+/// for drawing a ship's outline that follows its contours.
+fn silhouette(img: &Rgba) -> Rgba {
+    let mut out = Rgba::new(img.width, img.height);
+    for (o, i) in out.pixels.chunks_mut(4).zip(img.pixels.chunks(4)) {
+        if i[3] > 0 {
+            o.copy_from_slice(&[255, 255, 255, 255]);
+        }
+    }
+    out
 }
 
 fn tex(img: &Rgba) -> Texture2D {
@@ -175,6 +190,8 @@ impl Hangar {
                 .map(|a| load_picture(&a.sheet).map(|i| tex(&i)))
                 .collect(),
             ships: tex(&art.ships),
+            ships_shape: tex(&silhouette(&art.ships)),
+            nightwasp_shape: tex(&silhouette(&art.nightwasp)),
             ship_frame: art.ship_frame().max(1),
             nightwasp_frame: (art.nightwasp.width / 10).max(1),
             nightwasp: tex(&art.nightwasp),
@@ -498,34 +515,23 @@ impl Hangar {
                 Item::Spot(sp) => {
                     if self.ship_in_spot(sp.ship) {
                         let c = (sp.x as f32, sp.y as f32);
-                        self.draw_ship(t, sp.ship, 0, c, sp.scale as f32, s, (ox, oy));
+                        self.draw_ship(t, sp.ship, 0, c, sp.scale as f32, 0.0, s, (ox, oy));
                     }
                 }
                 Item::Pad(ship) => {
                     let (px, py, ps) = self.pad();
-                    self.draw_ship(t, ship, 0, (px, py), ps, s, (ox, oy));
+                    self.draw_ship(t, ship, 0, (px, py), ps, 0.0, s, (ox, oy));
                 }
                 Item::Mover((ship, c, scale, dir)) => {
-                    self.draw_ship(t, ship, dir, c, scale, s, (ox, oy));
                     // The picked ship's highlight fades away on its trip.
-                    if let Some(trip) = self.trips.first().filter(|t| t.ship == ship) {
-                        let e = self.tick - trip.start;
-                        let a = logic::outline_alpha(e, trip.duration());
-                        if a > 0.0 {
-                            let half = 18.0 * scale * crate::view::world_scale() + 2.0;
-                            let (cx, cy) = at(c.0, c.1);
-                            let (x, y) = (cx - half, cy - half);
-                            let side = 2.0 * half;
-                            draw_rectangle_lines(
-                                x.round(),
-                                y.round(),
-                                side,
-                                side,
-                                crate::view::world_scale().max(1.0),
-                                Color::new(0.4, 1.0, 0.45, 0.8 * a),
-                            );
-                        }
-                    }
+                    let outline = self
+                        .trips
+                        .first()
+                        .filter(|t| t.ship == ship)
+                        .map_or(0.0, |t| {
+                            logic::outline_alpha(self.tick - t.start, t.duration())
+                        });
+                    self.draw_ship(t, ship, dir, c, scale, outline, s, (ox, oy));
                 }
                 Item::Anim(i) => {
                     let a = &self.layout.anims[i];
@@ -567,30 +573,56 @@ impl Hangar {
         direction: u32,
         centre: (f32, f32),
         scale: f32,
+        outline: f32,
         s: f32,
         (ox, oy): (f32, f32),
     ) {
-        let (tex, frame, index) = if ship < 8 {
-            (&t.ships, t.ship_frame, ship as u32)
+        let (tex, shape, frame, index) = if ship < 8 {
+            (&t.ships, &t.ships_shape, t.ship_frame, ship as u32)
         } else {
-            (&t.nightwasp, t.nightwasp_frame, 0)
+            (&t.nightwasp, &t.nightwasp_shape, t.nightwasp_frame, 0)
         };
         let (sx, sy, sw, sh) = art::ship_rect(frame, index, direction);
         let src = Rect::new(sx as f32, sy as f32, sw as f32, sh as f32);
         // As big as in the game (owner): 36 pixels at the game's zoom,
         // whatever size the hangar picture is drawn at.
         let size = 36.0 * scale * crate::view::world_scale();
-        draw_texture_ex(
-            tex,
+        let (x, y) = (
             (ox + centre.0 * s - size / 2.0).round(),
             (oy + centre.1 * s - size / 2.0).round(),
-            WHITE,
-            DrawTextureParams {
-                source: Some(src),
-                dest_size: Some(vec2(size, size)),
-                ..Default::default()
-            },
         );
+        let draw = |t: &Texture2D, x: f32, y: f32, c: Color| {
+            draw_texture_ex(
+                t,
+                x,
+                y,
+                c,
+                DrawTextureParams {
+                    source: Some(src),
+                    dest_size: Some(vec2(size, size)),
+                    ..Default::default()
+                },
+            );
+        };
+        // The highlight: the ship's own shape in green, one pixel bigger
+        // all round, under the ship (it follows the contours).
+        if outline > 0.0 {
+            let c = Color::new(0.4, 1.0, 0.45, 0.9 * outline);
+            let d = crate::view::world_scale().max(1.0).round();
+            for (dx, dy) in [
+                (-d, 0.0),
+                (d, 0.0),
+                (0.0, -d),
+                (0.0, d),
+                (-d, -d),
+                (d, -d),
+                (-d, d),
+                (d, d),
+            ] {
+                draw(shape, x + dx, y + dy, c);
+            }
+        }
+        draw(tex, x, y, WHITE);
     }
 
     /// Station names and open windows (HUD pixels; call after
@@ -771,6 +803,17 @@ mod tests {
             h.update(&slow, &mut bar);
         }
         assert_eq!(h.on_pad(), Some(0));
+    }
+
+    #[test]
+    fn silhouette_follows_the_ship() {
+        let mut img = Rgba::new(3, 1);
+        img.pixels = vec![0, 0, 0, 0, 40, 10, 5, 255, 200, 0, 0, 128];
+        let m = silhouette(&img);
+        assert_eq!(
+            m.pixels,
+            vec![0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255]
+        );
     }
 
     #[test]
