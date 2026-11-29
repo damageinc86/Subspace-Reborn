@@ -235,3 +235,5 @@ Open questions:
   with the controls. 76 tests.
 - Next: owner publishes a new v0.0.1 to try it; then phase 2 (guns, with
   GUN1-3 sounds). `ALARM`/`HUM` purpose still unknown.
+- Owner moved to ascending versions: this build is v0.0.2 (`Cargo.toml`
+  updated; DESIGN "Releases").

@@ -384,10 +384,11 @@ the server cross-compiles to a single small Linux binary for VPS hosting.
 
 ## Releases
 
-For now the owner reuses **v0.0.1** for every test build (2026-11-28):
-they delete the previous v0.0.1 release *and its tag*, then publish a new
-v0.0.1 from main. Numbering will move on after later milestones. Keep
-`Cargo.toml` at 0.0.1 until the owner says otherwise.
+Version numbers now go up with each test build (owner, 2026-11-28):
+v0.0.2 is the first after the v0.0.1 test series, then v0.0.3 and so on.
+The owner may revisit the numbering scheme later. Before each release,
+set `version` in the workspace `Cargo.toml` to the number the owner will
+publish.
 
 GitHub Actions builds Windows, macOS and Linux binaries when a release is
 published on GitHub (the owner creates it on the website; Claude's
