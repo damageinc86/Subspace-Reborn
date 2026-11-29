@@ -152,6 +152,44 @@ pub struct Weapon {
     pub age: u32,
 }
 
+/// How a weapon shows on a viewer's radar (zubspace `render/radar`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RadarDot {
+    /// A bomb or mine (orange).
+    Bomb,
+    /// A decoy, drawn like a ship: `team` = the viewer's frequency.
+    Decoy { team: bool },
+}
+
+impl Weapon {
+    /// The radar dot this weapon gives a viewer on `frequency` whose ship
+    /// has `SeeBombLevel` `see_bomb_level` and `SeeMines` `see_mines`:
+    /// bombs (and thors) of that level or higher (0 = none), mines only
+    /// with `SeeMines`, and decoys always. Bullets, shrapnel and repels
+    /// never show.
+    pub fn radar_dot(
+        &self,
+        frequency: u16,
+        see_bomb_level: u16,
+        see_mines: bool,
+    ) -> Option<RadarDot> {
+        match &self.kind {
+            WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b) | WeaponKind::Thor(b) => {
+                let shown = if b.mine {
+                    see_mines
+                } else {
+                    see_bomb_level > 0 && b.level as u16 + 1 >= see_bomb_level
+                };
+                shown.then_some(RadarDot::Bomb)
+            }
+            WeaponKind::Decoy { .. } => Some(RadarDot::Decoy {
+                team: self.frequency == frequency,
+            }),
+            _ => None,
+        }
+    }
+}
+
 /// A weapon going off (wall or ship), for damage, pictures and sounds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Explosion {
@@ -1114,5 +1152,53 @@ mod tests {
         w.spawn(0, 0, &s, &arena, CENTER + 8000, CENTER, 0, 0, 0, bullet(0));
         let ex = run(&mut w, &map, &arena, &[me(CENTER, CENTER)], 30);
         assert!(ex.is_empty() && w.list.is_empty());
+    }
+
+    #[test]
+    fn radar_shows_bombs_by_see_bomb_level_and_mines_by_see_mines() {
+        let bomb = |level: u8, mine: bool| Weapon {
+            kind: WeaponKind::Bomb(BombWeapon {
+                level,
+                shrapnel_count: 0,
+                shrapnel_level: 0,
+                shrapnel_bouncing: false,
+                mine,
+                emp: false,
+                remaining_bounces: 0,
+                rng_seed: 0,
+                prox: None,
+            }),
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            owner: 1,
+            frequency: 1,
+            remaining_ticks: 100,
+            age: 0,
+        };
+        // SeeBombLevel 0: no bombs; 1: all; 2: L2 and L3; 3: L3 only.
+        assert_eq!(bomb(2, false).radar_dot(0, 0, true), None);
+        assert_eq!(bomb(0, false).radar_dot(0, 1, false), Some(RadarDot::Bomb));
+        assert_eq!(bomb(0, false).radar_dot(0, 2, false), None);
+        assert_eq!(bomb(1, false).radar_dot(0, 2, false), Some(RadarDot::Bomb));
+        assert_eq!(bomb(1, false).radar_dot(0, 3, false), None);
+        // Mines need SeeMines, whatever SeeBombLevel says.
+        assert_eq!(bomb(2, true).radar_dot(0, 1, false), None);
+        assert_eq!(bomb(0, true).radar_dot(0, 0, true), Some(RadarDot::Bomb));
+        // Decoys always; bullets never.
+        let mut decoy = bomb(0, false);
+        decoy.kind = WeaponKind::Decoy { rotation: 0 };
+        assert_eq!(
+            decoy.radar_dot(1, 0, false),
+            Some(RadarDot::Decoy { team: true })
+        );
+        assert_eq!(
+            decoy.radar_dot(2, 0, false),
+            Some(RadarDot::Decoy { team: false })
+        );
+        let mut bullet = bomb(0, false);
+        bullet.kind = WeaponKind::Repel;
+        assert_eq!(bullet.radar_dot(1, 3, true), None);
     }
 }

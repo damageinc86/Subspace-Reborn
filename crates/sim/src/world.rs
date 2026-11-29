@@ -21,7 +21,7 @@
 use crate::greens::{Collector, Greens, SeedSource};
 use crate::map::{Brick, TileMap};
 use crate::player::Player;
-use crate::prize::{apply_prize, Prize, PRIZE_COUNT};
+use crate::prize::{apply_prize, generate_prize_id, Prize, PRIZE_COUNT};
 use crate::rng::VieRng;
 use crate::settings::{ArenaSettings, ShipKind, ShipSettings};
 use crate::ship::{flags, Input, ENERGY_UNITS};
@@ -151,10 +151,30 @@ impl World {
         self.tick = self.tick.wrapping_add(1);
         self.map.tick_bricks();
 
-        // 1. Timers and movement.
+        // 1. Timers and movement. A ship whose centre lands on a wormhole's
+        // centre goes through: to a start position with 20% of its energy
+        // (C nullspace / zero `PlayerManager`).
+        let count = self.players.len() as u32;
         for i in 0..self.players.len() {
             let s = self.settings_of(i);
             self.players[i].move_tick(&s, &self.arena, &self.map);
+            let p = &self.players[i];
+            if p.in_game && !p.is_dead() && p.ship.in_wormhole(&self.map) {
+                let (tx, ty) = spawn_tile(
+                    &self.arena,
+                    &self.map,
+                    s.radius_pixels(),
+                    p.frequency,
+                    count,
+                    self.tick as i32,
+                );
+                let p = &mut self.players[i];
+                p.ship.x = tx * UNITS_PER_TILE;
+                p.ship.y = ty * UNITS_PER_TILE;
+                p.ship.wormhole_cost();
+                p.flash();
+                self.events.push(Event::Warped { player: i as u16 });
+            }
         }
 
         // 2. Weapons.
@@ -598,6 +618,34 @@ impl World {
         Some(kind)
     }
 
+    /// Player `i` dies, killed by `killer`. As in the original, the server
+    /// then picks a death prize (ASSS `game.c`: `TeamkillPrize` for a
+    /// teamkill if `UseTeamkillPrize`, otherwise a random prize from
+    /// `[PrizeWeight]`, never a bad one) and every client drops it where the
+    /// ship died, if the ship was moving (C nullspace `OnPlayerDeathPkt`).
+    pub fn kill(&mut self, i: usize, killer: u16) {
+        let arena = self.arena;
+        let tick = self.tick;
+        let killer_freq = self.players.get(killer as usize).map(|k| k.frequency);
+        let p = &mut self.players[i];
+        p.kill(&arena);
+        let (x, y, moving) = (p.ship.x, p.ship.y, p.ship.vx != 0 || p.ship.vy != 0);
+        let prize = if arena.weapons.use_teamkill_prize && killer_freq == Some(p.frequency) {
+            arena.weapons.teamkill_prize as i32
+        } else {
+            // Stands in for the server's random numbers until Milestone 3.
+            let mut rng = VieRng::new(VieRng::xorshift(tick ^ ((i as u32) << 16) ^ 0x5eed) as i32);
+            generate_prize_id(&arena, &mut rng, false)
+        };
+        if moving {
+            self.greens.drop_death_green(x, y, prize, &arena);
+        }
+        self.events.push(Event::Killed {
+            player: i as u16,
+            killer,
+        });
+    }
+
     /// Player `i` picks up prize `id`: its effect, one more bounty, and the
     /// Warp prize moves the ship to a start position.
     pub fn take_prize(&mut self, i: usize, id: i32) {
@@ -860,11 +908,7 @@ impl World {
             bomb: is_bomb,
         });
         if p.ship.energy == 0 {
-            p.kill(&self.arena);
-            self.events.push(Event::Killed {
-                player: me,
-                killer: e.owner,
-            });
+            self.kill(me as usize, e.owner);
             return;
         }
 
@@ -1188,5 +1232,107 @@ mod tests {
             log
         };
         assert_eq!(run(), run());
+    }
+
+    fn svs_world() -> World {
+        let map = TileMap::from_lvl(include_bytes!("../../../testdata/svs/svs.lvl")).unwrap();
+        let mut w = World::new(map);
+        w.add_player(ShipKind::Warbird, 0);
+        w.step(&[Input::NONE]); // appear
+        w
+    }
+
+    #[test]
+    fn svs_wormhole_pulls_a_ship_in_and_sends_it_away() {
+        let mut w = svs_world();
+        let wh = *w
+            .map
+            .objects
+            .iter()
+            .find(|o| o.id == crate::map::TILE_WORMHOLE)
+            .unwrap();
+        let (cx, cy) = ((wh.x + 2) * 16 + 8, (wh.y + 2) * 16 + 8);
+        // Resting 10 tiles to the right of the centre, keys untouched.
+        let p = &mut w.players[0];
+        p.ship.x = (cx + 160) * UNITS_PER_PIXEL;
+        p.ship.y = cy * UNITS_PER_PIXEL;
+        p.ship.vx = 0;
+        p.ship.vy = 0;
+        w.step(&[Input::NONE]);
+        assert!(w.players[0].ship.vx < 0, "pulled left");
+        // Left alone it falls in, comes out somewhere else and keeps 20%
+        // of its (full) energy.
+        let full = w.players[0].ship.max_energy;
+        let mut warped = false;
+        for _ in 0..2000 {
+            w.step(&[Input::NONE]);
+            if w.events.contains(&Event::Warped { player: 0 }) {
+                warped = true;
+                break;
+            }
+        }
+        assert!(warped, "never reached the centre");
+        let sh = &w.players[0].ship;
+        assert!(!sh.in_wormhole(&w.map));
+        assert_eq!((sh.vx, sh.vy), (0, 0));
+        assert!(sh.energy <= full / 5 + 1000, "energy {}", sh.energy);
+    }
+
+    #[test]
+    fn a_moving_ship_drops_a_death_green_where_it_died() {
+        let mut w = world();
+        let (x, y) = (500 * UNITS_PER_TILE + 3_456, 520 * UNITS_PER_TILE + 7_890);
+        let p = &mut w.players[0];
+        p.ship.x = x;
+        p.ship.y = y;
+        p.ship.vx = 300;
+        w.kill(0, 0);
+        assert!(w.players[0].is_dead());
+        assert_eq!(w.greens.list.len(), 1);
+        let g = w.greens.list[0];
+        assert_eq!((g.px, g.py, g.x, g.y), (x, y, 500, 520));
+        // SVS DeathPrizeTime 800 (8 s), never a bad prize.
+        assert_eq!(g.remaining_ticks, 800);
+        assert!(g.prize_id > 0);
+        // It lasts 8 s, then it's gone.
+        for _ in 0..800 {
+            w.step(&[Input::NONE]);
+        }
+        assert!(w.greens.list.iter().all(|x| (x.px, x.py) != (g.px, g.py)));
+        // A resting ship drops nothing.
+        let mut w = world();
+        w.players[0].ship.vx = 0;
+        w.players[0].ship.vy = 0;
+        w.kill(0, 0);
+        assert!(w.greens.list.is_empty());
+    }
+
+    #[test]
+    fn teamkill_prize_when_the_zone_asks_for_it() {
+        let mut w = world();
+        w.arena.weapons.use_teamkill_prize = true;
+        w.arena.weapons.teamkill_prize = 5; // Cloak
+        w.players[0].ship.vx = 100;
+        w.kill(0, 0); // killed by itself: same team
+        assert_eq!(w.greens.list[0].prize_id, 5);
+    }
+
+    #[test]
+    fn death_greens_are_picked_up_at_their_exact_place() {
+        let mut w = world();
+        let g = (511 * UNITS_PER_TILE + 8_000, 511 * UNITS_PER_TILE + 8_000);
+        let arena = w.arena;
+        w.greens.drop_death_green(g.0, g.1, 3, &arena);
+        // Ship (radius 14 px) with its edge exactly at the green's corner.
+        let p = &mut w.players[0];
+        p.ship.x = g.0 - 14_000;
+        p.ship.y = g.1 + 8_000;
+        p.ship.vx = 0;
+        p.ship.vy = 0;
+        w.step(&[Input::NONE]);
+        assert_eq!(w.greens.list.len(), 1, "not touching yet");
+        w.players[0].ship.x += 1;
+        w.step(&[Input::NONE]);
+        assert!(w.greens.list.is_empty());
     }
 }

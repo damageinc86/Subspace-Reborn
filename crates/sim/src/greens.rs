@@ -26,8 +26,14 @@ use crate::{UNITS_PER_PIXEL, UNITS_PER_TILE};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Green {
+    /// The tile it was placed on.
     pub x: i64,
     pub y: i64,
+    /// Its top-left corner (1/1000 px): the tile's corner for greens placed
+    /// by the seed, the dead ship's exact position for death greens. It
+    /// covers one tile from there.
+    pub px: i64,
+    pub py: i64,
     /// Prize id; negative = the bad version.
     pub prize_id: i32,
     pub remaining_ticks: u32,
@@ -74,7 +80,7 @@ impl Greens {
                 if g.remaining_ticks == 0 {
                     continue;
                 }
-                let (gx0, gy0) = (g.x * UNITS_PER_TILE, g.y * UNITS_PER_TILE);
+                let (gx0, gy0) = (g.px, g.py);
                 let (gx1, gy1) = (gx0 + UNITS_PER_TILE, gy0 + UNITS_PER_TILE);
                 let hit = c.x + r > gx0 && c.x - r < gx1 && c.y + r > gy0 && c.y - r < gy1;
                 if hit {
@@ -115,12 +121,34 @@ impl Greens {
                 self.list.push(Green {
                     x,
                     y,
+                    px: x * UNITS_PER_TILE,
+                    py: y * UNITS_PER_TILE,
                     prize_id,
                     remaining_ticks: duration,
                 });
             }
         }
         self.set_seed(rng.seed);
+    }
+}
+
+impl Greens {
+    /// A death green: dropped where a ship died, at its exact position,
+    /// for `DeathPrizeTime` ticks (C nullspace `SpawnDeathGreen`; the
+    /// server picks the prize).
+    pub fn drop_death_green(&mut self, x: i64, y: i64, prize_id: i32, arena: &ArenaSettings) {
+        let time = arena.weapons.death_prize_time;
+        if prize_id <= 0 || time <= 0 {
+            return;
+        }
+        self.list.push(Green {
+            x: x.div_euclid(UNITS_PER_TILE),
+            y: y.div_euclid(UNITS_PER_TILE),
+            px: x,
+            py: y,
+            prize_id,
+            remaining_ticks: time as u32,
+        });
     }
 }
 
@@ -243,6 +271,8 @@ mod tests {
         g.list.push(Green {
             x: 500,
             y: 500,
+            px: 500 * UNITS_PER_TILE,
+            py: 500 * UNITS_PER_TILE,
             prize_id: 8,
             remaining_ticks: 100,
         });

@@ -181,6 +181,18 @@ fn fly(
     trail
 }
 
+/// Within a wormhole's pull (squared pixel distance + 1 < |Gravity| x 1000).
+fn near_wormhole(map: &TileMap, ship: &sim::ship::Ship, gravity: i16) -> bool {
+    let (px, py) = (ship.x / 1000, ship.y / 1000);
+    map.objects
+        .iter()
+        .filter(|o| o.id == sim::map::TILE_WORMHOLE)
+        .any(|o| {
+            let (dx, dy) = ((o.x + 2) * 16 + 8 - px, (o.y + 2) * 16 + 8 - py);
+            dx * dx + dy * dy + 1 < (gravity as i64).abs() * 1000
+        })
+}
+
 #[test]
 fn every_zone_every_ship_flies_by_the_rules() {
     let map = TileMap::from_lvl(include_bytes!("../../../testdata/svs/svs.lvl")).unwrap();
@@ -207,11 +219,21 @@ fn every_zone_every_ship_flies_by_the_rules() {
                 for (t, ship) in trail.iter().enumerate() {
                     let what = format!("{zone} {kind:?} upgraded={upgraded} tick {t}: {ship:?}");
                     assert!(!overlaps_wall(&map, ship, r), "inside a wall: {what}");
-                    let limit = if ship.afterburner {
+                    let mut limit = if ship.afterburner {
                         settings.maximum_speed as i64
                     } else {
                         normal
                     };
+                    // Near a wormhole, GravityTopSpeed more is allowed (the
+                    // pull is felt where the previous tick ended).
+                    let prev = if t > 0 { &trail[t - 1] } else { ship };
+                    if near_wormhole(&map, prev, settings.weapons.gravity)
+                        || near_wormhole(&map, ship, settings.weapons.gravity)
+                    {
+                        limit = (limit as u32)
+                            .wrapping_add_signed(settings.weapons.gravity_top_speed as i32)
+                            as i64;
+                    }
                     assert!(
                         ship.vx * ship.vx + ship.vy * ship.vy <= limit * limit,
                         "too fast: {what}"

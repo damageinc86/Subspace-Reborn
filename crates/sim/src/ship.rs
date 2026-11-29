@@ -31,7 +31,7 @@
 //! the afterburner still uses energy and raises the speed limit, and energy
 //! still recharges (as in both reference clients).
 
-use crate::map::TileMap;
+use crate::map::{TileMap, TILE_WORMHOLE};
 use crate::settings::{ArenaSettings, ShipSettings};
 use crate::trig::scaled;
 use crate::{isqrt, ROTATION_FULL_TURN, UNITS_PER_PIXEL, UNITS_PER_TILE};
@@ -371,7 +371,13 @@ impl Ship {
     /// timers, rotation, thrust, speed cap, afterburner cost, recharge,
     /// toggles and their energy cost. Firing is done afterwards by
     /// [`crate::world::World`].
-    pub fn control(&mut self, input: Input, s: &ShipSettings, arena: &ArenaSettings) {
+    pub fn control(
+        &mut self,
+        input: Input,
+        s: &ShipSettings,
+        arena: &ArenaSettings,
+        map: &TileMap,
+    ) {
         // 2. Timers (tick_effects).
         for t in [
             &mut self.repel_effect_ticks,
@@ -403,6 +409,9 @@ impl Ship {
             self.last_turn_clockwise = input.right;
         }
         self.rotation = self.rotation.rem_euclid(ROTATION_FULL_TURN);
+
+        // 3b. Wormhole gravity (nullspace-rs `perform_gravity`).
+        let pulled = self.wormhole_gravity(s, map);
 
         // 4. Afterburner.
         let ab_cost = s.afterburner_energy as u32;
@@ -449,6 +458,11 @@ impl Ship {
         if self.repel_effect_ticks > 0 {
             speed = w.repel_speed as u32 as i64;
         }
+        // While a wormhole pulls, `GravityTopSpeed` more is allowed ("how
+        // much faster they can go", ASSS `clientset.def`; nullspace-rs).
+        if pulled {
+            speed = (speed as u32).wrapping_add_signed(s.weapons.gravity_top_speed as i32) as i64;
+        }
         cap_speed(self, speed);
 
         // 7. Energy: afterburner, then recharge (none while EMP'd).
@@ -487,6 +501,55 @@ impl Ship {
     }
 
     /// Pay for a switched-on toggle; returns true if it just ran out.
+    /// Pull toward every wormhole within reach, as the original: with the
+    /// ship's `Gravity` g and the squared distance d (pixels, +1) from the
+    /// wormhole's centre, a ship with d < |g| x 1000 gains g x 1000 / d
+    /// speed toward it (negative g pushes away). Returns whether any pull
+    /// was felt (then `GravityTopSpeed` applies). Exact integer direction,
+    /// like bomb gravity in `weapon.rs`.
+    fn wormhole_gravity(&mut self, s: &ShipSettings, map: &TileMap) -> bool {
+        let g = s.weapons.gravity as i64;
+        if g == 0 {
+            return false;
+        }
+        let (px, py) = (self.x / UNITS_PER_PIXEL, self.y / UNITS_PER_PIXEL);
+        let mut pulled = false;
+        for o in map.objects.iter().filter(|o| o.id == TILE_WORMHOLE) {
+            let (hx, hy) = ((o.x + 2) * 16 + 8, (o.y + 2) * 16 + 8);
+            let (dx, dy) = (hx - px, hy - py);
+            let dist_sq = dx * dx + dy * dy + 1;
+            if dist_sq < g.abs() * 1000 {
+                let pull = (g * 1000) / dist_sq;
+                let len = (dx * dx + dy * dy) as u128;
+                self.vx += crate::trig::scale_to(dx, len, pull);
+                self.vy += crate::trig::scale_to(dy, len, pull);
+                if pull != 0 {
+                    pulled = true;
+                }
+            }
+        }
+        pulled
+    }
+
+    /// Whether the ship's centre is on a wormhole's centre tile (it then
+    /// goes through: C nullspace and zero `PlayerManager`).
+    pub fn in_wormhole(&self, map: &TileMap) -> bool {
+        map.get(self.x / UNITS_PER_TILE, self.y / UNITS_PER_TILE) == TILE_WORMHOLE
+    }
+
+    /// Going through a wormhole costs 80% of the energy (at least 1 point
+    /// is left) and stops the ship.
+    pub fn wormhole_cost(&mut self) {
+        let cost = (self.energy as u64 * 4 / 5) as u32;
+        self.energy = if self.energy > cost {
+            self.energy - cost
+        } else {
+            ENERGY_UNITS
+        };
+        self.vx = 0;
+        self.vy = 0;
+    }
+
     fn tick_status(&mut self, flag: u8, cost: u32) -> bool {
         if self.status & flag != 0 {
             if self.energy > cost {
@@ -511,7 +574,7 @@ pub fn step(
     map: &TileMap,
 ) {
     ship.integrate(settings, arena, map);
-    ship.control(input, settings, arena);
+    ship.control(input, settings, arena, map);
 }
 
 /// Scale the velocity down to `max` if it is longer, truncating each axis
@@ -1150,5 +1213,80 @@ mod tests {
             assert_eq!(ship.bounced, before > 0 && ship.vx < 0);
         }
         assert_eq!(flags.iter().filter(|&&b| b).count(), 1);
+    }
+
+    /// An empty map with one wormhole whose centre is at pixel (8200, 8200).
+    fn wormhole_map() -> TileMap {
+        let mut map = TileMap::empty();
+        map.objects.push(crate::map::MapObject {
+            x: 510,
+            y: 510,
+            id: TILE_WORMHOLE,
+        });
+        map
+    }
+
+    #[test]
+    fn wormhole_pulls_with_the_original_formula() {
+        // SVS Warbird: Gravity 1500. 100 px to the right of the centre:
+        // d = 100^2 + 1 = 10001, pull = 1500 x 1000 / 10001 = 149.
+        let s = settings();
+        assert_eq!(s.weapons.gravity, 1500);
+        let map = wormhole_map();
+        let mut ship = Ship::spawn(&s, 8300, 8200);
+        ship.control(NONE, &s, &no_loss(), &map);
+        assert_eq!((ship.vx, ship.vy), (-149, 0));
+        // Diagonal: 60 px right and 80 px down (100 px away): the same pull,
+        // split 3:4 exactly.
+        let mut ship = Ship::spawn(&s, 8260, 8280);
+        ship.control(NONE, &s, &no_loss(), &map);
+        assert_eq!((ship.vx, ship.vy), (-89, -119));
+        // Out of reach (d >= 1 500 000, about 1225 px): nothing.
+        let mut ship = Ship::spawn(&s, 8200 + 1225, 8200);
+        ship.control(NONE, &s, &no_loss(), &map);
+        assert_eq!((ship.vx, ship.vy), (0, 0));
+        // Negative gravity pushes away.
+        let mut away = s;
+        away.weapons.gravity = -1500;
+        let mut ship = Ship::spawn(&away, 8300, 8200);
+        ship.control(NONE, &away, &no_loss(), &map);
+        assert_eq!((ship.vx, ship.vy), (149, 0));
+    }
+
+    #[test]
+    fn gravity_top_speed_is_extra_speed_while_pulled() {
+        let s = settings();
+        let map = wormhole_map();
+        // At top speed (2010) heading straight for the wormhole: the pull
+        // may take it GravityTopSpeed (100) faster, no more.
+        let mut ship = Ship::spawn(&s, 8200 + 400, 8200);
+        ship.vx = -(s.initial_speed as i64);
+        for _ in 0..50 {
+            ship.control(NONE, &s, &no_loss(), &map);
+        }
+        assert_eq!(ship.vx, -(s.initial_speed as i64 + 100));
+        // Far from any wormhole the normal cap applies.
+        let mut ship = Ship::spawn(&s, 1000, 1000);
+        ship.vx = -(s.initial_speed as i64);
+        ship.control(FWD, &s, &no_loss(), &map);
+        assert!(ship.vx * ship.vx + ship.vy * ship.vy <= (s.initial_speed as i64).pow(2));
+    }
+
+    #[test]
+    fn going_through_a_wormhole_keeps_a_fifth_of_the_energy() {
+        let s = settings();
+        let mut ship = Ship::spawn(&s, 8200, 8200);
+        assert!(ship.in_wormhole(&{
+            let mut m = wormhole_map();
+            m.set(512, 512, TILE_WORMHOLE);
+            m
+        }));
+        ship.energy = 1_000_000;
+        ship.vx = 500;
+        ship.wormhole_cost();
+        assert_eq!((ship.energy, ship.vx, ship.vy), (200_000, 0, 0));
+        ship.energy = 0;
+        ship.wormhole_cost();
+        assert_eq!(ship.energy, ENERGY_UNITS); // at least 1 point
     }
 }

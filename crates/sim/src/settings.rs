@@ -73,7 +73,8 @@ pub struct ShipWeapons {
     pub super_time: u32,
     /// `ShieldsTime`: how long Shields last, ticks.
     pub shield_time: u32,
-    /// `Gravity`, `GravityTopSpeed`: wormhole pull (not built yet).
+    /// `Gravity`, `GravityTopSpeed`: wormhole pull and the extra top speed
+    /// allowed while pulled.
     pub gravity: i16,
     pub gravity_top_speed: i16,
     /// Energy to fire: one L1 bullet, multifire L1 bullets, a bomb, extra
@@ -476,6 +477,10 @@ pub struct ArenaWeapons {
     pub prize_min_exist: i16,
     pub prize_max_exist: i16,
     pub death_prize_time: i16,
+    /// Server settings: `Prize:UseTeamkillPrize` and `Prize:TeamkillPrize`
+    /// (a fixed prize for killing a teammate, ASSS `game.c`).
+    pub use_teamkill_prize: bool,
+    pub teamkill_prize: i16,
 }
 
 /// `[PrizeWeight]` key names, in prize-id order (id = index + 1).
@@ -561,6 +566,8 @@ impl ArenaWeapons {
             prize_min_exist: i("Prize", "PrizeMinExist"),
             prize_max_exist: i("Prize", "PrizeMaxExist"),
             death_prize_time: i("Prize", "DeathPrizeTime"),
+            use_teamkill_prize: i("Prize", "UseTeamkillPrize") != 0,
+            teamkill_prize: i("Prize", "TeamkillPrize"),
         }
     }
 }

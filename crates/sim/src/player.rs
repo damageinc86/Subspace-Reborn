@@ -195,7 +195,7 @@ impl Player {
             self.flash_pending = true;
             return false;
         }
-        self.ship.control(input, settings, arena);
+        self.ship.control(input, settings, arena, map);
         if self.ship.status & flags::FLASH != 0 {
             self.ship.status &= !flags::FLASH;
             self.flash_pending = true;

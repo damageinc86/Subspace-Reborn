@@ -219,7 +219,11 @@ async fn main() {
 
         // Picture.
         clear_background(BLACK);
-        let cam = (game.ship().x as f32 / 1000.0, game.ship().y as f32 / 1000.0);
+        let shake = effects.shake(&game);
+        let cam = (
+            game.ship().x as f32 / 1000.0 + shake.0,
+            game.ship().y as f32 / 1000.0 + shake.1,
+        );
         draw_stars(cam);
         draw_tiles(game.map(), &tiles_tex, cam, TileLayer::UnderShips);
         draw_objects(&game, &art, &object_tex, cam);
@@ -228,7 +232,15 @@ async fn main() {
         effects.draw_exhaust(&art, &effect_tex, cam);
         effects.draw(&game, &art, &effect_tex, cam, false);
         combat::draw_weapons(&game, &art, &effect_tex, &ships_tex, &nightwasp_tex, cam);
-        draw_ship(&game, &art, &ships_tex, &nightwasp_tex, &effect_tex, &font);
+        draw_ship(
+            &game,
+            &art,
+            &ships_tex,
+            &nightwasp_tex,
+            &effect_tex,
+            &font,
+            shake,
+        );
         effects.draw(&game, &art, &effect_tex, cam, true);
         draw_tiles(game.map(), &tiles_tex, cam, TileLayer::OverShips);
         draw_hud(&game, &art, &font);
@@ -420,12 +432,11 @@ fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, 
             );
         }
         "?kill" => {
-            game.player_mut().kill(&arena);
+            // As a real death: a moving ship drops a death green.
             let me = game.me;
-            game.events.push(sim::world::Event::Killed {
-                player: me,
-                killer: me,
-            });
+            game.world.events.clear();
+            game.world.kill(me as usize, me);
+            game.events.extend(game.world.events.drain(..));
             chat.add(chat::Kind::Arena, "", "Test: ship destroyed.");
         }
         "?shutdown" => {
@@ -601,8 +612,13 @@ fn draw_ship(
     nightwasp: &Texture2D,
     effects: &[Texture2D],
     font: &Font,
+    shake: (f32, f32),
 ) {
-    let (cx, cy) = (screen_width() / 2.0, screen_height() / 2.0);
+    // The ship stays put in the world; a camera shake moves it on screen.
+    let (cx, cy) = (
+        screen_width() / 2.0 - shake.0,
+        screen_height() / 2.0 - shake.1,
+    );
     let p = game.player();
     // While exploding: the explosion instead of the ship. Afterwards
     // nothing until the ship comes back.

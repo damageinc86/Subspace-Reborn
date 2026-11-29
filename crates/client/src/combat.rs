@@ -15,7 +15,7 @@ use crate::{draw_effect, draw_sub, text, to_screen};
 use macroquad::prelude::*;
 use sim::settings::ShipKind;
 use sim::ship::{flags, Input};
-use sim::weapon::WeaponKind;
+use sim::weapon::{RadarDot, WeaponKind};
 use sim::world::Event;
 
 /// The keys of this frame: held (`.0`) and pressed this frame (`.1`).
@@ -117,6 +117,27 @@ pub struct Effects {
     bomb_flash: Option<u64>,
     /// Tick our rocket started (ignition sound, then the sustain loop).
     rocket_start: Option<u64>,
+    /// Tick a bomb last hurt us (camera shake for `JitterTime`).
+    jitter_start: Option<u64>,
+}
+
+/// Camera shake after bomb damage (C nullspace `Game::Update`): for
+/// `JitterTime` ticks the view wobbles by up to `JitterTime / 100` tiles
+/// (at most 2), fading out, `sin(tick x 0.75)` across and `sin(tick x 0.63)`
+/// down. Returns the offset in pixels.
+pub fn jitter_offset(tick: u64, start: u64, jitter_time: i16) -> (f32, f32) {
+    let total = jitter_time as f32;
+    let elapsed = tick.saturating_sub(start) as f32;
+    if total <= 0.0 || elapsed >= total {
+        return (0.0, 0.0);
+    }
+    let strength = (total - elapsed) / total;
+    let reach = (total / 100.0).min(2.0) * 16.0;
+    let t = tick as f32;
+    (
+        (t * 0.75).sin() * strength * reach,
+        (t * 0.63).sin() * strength * reach,
+    )
 }
 
 /// Bomb flash: 6 frames over 18 ticks.
@@ -126,6 +147,14 @@ const BOMB_FLASH_TICKS: u64 = 18;
 const ROCKET_IGNITION_TICKS: u64 = 149;
 
 impl Effects {
+    /// The camera shake now (pixels), see [`jitter_offset`].
+    pub fn shake(&self, game: &Game) -> (f32, f32) {
+        match self.jitter_start {
+            Some(start) => jitter_offset(game.tick, start, game.world.arena.weapons.jitter_time),
+            None => (0.0, 0.0),
+        }
+    }
+
     /// Handle the events of this frame's ticks: animations, sounds and
     /// messages for us.
     pub fn on_events(&mut self, game: &mut Game, sounds: &mut Sounds, chat: &mut Chat) {
@@ -183,6 +212,9 @@ impl Effects {
                         }
                         _ => {}
                     }
+                }
+                Event::Damaged { player, bomb: true } if player == me => {
+                    self.jitter_start = Some(tick);
                 }
                 Event::Killed { player, .. } => {
                     let p = &game.world.players[player as usize];
@@ -461,12 +493,12 @@ pub fn draw_bricks(game: &Game, art: &Art, tex: &[Texture2D], cam: (f32, f32)) {
     }
 }
 
-/// Greens on the map (animated, at their tile).
+/// Greens on the map (animated; death greens where the ship died).
 pub fn draw_greens(game: &Game, art: &Art, tex: &[Texture2D], cam: (f32, f32)) {
     let sheet = art.effect(Effect::Prizes);
     let frame = animation_frame(game.tick, 10, 100);
     for g in &game.world.greens.list {
-        let (sx, sy) = to_screen(cam, (g.x * 16) as f32, (g.y * 16) as f32);
+        let (sx, sy) = to_screen(cam, (g.px / 1000) as f32, (g.py / 1000) as f32);
         draw_sub(&tex[eidx(Effect::Prizes)], sx, sy, sheet.frame_rect(frame));
     }
 }
@@ -478,12 +510,32 @@ pub fn radar_marks(game: &Game, art: &Art) -> Vec<((i64, i64), Color)> {
     let width = colours.width.max(1) as u64;
     let c = colours.get((game.tick % width) as u32, 23);
     let colour = Color::from_rgba(c[0], c[1], c[2], 255);
-    game.world
+    let mut marks: Vec<((i64, i64), Color)> = game
+        .world
         .greens
         .list
         .iter()
-        .map(|g| ((g.x * 16 + 8, g.y * 16 + 8), colour))
-        .collect()
+        .map(|g| ((g.px / 1000 + 8, g.py / 1000 + 8), colour))
+        .collect();
+    // Weapons the ship's settings let it see, and decoys (zubspace's
+    // colours: bombs and mines orange; decoys as ships, own team yellow,
+    // enemies blue).
+    let me = game.player();
+    let sees = &game.world.ships[me.kind.index()].weapons;
+    for w in &game.world.weapons.list {
+        let colour = match w.radar_dot(me.frequency, sees.see_bomb_level, sees.see_mines) {
+            Some(RadarDot::Bomb) => Color::from_rgba(245, 115, 65, 255),
+            Some(RadarDot::Decoy { team: true }) => Color::from_rgba(255, 255, 57, 255),
+            Some(RadarDot::Decoy { team: false }) => Color::from_rgba(82, 82, 214, 255),
+            None => continue,
+        };
+        marks.push(((w.x / 1000, w.y / 1000), colour));
+    }
+    // Your portal, light blue.
+    if let Some((x, y)) = me.ship.portal {
+        marks.push(((x / 1000, y / 1000), Color::from_rgba(105, 180, 255, 255)));
+    }
+    marks
 }
 
 /// Weapons in flight (decoys are drawn as their owner's ship).
@@ -728,5 +780,24 @@ mod tests {
         assert_eq!(bomb_icon(&s), Some(18 + 9 + 2));
         s.bombs = 0;
         assert_eq!(bomb_icon(&s), None);
+    }
+
+    #[test]
+    fn camera_shake_fades_over_jitter_time() {
+        // SVS JitterTime 72: shakes for 0.72 s, up to 0.72 tiles (11.5 px).
+        assert_eq!(jitter_offset(1000, 1000 - 72, 72), (0.0, 0.0));
+        assert_eq!(jitter_offset(1000, 1000, 0), (0.0, 0.0));
+        let mut biggest: f32 = 0.0;
+        for t in 0..72 {
+            let (x, y) = jitter_offset(1000 + t, 1000, 72);
+            assert!(x.abs() <= 11.52 && y.abs() <= 11.52);
+            biggest = biggest.max(x.abs());
+        }
+        assert!(biggest > 5.0);
+        // Long JitterTime: the reach stops at 2 tiles.
+        for t in 0..10 {
+            let (x, _) = jitter_offset(5000 + t, 5000, 1000);
+            assert!(x.abs() <= 32.0);
+        }
     }
 }
