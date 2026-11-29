@@ -18,6 +18,7 @@
 //! 4. each player's controls, then firing; new weapons appear at the ship
 //!    (rounded to a pixel) and first move next tick.
 
+use crate::flaggame::FlagGame;
 use crate::greens::{Collector, Greens, SeedSource};
 use crate::map::{Brick, TileMap};
 use crate::player::Player;
@@ -79,6 +80,33 @@ pub enum Event {
         text: String,
     },
     /// A player picked up a green.
+    /// A new flag game's flags appeared.
+    FlagsAppeared {
+        count: u16,
+    },
+    /// `player` took flag `flag` from the map.
+    FlagTaken {
+        player: u16,
+        flag: u16,
+    },
+    /// `player` dropped `count` flags on the map.
+    FlagsDropped {
+        player: u16,
+        count: u16,
+    },
+    /// A killer took `count` flags from the player he killed.
+    FlagsTransferred {
+        from: u16,
+        to: u16,
+        count: u16,
+    },
+    /// Team `frequency` won the flag game; each member got `points`.
+    FlagGameWon {
+        frequency: u16,
+        points: i64,
+    },
+    /// Nobody won in `FlagResetDelay`: the game starts again.
+    FlagGameReset,
     PrizeTaken {
         player: u16,
         prize: Prize,
@@ -102,6 +130,8 @@ pub struct World {
     /// Test only: count this many players for greens (0 = the real count),
     /// to see a busy arena's greens when playing alone.
     pub green_players: u32,
+    /// The flag game (the world plays the server's part until Milestone 3).
+    pub flag_game: FlagGame,
     pub tick: u32,
     /// What happened during the last tick.
     pub events: Vec<Event>,
@@ -119,6 +149,7 @@ impl World {
             greens: Greens::default(),
             seed_source: None,
             green_players: 0,
+            flag_game: FlagGame::default(),
             tick: 0,
             events: Vec::new(),
         }
@@ -130,6 +161,7 @@ impl World {
         let id = self.players.len() as u16;
         let mut p = Player::new(kind, frequency, &self.ships[kind.index()]);
         p.id = id;
+        p.flagging_delay = self.arena.flags.enter_game_flagging_delay.max(0) as u32;
         self.players.push(p);
         id
     }
@@ -137,6 +169,8 @@ impl World {
     /// Change a player's ship: its weapons vanish and the new ship appears
     /// at a start position next tick.
     pub fn change_ship(&mut self, id: u16, kind: ShipKind) {
+        // Flags drop, belonging to nobody (ASSS: "neut").
+        self.drop_flags(id as usize, false);
         self.weapons.clear_owner(id);
         self.players[id as usize].change_ship(kind);
     }
@@ -284,6 +318,9 @@ impl World {
         for (player, id) in taken {
             self.take_prize(player as usize, id);
         }
+
+        // 6. The flag game.
+        self.flag_tick();
     }
 
     fn targets(&self) -> Vec<Target> {
@@ -346,7 +383,23 @@ impl World {
         };
         let afterburner = self.players[i].ship.afterburner;
         let can_fast_shoot = !afterburner || !w.disable_fast_shooting;
-        let bomb_delay = w.bomb_fire_delay as u32;
+        // Flaggers (C nullspace `ShipController`): a longer bomb delay,
+        // guns / bombs one level up, and their own energy cost.
+        let fa = self.arena.flags;
+        let flagger = self.players[i].ship.flags > 0;
+        let mut bomb_delay = w.bomb_fire_delay as u32;
+        if flagger && fa.flagger_bomb_fire_delay > 0 {
+            bomb_delay += fa.flagger_bomb_fire_delay as u32;
+        }
+        let gun_up = (flagger && fa.flagger_gun_upgrade) as u8;
+        let bomb_up = (flagger && fa.flagger_bomb_upgrade) as u8;
+        let flagger_cost = |cost: i64| {
+            if flagger {
+                cost * fa.flagger_fire_cost_percent as i64 / 1000
+            } else {
+                cost
+            }
+        };
 
         let mut kind: Option<WeaponKind> = None;
         let (mut cd_bomb, mut cd_item, mut cd_bullet, mut cd_repel) = (0u32, 0u32, 0u32, 0u32);
@@ -439,7 +492,7 @@ impl World {
         if input.bullet && sh.bullet_cooldown == 0 && sh.guns > 0 && can_fast_shoot {
             let multi = sh.multifire && sh.capability & flags::MULTIFIRE != 0;
             let bullet = BulletWeapon {
-                level: sh.guns - 1,
+                level: (sh.guns - 1 + gun_up).min(3),
                 multi,
                 link: None,
             };
@@ -449,10 +502,10 @@ impl World {
                 WeaponKind::Bullet(bullet)
             });
             let delay = if multi {
-                cost = w.multi_fire_energy as i64 * sh.guns as i64;
+                cost = flagger_cost(w.multi_fire_energy as i64 * sh.guns as i64);
                 w.multi_fire_delay
             } else {
-                cost = w.bullet_fire_energy as i64 * sh.guns as i64;
+                cost = flagger_cost(w.bullet_fire_energy as i64 * sh.guns as i64);
                 w.bullet_fire_delay
             } as u32;
             // (As the reference: this first check compares the cost in
@@ -473,7 +526,7 @@ impl World {
         }
 
         let bomb_for = |mine: bool, sh: &crate::ship::Ship| {
-            let level = sh.bombs - 1;
+            let level = (sh.bombs - 1 + bomb_up).min(3);
             let bounces = if mine { 0 } else { w.bomb_bounce_count as u32 };
             let mut b = BombWeapon::new(level, mine, w.emp_bomb, bounces);
             if sh.guns > 0 {
@@ -504,7 +557,9 @@ impl World {
                     } else {
                         WeaponKind::Bomb(b)
                     });
-                    cost = w.mine_fire_energy as i64 + w.mine_fire_energy_upgrade as i64 * level;
+                    cost = flagger_cost(
+                        w.mine_fire_energy as i64 + w.mine_fire_energy_upgrade as i64 * level,
+                    );
                     if energy_ok(cost) {
                         // Continuum uses the bomb delay for EMP mines.
                         let delay = if w.emp_bomb {
@@ -545,7 +600,8 @@ impl World {
             } else {
                 WeaponKind::Bomb(b)
             });
-            cost = w.bomb_fire_energy as i64 + w.bomb_fire_energy_upgrade as i64 * level;
+            cost =
+                flagger_cost(w.bomb_fire_energy as i64 + w.bomb_fire_energy_upgrade as i64 * level);
             if energy_ok(cost) {
                 cd_bomb = bomb_delay;
                 if !w.emp_bomb {
@@ -627,6 +683,7 @@ impl World {
         let arena = self.arena;
         let tick = self.tick;
         let killer_freq = self.players.get(killer as usize).map(|k| k.frequency);
+        self.flags_on_death(i, killer);
         let p = &mut self.players[i];
         p.kill(&arena);
         let (x, y, moving) = (p.ship.x, p.ship.y, p.ship.vx != 0 || p.ship.vy != 0);
@@ -886,6 +943,10 @@ impl World {
         }
         if damage <= 0 {
             return;
+        }
+        // Flaggers take `FlaggerDamagePercent` of it (C nullspace).
+        if p.ship.flags > 0 {
+            damage = damage * self.arena.flags.flagger_damage_percent as i64 / 1000;
         }
 
         let is_bomb = e.kind.bomb().is_some();

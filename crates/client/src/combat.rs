@@ -202,6 +202,33 @@ impl Effects {
                 Event::BricksDropped { player, count } if player == me && count > 0 => {
                     sounds.play(Sfx::Wall)
                 }
+                // The flag game (C nullspace: the flag sound when you take
+                // a flag from the map; victory music for the winners when
+                // `Misc:VictoryMusic` is on).
+                Event::FlagTaken { player, .. } if player == me => sounds.play(Sfx::Flag),
+                Event::FlagGameWon { frequency, points } => {
+                    let mine = frequency == game.player().frequency;
+                    if mine && game.world.arena.victory_music {
+                        sounds.play(Sfx::Victory);
+                    }
+                    let who = if mine {
+                        "Your team".to_owned()
+                    } else {
+                        format!("Team {frequency}")
+                    };
+                    chat.add(
+                        Kind::Arena,
+                        "",
+                        &format!("{who} won the flag game! {points} points each."),
+                    );
+                }
+                Event::FlagGameReset => {
+                    chat.add(
+                        Kind::Arena,
+                        "",
+                        "Nobody won the flag game in time: it starts again.",
+                    );
+                }
                 Event::Notice { player, text } if player == me => {
                     chat.add(Kind::Notice, "", &text);
                 }
@@ -486,6 +513,17 @@ pub fn radar_marks(game: &Game, art: &Art) -> Vec<((i64, i64), Color)> {
             None => continue,
         };
         marks.push(((w.x / 1000, w.y / 1000), colour));
+    }
+    // Your team's flags on the map (C nullspace: only those).
+    for f in &game.world.flag_game.flags {
+        if let sim::flaggame::FlagState::OnMap { x, y, owner } = *f {
+            if owner == Some(me.frequency) && me.flagging_delay == 0 {
+                marks.push((
+                    (x * 16 + 8, y * 16 + 8),
+                    Color::from_rgba(230, 200, 40, 255),
+                ));
+            }
+        }
     }
     // Your portal, light blue.
     if let Some((x, y)) = me.ship.portal {

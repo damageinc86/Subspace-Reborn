@@ -203,10 +203,10 @@ impl Object {
         self.spec().4
     }
 
-    /// Frames in one loop (goals: one row per side, 9 frames each).
+    /// Frames in one loop (goals and flags: one row per side).
     pub fn loop_frames(self, sheet: &Sheet) -> u32 {
         match self {
-            Object::Goal => sheet.columns,
+            Object::Goal | Object::Flag => sheet.columns,
             _ => sheet.frames(),
         }
     }

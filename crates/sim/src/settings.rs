@@ -415,6 +415,106 @@ pub struct ArenaSettings {
     pub spawns: [SpawnArea; 4],
     /// Weapons, items and prizes (arena-wide).
     pub weapons: ArenaWeapons,
+    /// The flag game (`[Flag]`).
+    pub flags: ArenaFlags,
+    /// `Misc:VictoryMusic`: winners of the flag game hear the victory
+    /// music.
+    pub victory_music: bool,
+}
+
+/// `[Flag]` settings. The game-side ones as ASSS `clientset.def`; the
+/// server-side ones by their original SubGame names, meanings from ASSS
+/// `doc/flagstuff.txt` (which maps them to ASSS's names).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct ArenaFlags {
+    /// Flaggers show on radar (in red).
+    pub flagger_on_radar: bool,
+    /// Kill points times this +1 for killing a flagger (needs kill points).
+    pub flagger_kill_multiplier: i16,
+    /// Flaggers' guns / bombs one level up.
+    pub flagger_gun_upgrade: bool,
+    pub flagger_bomb_upgrade: bool,
+    /// Flaggers' weapon energy cost and damage taken, in 0.1% (1000 =
+    /// normal).
+    pub flagger_fire_cost_percent: i16,
+    pub flagger_damage_percent: i16,
+    /// Extra ticks between a flagger's bombs.
+    pub flagger_bomb_fire_delay: i16,
+    /// Added to a flagger's top speed and thrust (negative = less).
+    pub flagger_speed_adjustment: i16,
+    pub flagger_thrust_adjustment: i16,
+    /// 0 no carrying, 1 any number, 2 one at a time, 3 two, ...
+    pub carry_flags: i16,
+    /// Ticks until a flagger drops his flags (0 = never).
+    pub flag_drop_delay: i16,
+    /// A kill worth at least this resets the drop timer (0 = any kill).
+    pub flag_drop_reset_reward: i16,
+    /// Ticks a player who just entered must wait before touching flags.
+    pub enter_game_flagging_delay: i16,
+    /// 0: dropped flags belong to nobody, a team carrying all flags wins;
+    /// 1: dropped flags stay the team's, a team owning all wins; 2: turf.
+    pub flag_mode: i16,
+    /// Ticks before a game nobody won starts again (`FlagResetDelay`, as an
+    /// unsigned number of ticks: SVS 1 440 000 = 4 hours).
+    pub flag_reset_delay: u32,
+    /// Flags in a game (0 = no flag game); `RandomFlags` = a random
+    /// number from 1 up to it.
+    pub max_flags: i16,
+    pub random_flags: bool,
+    /// Win reward: players in game squared x this / 1000, for each member
+    /// (`FlagRewardMode` 0), or scaled by team size against
+    /// `Team:MaxPerTeam` (1).
+    pub flag_reward: i16,
+    pub flag_reward_mode: i16,
+    /// Dropped flags scatter this far (tiles) around a point up to
+    /// `FlagTerritoryRadiusCentroid` tiles from the flagger.
+    pub flag_territory_radius: i16,
+    pub flag_territory_radius_centroid: i16,
+    /// Killing a teammate takes his flags too.
+    pub friendly_transfer: bool,
+    /// `Team:MaxPerTeam` (for `FlagRewardMode` 1).
+    pub max_per_team: i16,
+}
+
+impl ArenaFlags {
+    pub fn from_cfg(cfg: &Cfg) -> Self {
+        let i = |k| cfg.i16("Flag", k);
+        let on = |k| cfg.number("Flag", k).unwrap_or(0) != 0;
+        Self {
+            flagger_on_radar: on("FlaggerOnRadar"),
+            flagger_kill_multiplier: i("FlaggerKillMultiplier"),
+            flagger_gun_upgrade: on("FlaggerGunUpgrade"),
+            flagger_bomb_upgrade: on("FlaggerBombUpgrade"),
+            flagger_fire_cost_percent: i("FlaggerFireCostPercent"),
+            flagger_damage_percent: i("FlaggerDamagePercent"),
+            flagger_bomb_fire_delay: i("FlaggerBombFireDelay"),
+            flagger_speed_adjustment: i("FlaggerSpeedAdjustment"),
+            flagger_thrust_adjustment: i("FlaggerThrustAdjustment"),
+            carry_flags: i("CarryFlags"),
+            flag_drop_delay: i("FlagDropDelay"),
+            flag_drop_reset_reward: i("FlagDropResetReward"),
+            enter_game_flagging_delay: i("EnterGameFlaggingDelay"),
+            flag_mode: i("FlagMode"),
+            flag_reset_delay: cfg.number("Flag", "FlagResetDelay").unwrap_or(0).max(0) as u32,
+            max_flags: i("MaxFlags"),
+            random_flags: on("RandomFlags"),
+            flag_reward: i("FlagReward"),
+            flag_reward_mode: i("FlagRewardMode"),
+            flag_territory_radius: i("FlagTerritoryRadius"),
+            flag_territory_radius_centroid: i("FlagTerritoryRadiusCentroid"),
+            friendly_transfer: on("FriendlyTransfer"),
+            max_per_team: cfg.i16("Team", "MaxPerTeam"),
+        }
+    }
+
+    /// Most flags one ship may carry.
+    pub fn carry_limit(&self) -> u16 {
+        match self.carry_flags {
+            c if c <= 0 => 0,
+            1 => u16::MAX,
+            c => (c - 1) as u16,
+        }
+    }
 }
 
 /// Arena-wide weapon, item and prize settings. Damage settings are stored
@@ -588,6 +688,8 @@ impl ArenaSettings {
             radar_mode: cfg.u16("Radar", "RadarMode") as u8,
             spawns: [spawn(0), spawn(1), spawn(2), spawn(3)],
             weapons: ArenaWeapons::from_cfg(cfg),
+            flags: ArenaFlags::from_cfg(cfg),
+            victory_music: cfg.number("Misc", "VictoryMusic").unwrap_or(0) != 0,
         }
     }
 

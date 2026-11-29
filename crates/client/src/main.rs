@@ -115,7 +115,7 @@ async fn main() {
     let object_tex: Vec<Texture2D> = art.objects.iter().map(|s| texture(&s.image)).collect();
     let effect_tex: Vec<Texture2D> = art.effects.iter().map(|s| texture(&s.image)).collect();
     let mut radar = radar::Radar::new();
-    let thin_font = load_ttf_font_from_bytes(THIN_FONT).expect("built-in font is valid");
+    let thin_font = ttf_font(THIN_FONT, &[13]);
     // The player's settings (Options > Settings), saved next to the program.
     let mut options = options::Options::load();
     let mut settings = settings_screen::SettingsScreen::default();
@@ -129,7 +129,7 @@ async fn main() {
     let mut sounds = sound::Sounds::load(options.mute).await;
     let mut effects = combat::Effects::default();
     let mut lighting = lighting::Lighting::new();
-    let font = load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid");
+    let font = ttf_font(MENU_FONT, &[14, 16, 22]);
     // Developer options SSR_SHIP=1..9 (start as that ship) and
     // SSR_START=x,y (start near that tile), for screenshots.
     let kind = std::env::var("SSR_SHIP")
@@ -155,7 +155,7 @@ async fn main() {
     }
     let mut menu = ui::MenuBar::new(
         ui::BitmapFont::new(&ui::tallfont()),
-        load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid"),
+        ttf_font(MENU_FONT, &[14]),
         &ui::zones_frame(),
         &ui::ticks(),
     );
@@ -360,6 +360,7 @@ async fn main() {
             || draw_tiles(game.map(), &tiles_tex, cam, TileLayer::UnderShips),
         );
         draw_objects(&game, &art, &object_tex, cam);
+        draw_flags(&game, &art, &object_tex, cam);
         combat::draw_bricks(&game, &art, &effect_tex, cam);
         combat::draw_greens(&game, &art, &effect_tex, cam);
         lighting.glow(&lights, light_strength, |x, y| to_screen(cam, x, y));
@@ -615,6 +616,43 @@ fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, 
                 ),
             );
         }
+        "?flags" => {
+            // Test: the flag game's state; "?flags now" skips the wait a
+            // new player has before touching flags (SVS: 2 minutes).
+            if words.next().is_some_and(|w| w.eq_ignore_ascii_case("now")) {
+                game.player_mut().flagging_delay = 0;
+                chat.add(chat::Kind::Arena, "", "Test: you may touch flags now.");
+            }
+            let g = &game.world.flag_game;
+            let p = game.player();
+            let on_map = g
+                .flags
+                .iter()
+                .filter(|f| matches!(f, sim::flaggame::FlagState::OnMap { .. }))
+                .count();
+            let line = if arena.flags.max_flags <= 0 {
+                "This arena has no flag game.".to_owned()
+            } else if g.flags.is_empty() {
+                format!("Flags appear in {:.0} s.", g.start_wait as f32 / 100.0)
+            } else {
+                format!(
+                    "Flags: {} in play, {on_map} on the map, you carry {}.",
+                    g.flags.len(),
+                    p.ship.flags
+                )
+            };
+            chat.add(chat::Kind::Arena, "", &line);
+            if p.flagging_delay > 0 {
+                chat.add(
+                    chat::Kind::Arena,
+                    "",
+                    &format!(
+                        "You see flags in {:.0} s (new players wait; ?flags now skips it).",
+                        p.flagging_delay as f32 / 100.0
+                    ),
+                );
+            }
+        }
         "?kill" => {
             // As a real death: a moving ship drops a death green.
             let me = game.me;
@@ -783,6 +821,30 @@ fn draw_objects(game: &Game, art: &Art, textures: &[Texture2D], cam: (f32, f32))
             _ => continue,
         };
         draw(kind, o.x, o.y, 0);
+    }
+}
+
+/// Flags on the map (C nullspace `AnimatedTileRenderer`): the blue row for
+/// other teams' and nobody's flags, the yellow row for your team's. New
+/// players don't see flags until `EnterGameFlaggingDelay` has passed.
+fn draw_flags(game: &Game, art: &Art, textures: &[Texture2D], cam: (f32, f32)) {
+    if game.player().flagging_delay > 0 {
+        return;
+    }
+    let i = Object::ALL.iter().position(|x| *x == Object::Flag).unwrap();
+    let sheet = art.object(Object::Flag);
+    let frame = animation_frame(
+        game.tick,
+        Object::Flag.loop_frames(sheet),
+        Object::Flag.duration(),
+    );
+    let me = game.player().frequency;
+    for f in &game.world.flag_game.flags {
+        if let sim::flaggame::FlagState::OnMap { x, y, owner } = *f {
+            let row = if owner == Some(me) { 10 } else { 0 };
+            let (px, py) = to_screen(cam, (x * 16) as f32, (y * 16) as f32);
+            draw_sub(&textures[i], px, py, sheet.frame_rect(frame + row));
+        }
     }
 }
 
@@ -955,6 +1017,19 @@ fn draw_energy(game: &Game, art: &Art, effects: &[Texture2D]) {
     );
 }
 
+/// Load a built-in font with every letter already prepared at the sizes
+/// it is drawn at. (macroquad grows a font's letter store when it fills up;
+/// growing it in the middle of a frame made all text in that font vanish,
+/// e.g. the HUD and ship names in some parts of the map.)
+fn ttf_font(bytes: &[u8], sizes: &[u16]) -> Font {
+    let font = load_ttf_font_from_bytes(bytes).expect("built-in font is valid");
+    let letters: Vec<char> = (' '..='~').collect();
+    for &size in sizes {
+        font.populate_font_cache(&letters, size);
+    }
+    font
+}
+
 fn text(font: &Font, s: &str, x: f32, y: f32, size: u16, color: Color) {
     draw_text_ex(
         s,
@@ -1005,6 +1080,12 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
         ship.max_energy / 1000,
         ship.recharge
     );
+    if ship.flags > 0 {
+        status.push_str(&format!("   FLAGS {}", ship.flags));
+        if ship.flag_timer > 0 {
+            status.push_str(&format!(" (drop in {} s)", ship.flag_timer.div_ceil(100)));
+        }
+    }
     for (on, label) in [
         (ship.afterburner, "AFTERBURNER"),
         (ship.safe, "SAFE ZONE"),

@@ -475,3 +475,24 @@ should become server messages. Owner's reference zips (ASSS, Gigamon C#
 server, SSCB/C/D, dotproduct) are now stored on the owner's PC in
 `Documents\Subspace Reborn\reference\` (see `CLAUDE.md`).
 - Owner confirmed: NVIDIA screen recording works in fullscreen with v0.0.16.
+
+## 2026-11-29 — Session 5: the flag game (v0.0.17)
+
+Owner's order: flags first, then the hangar; the server waits for the
+owner's go-ahead (DESIGN "Milestones").
+
+Done:
+- `sim::flaggame`: carried flags (SVS rules, see DESIGN "Flag game"),
+  with 13 tests. Settings `[Flag]` read into `ArenaFlags`; flagger
+  adjustments to thrust, speed, guns, bombs, fire cost and damage.
+- Client: flags drawn from `flag.bm2` (the animation stays in its own row),
+  pick-up sound, victory music, chat messages, HUD "FLAGS n", own-team
+  flags on the radar, `?flags` / `?flags now` test commands.
+- Fixed an older bug: all text in the game's main font (HUD lines, ship
+  names) vanished in some parts of the map. macroquad grows a font's letter
+  store when it fills up, and growing it mid-frame broke that font. All
+  letters are now prepared at startup (`ttf_font` in `main.rs`).
+
+Next: the **Hangar** milestone (draw the grey, Raptor-inspired DOS-style
+hangar with the owner; hangar menu bar with Ships / Arenas / Zones /
+Create Zone / Local VS. (LAN, placeholder until networking)).

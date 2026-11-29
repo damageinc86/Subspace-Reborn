@@ -99,7 +99,14 @@ pub struct Chat {
 /// prize pickups exist): `?kill`, `?shutdown`, `?sound` / `?sound NAME`
 /// to list or play the original sounds, `?prize` / `?prize all`,
 /// `?players N`.
-pub const LOCAL_COMMANDS: [&str; 5] = ["?kill", "?shutdown", "?sound", "?prize", "?players"];
+pub const LOCAL_COMMANDS: [&str; 6] = [
+    "?kill",
+    "?shutdown",
+    "?sound",
+    "?prize",
+    "?players",
+    "?flags",
+];
 
 /// Whether `line` is one of [`LOCAL_COMMANDS`] (with or without a word
 /// after it).

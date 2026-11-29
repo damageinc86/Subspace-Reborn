@@ -192,6 +192,11 @@ pub struct Ship {
     pub last_turn_clockwise: bool,
     /// Team; other teams' bricks are walls for this ship.
     pub frequency: u16,
+    /// Flags carried (the flag game sets this; flaggers get the
+    /// `Flagger*` rules).
+    pub flags: u16,
+    /// Ticks until a flagger drops his flags (0 = no timer).
+    pub flag_timer: u32,
 }
 
 impl Ship {
@@ -242,6 +247,8 @@ impl Ship {
             portal: None,
             last_turn_clockwise: false,
             frequency: 0,
+            flags: 0,
+            flag_timer: 0,
         };
         ship.reset(settings);
         ship
@@ -433,6 +440,10 @@ impl Ship {
         if rocket {
             thrust = w.rocket_thrust as u32 as i64;
         }
+        let f = &arena.flags;
+        if self.flags > 0 {
+            thrust = (thrust + f.flagger_thrust_adjustment as i64).max(0);
+        }
         let direction = self.direction();
         if rocket || input.forward {
             let (dx, dy) = scaled(direction, thrust);
@@ -457,6 +468,9 @@ impl Ship {
         }
         if self.repel_effect_ticks > 0 {
             speed = w.repel_speed as u32 as i64;
+        }
+        if self.flags > 0 {
+            speed = (speed + f.flagger_speed_adjustment as i64).max(0);
         }
         // While a wormhole pulls, `GravityTopSpeed` more is allowed ("how
         // much faster they can go", ASSS `clientset.def`; nullspace-rs).

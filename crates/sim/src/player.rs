@@ -52,6 +52,10 @@ pub struct Player {
     flash_pending: bool,
     /// Ticks until another "too many mines"-type message may be shown.
     pub notice_cooldown: u32,
+    /// Ticks until this player may touch flags (`EnterGameFlaggingDelay`).
+    pub flagging_delay: u32,
+    /// Points (score): flag game wins so far.
+    pub points: i64,
 }
 
 impl Player {
@@ -71,6 +75,8 @@ impl Player {
             flash_ticks: 0,
             flash_pending: false,
             notice_cooldown: 0,
+            flagging_delay: 0,
+            points: 0,
         }
     }
 

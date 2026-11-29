@@ -695,7 +695,52 @@ GitHub Actions also builds Windows, macOS and Linux binaries when a release is
 published on GitHub (the owner creates it on the website; Claude's
 workspace may not push tags) and attaches them to that release.
 
+## Flag game (built 2026-11-29, v0.0.17)
+
+Carried flags, SVS style, following the `[Flag]` settings of the arena
+(`sim::settings::ArenaFlags`). Rules and meanings come from ASSS
+`doc/flagstuff.txt` and `flagcore.c`, Gigamon's `FlagGamePoints.cs`, and the
+C nullspace client (`Game.cpp`, `ShipController.cpp`); read for facts only.
+Until the server milestone, the local `World` plays the server's part
+(`sim::flaggame`).
+
+- **SVS values:** 16 flags (`MaxFlags`), carried (`CarryFlags` 1 = no
+  limit), win when one team holds all (`FlagMode` 0), no drop timer
+  (`FlagDropDelay` 0), `FlagReward` 1000, `FriendlyTransfer` on.
+- **New players wait** `EnterGameFlaggingDelay` (SVS: 12000 = 2 minutes)
+  before they see or touch flags. Test command: `?flags now` skips the wait;
+  `?flags` shows the state.
+- **Flags appear** 5 s after a game starts (`NEXT_GAME_TICKS`), on random
+  empty tiles inside the area where greens grow (30 tries, then a fallback).
+- **Picking up:** fly over a flag (box test, ship radius + 1 px). The
+  flag-carrier changes follow the settings: `FlaggerThrustAdjustment`,
+  `FlaggerSpeedAdjustment`, `FlaggerGunUpgrade`/`FlaggerBombUpgrade` (+1
+  level, max 3), `FlaggerFireCostPercent`, `FlaggerDamagePercent`,
+  `FlaggerBombFireDelay`.
+- **Losing flags:** killed → the killer gets them (or they drop if the
+  killer can't carry them); entering a safe zone, changing ship, or the drop
+  timer → they drop around the ship inside `FlagTerritoryRadius`.
+- **Winning:** mode 0 when one team carries every flag; mode 1 when one
+  team owns every flag on the map for 2 s. Points =
+  players in game² × `FlagReward` / 1000 (mode 1 scaled by team size /
+  `MaxPerTeam`). Victory music plays if `Misc:VictoryMusic` is on. A new
+  game starts after the win; `FlagResetDelay` resets an unwon game.
+- **Look:** `flag.bm2`, blue row for others' or nobody's flags, yellow row
+  for your team's; your team's flags on the radar; "FLAGS n" on the HUD.
+- **Not done yet:** kill points (so `FlaggerKillMultiplier` has no effect
+  yet), turf mode (`FlagMode` 2), and showing other flaggers on the radar
+  (`FlaggerOnRadar`); these need other players, so they come with the
+  server.
+
 ## Milestones
+
+**Order decided by the owner (2026-11-29):** next comes **Flags**
+(carried flags, SVS style), then the **Hangar** ("Hangar 18": the home
+screen, its menu bar and a map we draw together from scratch as DOS-era
+pixel art, inspired by the hangar room of *Raptor: Call of the Shadows* but
+in grey tones; our own art, not copied). **Milestone 3 (server) waits until
+the owner says so.** On the hangar bar, **Local VS.** means a LAN game (its
+button can exist before networking; it works once networking does).
 
 1. Workspace skeleton, this doc, `sim` crate (ship movement, rotation, wall
    bounce at 100 Hz) with tests, release workflow.
