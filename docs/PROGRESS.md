@@ -453,3 +453,24 @@ Open questions:
 - v0.0.15: crosses removed from the big radar (owner: too busy); names stay.
 - v0.0.16: big radar sector names much fainter, thin Julius Sans One font (OFL), own square faint neon green.
 - v0.0.16 also: Windows fullscreen as a borderless window 1 px taller than the screen, so NVIDIA's recorder can capture it (owner to confirm).
+
+## 2026-11-29 — Session 4, end (hand-over)
+
+State: v0.0.16 published by the owner and delivered to their PC
+(`Documents\Subspace Reborn\subspace-reborn-v0.0.16-windows-x86_64`, with
+their `settings.cfg` copied from the previous version). Owner: "all
+great"; waiting to hear whether NVIDIA recording works in fullscreen now.
+
+Delivery routine that works (desktop app, Windows PC linked): push to
+`main`, CI green, owner publishes a release `v0.0.N`, then on the PC's
+command line download `subspace-reborn-v0.0.N-windows-x86_64.zip` from the
+release into the folder, unzip, and copy `settings.cfg` from the newest
+older version folder. Bump `Cargo.toml` before each release.
+
+Next (owner): **Milestone 3, the server** (online play). Remember from
+DESIGN: the server hands out green and door seeds every 60 s (ASSS
+`security.c`), picks death prizes (`game.c`), lays bricks; the local
+stand-ins (`greens::SeedSource`, `World::kill` prize pick, brick rule)
+should become server messages. Owner's reference zips (ASSS, Gigamon C#
+server, SSCB/C/D, dotproduct) were re-sent this session; ask again if
+needed.
