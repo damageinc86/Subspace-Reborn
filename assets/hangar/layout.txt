@@ -1,39 +1,36 @@
 # Hangar layout: where everything sits in the 640 x 360 picture.
-# Lines: see crates/client/src/hangar/layout.rs. Ships: 0 Warbird,
-# 1 Javelin, 2 Spider, 3 Leviathan, 4 Terrier, 5 Weasel, 6 Lancaster,
-# 7 Shark, 8 Nightwasp. Roll frames: 42 / 78 far row (tilted, nose toward
-# the runway), 82 / 118 near row (seen more from above).
+# Written by tools/hangar-art/make_hangar.py from the 3D scene.
+# Ships: 0 Warbird, 1 Javelin, 2 Spider, 3 Leviathan, 4 Terrier,
+# 5 Weasel, 6 Lancaster, 7 Shark, 8 Nightwasp.
 
-door 320 120
-runway 320,120 320,226
+# The runway: from below the screen (where ships leave and arrive)
+# up to the parking rows.
+door 320 400
+runway 320,400 320,185
 
-# Near row (scale 2)
-spot 0 150 252 82 2
-spot 1 228 256 82 2
-spot 2 420 254 118 2
-# Far row (scale 1)
-spot 3 150 180 42 1
-spot 4 192 182 42 1
-spot 5 236 184 42 1
-spot 6 404 184 78 1
-spot 7 446 182 78 1
-spot 8 488 180 78 1
+spot 0 216 220 102 2
+spot 1 124 220 102 2
+spot 2 424 220 98 2
+spot 3 516 220 98 2
+spot 4 258 168 102 1
+spot 5 214 168 102 1
+spot 6 382 168 98 1
+spot 7 426 168 98 1
+spot 8 320 158 100 1
 
-# Stations, in arrow-key order (left to right): name, area x y w h, sign x y
-station "Workshop" 9 74 51 160 34 68
-station "Map Making" 73 62 39 134 92 56
-station "Engineering" 121 75 29 92 135 69
-station "Archive & Records" 489 75 29 92 503 69
-station "Storage Depot" 528 72 38 124 547 66
-station "Deployment" 579 61 51 173 604 55
+station "Workshop" 25 107 98 118 74 103
+station "Map Making" 146 111 32 54 162 107
+station "Engineering" 192 115 19 49 201 111
+station "Archive & Records" 428 115 19 49 437 111
+station "Storage Depot" 461 111 32 70 477 107
+station "Deployment" 516 107 98 91 565 103
 
-# Moving parts: sheet, frame w h, frames, ticks per frame, path (x,y ...)
-anim door_light.png 4 4 2 50 212,50
-anim door_light.png 4 4 2 50 428,50
-anim welder.png 12 14 2 20 186,270
-anim sparks.png 12 12 4 6 194,262
-anim mechanic.png 10 21 4 25 470,262
-anim drone.png 12 10 4 12 440,166 440,160
-anim cart.png 18 12 2 15 260,330 380,330
-anim pilot.png 10 21 4 20 260,196 290,196
-anim screen.png 16 4 6 10 92,110
+anim door_light.png 5 5 2 50 281,95
+anim door_light.png 5 5 2 50 358,95
+anim welder.png 16 16 2 20 260,210
+anim sparks.png 14 14 4 6 265,196
+anim mechanic.png 12 24 4 25 398,156
+anim pilot.png 12 24 4 20 228,149 266,149
+anim drone.png 16 12 4 12 215,128 215,123
+anim cart.png 28 18 2 15 27,249 613,249
+anim screen.png 30 3 8 10 164,138

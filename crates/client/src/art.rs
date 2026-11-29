@@ -443,51 +443,6 @@ impl Effect {
 const BUILT_IN_TILES: &[u8] = include_bytes!("../../../assets/graphics/tiles.bm2");
 const BUILT_IN_SHIPS: &[u8] = include_bytes!("../../../assets/graphics/ships.bm2");
 const BUILT_IN_NIGHTWASP: &[u8] = include_bytes!("../../../assets/graphics/nightwasp.png");
-/// The original "roll" pictures (the 8 ships turning through 400 angles),
-/// used for the angled ships in the hangar. In `ShipKind::ALL` order;
-/// `nw` is the Lancaster.
-const BUILT_IN_ROLLS: [(&str, &[u8]); 8] = [
-    (
-        "wbroll.bm2",
-        include_bytes!("../../../assets/graphics/wbroll.bm2"),
-    ),
-    (
-        "jvroll.bm2",
-        include_bytes!("../../../assets/graphics/jvroll.bm2"),
-    ),
-    (
-        "sproll.bm2",
-        include_bytes!("../../../assets/graphics/sproll.bm2"),
-    ),
-    (
-        "lvroll.bm2",
-        include_bytes!("../../../assets/graphics/lvroll.bm2"),
-    ),
-    (
-        "teroll.bm2",
-        include_bytes!("../../../assets/graphics/teroll.bm2"),
-    ),
-    (
-        "weroll.bm2",
-        include_bytes!("../../../assets/graphics/weroll.bm2"),
-    ),
-    (
-        "nwroll.bm2",
-        include_bytes!("../../../assets/graphics/nwroll.bm2"),
-    ),
-    (
-        "shroll.bm2",
-        include_bytes!("../../../assets/graphics/shroll.bm2"),
-    ),
-];
-/// Frames in a roll picture: 10 per row, 40 rows of 36 x 36.
-pub const ROLL_FRAMES: u32 = 400;
-
-/// Where roll frame `frame` sits in its picture.
-pub fn roll_rect(frame: u32) -> (u32, u32, u32, u32) {
-    ((frame % 10) * 36, (frame / 10) * 36, 36, 36)
-}
-
 /// The pictures the game draws with.
 pub struct Art {
     pub tiles: Rgba,
@@ -496,8 +451,6 @@ pub struct Art {
     pub ships_source: Source,
     /// The 9th ship (not in `ships.bm2`): 10 x 4 frames like one ship's rows.
     pub nightwasp: Rgba,
-    /// Roll pictures, one per classic ship (see [`roll_rect`]).
-    pub rolls: Vec<Rgba>,
     /// One sheet per [`Object`], in `Object::ALL` order.
     pub objects: Vec<Sheet>,
     /// One sheet per [`Effect`], in `Effect::ALL` order.
@@ -524,20 +477,6 @@ impl Art {
             .map(|(img, _)| img)
             .unwrap_or_else(|| Rgba::new(360, 144));
         nightwasp.black_to_transparent();
-        // A player's folder may hold a roll picture that is not a roll
-        // picture (wrong size): use the built-in one then.
-        let rolls = BUILT_IN_ROLLS
-            .iter()
-            .map(|(name, bytes)| {
-                let mut img = pick(folders, name, bytes)
-                    .map(|(img, _)| img)
-                    .filter(|img| (img.width, img.height) == (360, 1440))
-                    .or_else(|| decode(bytes))
-                    .unwrap_or_else(|| Rgba::new(360, 1440));
-                img.black_to_transparent();
-                img
-            })
-            .collect();
         let objects = Object::ALL
             .iter()
             .map(|o| {
@@ -577,7 +516,6 @@ impl Art {
             ships,
             ships_source,
             nightwasp,
-            rolls,
             objects,
             effects,
         }
@@ -910,34 +848,6 @@ mod tests {
         let art = Art::load_from(&[], std::slice::from_ref(&dir));
         assert_eq!(art.ships_source, Source::File(dir.join("SHIPS.BMP")));
         assert_eq!(art.tiles_source, Source::BuiltIn);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn built_in_rolls_load() {
-        let art = Art::load_from(&[], &[]);
-        assert_eq!(art.rolls.len(), 8);
-        for r in &art.rolls {
-            assert_eq!((r.width, r.height), (360, 1440));
-        }
-    }
-
-    #[test]
-    fn roll_rect_layout() {
-        assert_eq!(roll_rect(0), (0, 0, 36, 36));
-        assert_eq!(roll_rect(13), (108, 36, 36, 36));
-        assert_eq!(roll_rect(399), (324, 1404, 36, 36));
-        assert_eq!(ROLL_FRAMES, 400);
-    }
-
-    #[test]
-    fn own_folder_without_rolls_falls_back() {
-        let dir = std::env::temp_dir().join(format!("ssr-roll-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("ships.bm2"), tiny_bmp()).unwrap();
-        let art = Art::load_from(&[], std::slice::from_ref(&dir));
-        assert_eq!(art.rolls.len(), 8);
-        assert!(art.rolls.iter().all(|r| r.width == 360));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -89,7 +89,7 @@ struct Textures {
     back: Texture2D,
     front: Texture2D,
     anims: Vec<Option<Texture2D>>,
-    rolls: Vec<Texture2D>,
+    ships: Texture2D,
     nightwasp: Texture2D,
 }
 
@@ -153,7 +153,7 @@ impl Hangar {
                 .iter()
                 .map(|a| load_picture(&a.sheet).map(|i| tex(&i)))
                 .collect(),
-            rolls: art.rolls.iter().map(tex).collect(),
+            ships: tex(&art.ships),
             nightwasp: tex(&art.nightwasp),
         };
         let mut h = Self::for_test(layout, last_ship, landing);
@@ -340,14 +340,15 @@ impl Hangar {
             return None;
         };
         let spot = self.layout.spots.iter().find(|s| s.ship == ship)?;
-        let mut path = self.layout.runway.clone();
-        path.push((spot.x, spot.y));
+        // Up the runway from below the screen to the spot's row, then
+        // across to the spot.
+        let start = *self.layout.runway.first()?;
+        let path = [start, (start.0, spot.y), (spot.x, spot.y)];
         let t = t.clamp(0.0, 1.0);
         // Ease in and out.
         let e = t * t * (3.0 - 2.0 * t);
         let pos = logic::path_pos(&path, e);
-        let scale = 0.5 + (spot.scale as f32 - 0.5) * e;
-        Some((ship, pos, scale))
+        Some((ship, pos, flying_scale(pos.1, spot)))
     }
 
     /// Draw the picture (screen pixels): room, ships, moving parts, front.
@@ -369,117 +370,155 @@ impl Hangar {
             )
         };
         full(&t.back);
-        // Parked ships (far ones first).
-        let mut spots: Vec<_> = self.layout.spots.iter().collect();
-        spots.sort_by_key(|sp| sp.y);
-        for sp in spots {
-            if !self.ship_in_spot(sp.ship) {
-                continue;
-            }
-            self.draw_ship(
-                t,
-                sp.ship,
-                sp.frame,
-                (sp.x as f32, sp.y as f32),
-                sp.scale as f32,
-                s,
-                (ox, oy),
-            );
-            let picked = sp.ship == self.picked_index();
-            if picked
-                && self
-                    .picked_at
-                    .is_some_and(|p| logic::outline_visible(self.tick - p))
-            {
-                let half = 18.0 * sp.scale as f32;
-                let (x, y) = at(sp.x as f32 - half, sp.y as f32 - half);
-                draw_rectangle_lines(
-                    x,
-                    y,
-                    2.0 * half * s,
-                    2.0 * half * s,
-                    s,
-                    Color::new(0.4, 1.0, 0.45, 0.8),
-                );
-            }
+        // Ships and moving parts, far ones first (by where they touch the
+        // floor), so nearer things cover farther ones.
+        enum Item<'a> {
+            Spot(&'a layout::Spot),
+            Anim(usize),
+            Flying,
         }
-        // A ship in the air: nose toward the viewer when landing, toward
-        // the doors when leaving.
-        if let Some((ship, (x, y), scale)) = self.flying() {
-            let frame = if self.landing.is_some() { 100 } else { 80 };
-            self.draw_ship(t, ship, frame, (x, y), scale, s, (ox, oy));
+        let mut items: Vec<(f32, Item)> = Vec::new();
+        for sp in &self.layout.spots {
+            items.push((sp.y as f32, Item::Spot(sp)));
         }
-        // Moving parts.
-        for (a, sheet) in self.layout.anims.iter().zip(&t.anims) {
-            let Some(sheet) = sheet else { continue };
-            let frame = (self.tick / a.ticks_per_frame) % a.frames;
-            let (x, y, flip) = anim_pos(&a.path, self.tick);
-            let (sx, sy) = at(x - a.frame_w as f32 / 2.0, y - a.frame_h as f32 / 2.0);
-            draw_texture_ex(
-                sheet,
-                sx.round(),
-                sy.round(),
-                WHITE,
-                DrawTextureParams {
-                    source: Some(Rect::new(
-                        (frame * a.frame_w) as f32,
-                        0.0,
-                        a.frame_w as f32,
-                        a.frame_h as f32,
-                    )),
-                    dest_size: Some(vec2(a.frame_w as f32 * s, a.frame_h as f32 * s)),
-                    flip_x: flip,
-                    ..Default::default()
-                },
-            );
+        for (i, a) in self.layout.anims.iter().enumerate() {
+            let (_, y, _) = anim_pos(&a.path, self.tick);
+            items.push((y + a.frame_h as f32 / 2.0, Item::Anim(i)));
+        }
+        if let Some((_, (_, y), _)) = self.flying() {
+            items.push((y, Item::Flying));
+        }
+        items.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, item) in items {
+            match item {
+                Item::Spot(sp) => {
+                    if !self.ship_in_spot(sp.ship) {
+                        continue;
+                    }
+                    self.draw_ship(
+                        t,
+                        sp.ship,
+                        true,
+                        (sp.x as f32, sp.y as f32),
+                        sp.scale as f32,
+                        s,
+                        (ox, oy),
+                    );
+                    let picked = sp.ship == self.picked_index();
+                    if picked
+                        && self
+                            .picked_at
+                            .is_some_and(|p| logic::outline_visible(self.tick - p))
+                    {
+                        let k = sp.scale as f32;
+                        let h = (36.0 * logic::SQUASH).round() * k + (logic::LIFT + 1) as f32 * k;
+                        let (x, y) = at(sp.x as f32 - 18.0 * k - 1.0, sp.y as f32 - h - 1.0);
+                        draw_rectangle_lines(
+                            x,
+                            y,
+                            (36.0 * k + 2.0) * s,
+                            (h + 3.0) * s,
+                            s,
+                            Color::new(0.4, 1.0, 0.45, 0.8),
+                        );
+                    }
+                }
+                Item::Flying => {
+                    if let Some((ship, (x, y), scale)) = self.flying() {
+                        let toward = self.departing.is_some();
+                        self.draw_ship(t, ship, toward, (x, y), scale, s, (ox, oy));
+                    }
+                }
+                Item::Anim(i) => {
+                    let a = &self.layout.anims[i];
+                    let Some(sheet) = &t.anims[i] else { continue };
+                    let frame = (self.tick / a.ticks_per_frame) % a.frames;
+                    let (x, y, flip) = anim_pos(&a.path, self.tick);
+                    let (sx, sy) = at(x - a.frame_w as f32 / 2.0, y - a.frame_h as f32 / 2.0);
+                    draw_texture_ex(
+                        sheet,
+                        sx.round(),
+                        sy.round(),
+                        WHITE,
+                        DrawTextureParams {
+                            source: Some(Rect::new(
+                                (frame * a.frame_w) as f32,
+                                0.0,
+                                a.frame_w as f32,
+                                a.frame_h as f32,
+                            )),
+                            dest_size: Some(vec2(a.frame_w as f32 * s, a.frame_h as f32 * s)),
+                            flip_x: flip,
+                            ..Default::default()
+                        },
+                    );
+                }
+            }
         }
         full(&t.front);
     }
 
+    /// A ship standing (or rolling) on the floor at `foot`: its own
+    /// top-down picture facing you (`toward`) or away, seen from a little
+    /// above (squashed), lifted off the floor with a few pixels of body
+    /// thickness and a shadow underneath. Angle and perspective only; the
+    /// picture itself is the original.
     #[allow(clippy::too_many_arguments)]
     fn draw_ship(
         &self,
         t: &Textures,
         ship: usize,
-        frame: u32,
-        (x, y): (f32, f32),
+        toward: bool,
+        foot: (f32, f32),
         scale: f32,
         s: f32,
         (ox, oy): (f32, f32),
     ) {
-        let (tex, src, w, h) = if let Some(roll) = t.rolls.get(ship) {
-            let (rx, ry, rw, rh) = art::roll_rect(frame % art::ROLL_FRAMES);
-            (
-                roll,
-                Rect::new(rx as f32, ry as f32, rw as f32, rh as f32),
-                36.0,
-                36.0,
-            )
+        let direction = if toward { 20 } else { 0 };
+        let (tex, (sx, sy, sw, sh)) = if ship < 8 {
+            (&t.ships, art::ship_rect(36, ship as u32, direction))
         } else {
-            // The Nightwasp: its own top-down picture, squashed for
-            // perspective (angle and perspective only).
-            let dir: f32 = if frame == 100 { 20.0 } else { 0.0 };
-            let col = dir % 10.0;
-            let row = (dir / 10.0).floor();
-            (
-                &t.nightwasp,
-                Rect::new(col * 36.0, row * 36.0, 36.0, 36.0),
-                36.0,
-                24.0,
-            )
+            (&t.nightwasp, art::ship_rect(36, 0, direction))
         };
-        let (dw, dh) = (w * scale * s, h * scale * s);
-        draw_texture_ex(
-            tex,
-            (ox + x * s - dw / 2.0).round(),
-            (oy + y * s - dh / 2.0).round(),
-            WHITE,
-            DrawTextureParams {
-                source: Some(src),
-                dest_size: Some(vec2(dw, dh)),
-                ..Default::default()
-            },
+        let src = Rect::new(sx as f32, sy as f32, sw as f32, sh as f32);
+        let w = 36.0 * scale;
+        let h = (36.0 * scale * logic::SQUASH).round();
+        let lift = logic::LIFT as f32 * scale;
+        let draw = |x: f32, y: f32, w: f32, h: f32, c: Color| {
+            draw_texture_ex(
+                tex,
+                (ox + x * s).round(),
+                (oy + y * s).round(),
+                c,
+                DrawTextureParams {
+                    source: Some(src),
+                    dest_size: Some(vec2(w * s, h * s)),
+                    ..Default::default()
+                },
+            );
+        };
+        let left = foot.0 - w / 2.0;
+        // Shadow on the floor.
+        draw(
+            left,
+            foot.1 - h / 4.0,
+            w,
+            (h / 2.0).max(2.0),
+            Color::new(0.0, 0.0, 0.0, 0.45),
         );
+        // Body thickness, then the top.
+        let top = foot.1 - h - lift;
+        let thick = (logic::THICKNESS as f32 * scale).round().max(1.0) as i32;
+        for k in (1..=thick).rev() {
+            draw(
+                left,
+                top + k as f32,
+                w,
+                h,
+                Color::new(0.35, 0.35, 0.35, 1.0),
+            );
+        }
+        draw(left, top, w, h, WHITE);
     }
 
     /// Station names and open windows (HUD pixels; call after
@@ -563,6 +602,14 @@ impl Hangar {
         (0..panels::station_entries(index).len())
             .find(|&i| Panel::line_rect(area, i).contains(vec2(p.0, p.1)))
     }
+}
+
+/// A rolling ship's size: bigger the nearer it is to you (lower on the
+/// screen), matching the parked ships at their rows.
+fn flying_scale(y: f32, spot: &layout::Spot) -> f32 {
+    let horizon = 118.0;
+    let k = spot.scale as f32 / (spot.y as f32 - horizon).max(1.0);
+    ((y - horizon) * k).clamp(0.5, 6.0)
 }
 
 /// A moving part's place: back and forth along its path at `ANIM_SPEED`;
