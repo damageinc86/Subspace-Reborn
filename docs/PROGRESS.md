@@ -556,3 +556,7 @@ time (owner picks the order). The server milestone waits for the owner.
   "peeking": Left/Right keep moving along the bar; Up/Down, Enter, Tab,
   gamepad A/d-pad up-down or a click start using the window.
 - Name tag under the ship: Continuum's font (tallfont, yellow) and "Name(bounty:flags)" while carrying flags (owner).
+- F1 help (Continuum's tradition: F1 cycles help pages in the top-left
+  box, then hides them): our own four pages (Flying, Items, Toggles and
+  screens, Chat) showing the player's own keys; only in a zone. New
+  rebindable action "Help (F1)". Developer option `SSR_HELP=n`.

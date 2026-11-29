@@ -1196,8 +1196,8 @@ mod tests {
         assert_eq!(Setting::Mute.value(&o, (0.0, 0.0)), "Off");
         assert_eq!(Setting::Volume.value(&o, (0.0, 0.0)), "60");
         assert_eq!(Setting::VoiceVolume.value(&o, (0.0, 0.0)), "100");
-        // Lists: 34 actions and the restore line, as "1-18 of 35".
-        assert_eq!(lines(Section::Keys, &o).len(), 35);
+        // Lists: 35 actions and the restore line, as "1-18 of 36".
+        assert_eq!(lines(Section::Keys, &o).len(), 36);
         assert_eq!(lines(Section::Macros, &o), vec![Line::AddMacro]);
         assert_eq!(fit("Ctrl+=, Ctrl+Numpad+", 19), "Ctrl+=, Ctrl+Nump..");
     }

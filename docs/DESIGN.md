@@ -785,6 +785,13 @@ Until the server milestone, the local `World` plays the server's part
     session) or export a crate as a **beacon** file for a standalone server
     pointing at a standalone directory server.
 
+## F1 help (owner, 2026-11-29)
+
+As in Continuum, F1 cycles through help pages in the box at the top left
+(controls and chat commands), then hides them. Our own wording; the keys
+shown are the player's own bindings. Only while in a zone. Pages: Flying,
+Items, Toggles and screens, Chat.
+
 ## Milestones
 
 **Order decided by the owner (2026-11-29):** next comes **Flags**

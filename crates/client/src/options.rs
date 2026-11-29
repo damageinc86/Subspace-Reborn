@@ -37,6 +37,7 @@ pub enum Action {
     Statbox,
     StatboxUp,
     StatboxDown,
+    Help,
     BigRadar,
     ShowFps,
     ZoomIn,
@@ -49,7 +50,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 34] = [
+    pub const ALL: [Action; 35] = [
         Action::Forward,
         Action::Backward,
         Action::Left,
@@ -75,6 +76,7 @@ impl Action {
         Action::Statbox,
         Action::StatboxUp,
         Action::StatboxDown,
+        Action::Help,
         Action::BigRadar,
         Action::ShowFps,
         Action::ZoomIn,
@@ -118,6 +120,7 @@ impl Action {
             Action::Statbox => "Statbox",
             Action::StatboxUp => "Statbox up",
             Action::StatboxDown => "Statbox down",
+            Action::Help => "Help (F1)",
             Action::BigRadar => "Big radar",
             Action::ShowFps => "Show fps",
             Action::ZoomIn => "Zoom in",
@@ -168,6 +171,7 @@ impl Action {
             ..KeyBind::plain(key)
         };
         match self {
+            Action::Help => vec![k(Code(K::F1))],
             Action::Forward => vec![k(Code(K::Up))],
             Action::Backward => vec![k(Code(K::Down))],
             Action::Left => vec![k(Code(K::Left))],
@@ -1088,7 +1092,7 @@ mod tests {
         let mut ids: Vec<String> = Action::ALL.iter().map(|a| a.id()).collect();
         ids.sort();
         ids.dedup();
-        assert_eq!(ids.len(), 34);
+        assert_eq!(ids.len(), 35);
         assert_eq!(Action::StatboxUp.id(), "StatboxUp");
     }
 

@@ -50,15 +50,15 @@ impl KeyState for Keyboard {
 /// What each action is doing this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Actions {
-    pub held: [bool; 34],
-    pub pressed: [bool; 34],
+    pub held: [bool; 35],
+    pub pressed: [bool; 35],
 }
 
 impl Default for Actions {
     fn default() -> Self {
         Self {
-            held: [false; 34],
-            pressed: [false; 34],
+            held: [false; 35],
+            pressed: [false; 35],
         }
     }
 }

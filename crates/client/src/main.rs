@@ -15,6 +15,7 @@ mod controls;
 mod fullscreen;
 mod game;
 mod hangar;
+mod help;
 mod join;
 mod lighting;
 mod options;
@@ -242,6 +243,9 @@ async fn main() {
     let mut frame = 0u32;
     // Seconds not yet counted by the hangar's 100 Hz clock.
     let mut menu_clock = 0.0f64;
+    let mut help = help::Help::default();
+    // SSR_HELP=n: show help page n (from 0) in the game.
+    help.page = std::env::var("SSR_HELP").ok().and_then(|v| v.parse().ok());
 
     loop {
         // Settings that apply every frame.
@@ -291,6 +295,13 @@ async fn main() {
             run_macros(&options, &keyboard, &mut chat);
         }
         use options::Action as A;
+        // F1: Continuum's help pages, only while in a zone (owner).
+        if actions.pressed(A::Help) && matches!(screen, Screen::Playing) {
+            help.next(help::pages(&options).len());
+        }
+        if !matches!(screen, Screen::Playing) && std::env::var("SSR_HELP").is_err() {
+            help.page = None;
+        }
         if actions.pressed(A::ShowFps) {
             options.frame_rate = !options.frame_rate;
         }
@@ -586,6 +597,7 @@ async fn main() {
         draw_hud(&game, &art, &font);
         draw_energy(&game, &art, &effect_tex);
         combat::draw_indicators(&game, &art, &effect_tex, &font);
+        help.draw(&options, &menu.font);
         // Chat sits just above the menu bar, left of the radar.
         radar.update(game.map(), options.radar_size, options.radar_zoom);
         let full_map = actions.held(A::BigRadar) || std::env::var("SSR_FULLMAP").is_ok();
