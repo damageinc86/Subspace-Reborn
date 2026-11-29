@@ -550,6 +550,25 @@ Mockups in `docs/mockups/` (made by the owner in Photoshop):
   dark green inside, "ESC+#"/"ESC+A" hints. Lists use the original
   `tallfont.bm2`; Zones uses the stone frame cut from the mockup
   (`assets/ui/zones-frame.png`).
+- **Menu bar changes (owner, 2026-11-28, v0.0.11):** no "ESC+key" hints
+  (the bar is centred without them); Esc opens Ships as before, whose list
+  ends with "S = Spectator" and "Q = Quit Game" (Q quits). While the bar
+  is open, Left/Right (gamepad d-pad left/right) move to the next / previous
+  menu, wrapping, and open it (Options only lights up; Enter opens the
+  Settings window); PgUp/PgDn (d-pad up/down) choose a line, shown with a
+  faint green bar and yellow text, Enter (gamepad south) takes it, gamepad
+  east closes. While the bar is open the ship doesn't turn and the gamepad
+  drives the menu only. Buttons are darker and see-through (fill
+  (5, 14, 5) at 55%, frame dimmed to 70% at 60%), the green text as
+  bright as before; the open menu's button is lit faintly in neon green
+  ((59, 136, 51) at 45%, the owner's example colour); open pop-ups are 90%
+  solid so chat doesn't show through. Labels are centred (they were
+  measured at a different size than drawn). Settings shows just "Settings
+  saved." after Ctrl+S.
+- **Map brightness (owner, 2026-11-28):** Settings > Video > Map
+  brightness (40-100%, default 80%) dims tiles and map objects slightly so
+  the light effects stand out; 100% is the original. The light on the walls
+  is added on top at full strength.
 - **Keyboard (owner's spec, 2026-11-28):** Esc switches the bar into
   "selectable" mode and expands Ships; all flying and in-game action carry
   on. While selectable: 1-8 change ship; A expands Arenas; Z Zones; H To

@@ -3,7 +3,9 @@
 //! mockup and drawn at 1:1 pixels, centred along the bottom of the screen.
 //!
 //! Esc switches the bar into "selectable" mode and opens Ships; flying (and
-//! everything else in game) carries on. While selectable: 1-8 pick a ship,
+//! everything else in game) carries on, except turning: Left/Right (or the
+//! gamepad's d-pad) move along the bar, opening each menu; PgUp/PgDn (d-pad
+//! up/down) choose a line and Enter (gamepad south) takes it. Q quits. While selectable: 1-8 pick a ship,
 //! A expands Arenas, Z Zones, H To Hangar ("Return to hangar?" with a red
 //! tick moved by PgUp/PgDn, Enter to confirm), O opens Options (the
 //! Settings window); Esc returns to Ships, or closes when Ships is already
@@ -16,10 +18,16 @@ use macroquad::prelude::*;
 use sim::settings::ShipKind;
 
 /// Mockup colours.
-const FILL: Color = rgb(10, 25, 10);
+/// The bar's buttons and pop-ups (owner, 2026-11-28: darker and see-through,
+/// the green text as bright as before; the chosen button lit faintly in
+/// neon green, after the owner's example).
+const BAR_FILL: Color = Color::new(5.0 / 255.0, 14.0 / 255.0, 5.0 / 255.0, 0.55);
+const BAR_LIT: Color = Color::new(59.0 / 255.0, 136.0 / 255.0, 51.0 / 255.0, 0.45);
+const BAR_TUBE_ALPHA: f32 = 0.6;
+/// Open pop-ups stay nearly solid so chat behind them doesn't show through.
+const POPUP_FILL: Color = Color::new(5.0 / 255.0, 14.0 / 255.0, 5.0 / 255.0, 0.9);
+const BAR_TUBE_DIM: f32 = 0.7;
 const LABEL: Color = rgb(95, 219, 81);
-const LIT_FILL: Color = rgb(59, 136, 51);
-const HINT: Color = rgb(154, 153, 146);
 /// The 3-pixel frame "tube", outside to inside.
 const TUBE: [Color; 3] = [rgb(82, 82, 82), rgb(107, 99, 99), rgb(132, 132, 132)];
 /// Zone list scanlines.
@@ -100,6 +108,26 @@ pub enum Action {
     ChangeShip(ShipKind),
     ReturnToHangar,
     OpenSettings,
+    Spectate,
+    Quit,
+}
+
+/// Lines of the Ships menu: the nine ships, Spectator, Quit Game.
+const SHIP_LINES: usize = 11;
+
+/// The menu keys this frame (keyboard or gamepad).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MenuKeys {
+    /// The Menu key (Esc, gamepad start).
+    pub menu: bool,
+    pub left: bool,
+    pub right: bool,
+    /// Previous / next line (PgUp / PgDn, d-pad up / down).
+    pub up: bool,
+    pub down: bool,
+    pub enter: bool,
+    /// Close (gamepad east).
+    pub back: bool,
 }
 
 /// A button's place, relative to the screen's bottom centre, from the
@@ -107,7 +135,6 @@ pub enum Action {
 struct Slot {
     menu: Menu,
     label: &'static str,
-    hint: Option<&'static str>,
     left: f32,
     width: f32,
     popup_height: f32,
@@ -117,15 +144,13 @@ const SLOTS: [Slot; 5] = [
     Slot {
         menu: Menu::Ships,
         label: "-= Ships =-",
-        hint: Some("ESC+#"),
         left: -470.0,
         width: 115.0,
-        popup_height: 160.0,
+        popup_height: 172.0,
     },
     Slot {
         menu: Menu::Arenas,
         label: "-= Arenas =-",
-        hint: Some("ESC+A"),
         left: -250.0,
         width: 170.0,
         popup_height: 111.0,
@@ -133,7 +158,6 @@ const SLOTS: [Slot; 5] = [
     Slot {
         menu: Menu::Zones,
         label: "-= Zones =-",
-        hint: None,
         left: 25.0,
         width: 170.0,
         popup_height: 380.0,
@@ -141,7 +165,6 @@ const SLOTS: [Slot; 5] = [
     Slot {
         menu: Menu::Hangar,
         label: "-= To Hangar =-",
-        hint: None,
         left: 300.0,
         width: 170.0,
         popup_height: 111.0,
@@ -151,15 +174,14 @@ const SLOTS: [Slot; 5] = [
     Slot {
         menu: Menu::Options,
         label: "-= Options =-",
-        hint: Some("ESC+O"),
         left: 575.0,
         width: 150.0,
         popup_height: 0.0,
     },
 ];
-/// The bar is centred with its key hints: the Options button made it
-/// wider on the right, so everything moves left by half of that.
-const BAR_SHIFT: f32 = -96.0;
+/// The bar is centred: the Options button made it wider on the right, so
+/// everything moves left by half of that (no key hints any more, owner).
+const BAR_SHIFT: f32 = -128.0;
 const BUTTON_H: f32 = 22.0;
 const BOTTOM_GAP: f32 = 5.0;
 /// The zone frame art is wider than its button: its left edge sits 105 px
@@ -171,6 +193,8 @@ pub struct MenuBar {
     pub open: Option<Menu>,
     /// "Return to hangar?" answer under the red tick (true = Yes).
     pub hangar_yes: bool,
+    /// The chosen line in Ships.
+    pub ship_line: usize,
     pub font: BitmapFont,
     tick: Texture2D,
     label_font: Font,
@@ -187,6 +211,7 @@ impl MenuBar {
         Self {
             open: None,
             hangar_yes: false,
+            ship_line: 0,
             font,
             tick: tex(ticks),
             label_font,
@@ -202,6 +227,9 @@ impl MenuBar {
     fn open_menu(&mut self, menu: Menu) {
         if menu == Menu::Hangar && self.open != Some(Menu::Hangar) {
             self.hangar_yes = false;
+        }
+        if menu == Menu::Ships && self.open != Some(Menu::Ships) {
+            self.ship_line = 0;
         }
         self.open = Some(menu);
     }
@@ -226,17 +254,41 @@ impl MenuBar {
         Rect::new(b.x, b.y + b.h - slot.popup_height, b.w, slot.popup_height)
     }
 
-    /// Keyboard and mouse handling. `menu_key` is the Menu key (Esc) this
-    /// frame. Returns what the player chose.
-    pub fn update(&mut self, menu_key: bool) -> Option<Action> {
+    /// What a Ships line does.
+    fn ship_choice(line: usize) -> Action {
+        match line {
+            l if l < ShipKind::ALL.len() => Action::ChangeShip(ShipKind::ALL[l]),
+            l if l == ShipKind::ALL.len() => Action::Spectate,
+            _ => Action::Quit,
+        }
+    }
+
+    /// Keyboard, gamepad and mouse handling. Returns what the player chose.
+    pub fn update(&mut self, k: MenuKeys) -> Option<Action> {
         let mut action = None;
-        if menu_key {
+        if k.menu {
             if self.open == Some(Menu::Ships) {
                 self.open = None;
             } else {
                 self.open_menu(Menu::Ships);
             }
-        } else if self.open.is_some() {
+        } else if let Some(open) = self.open {
+            if k.back {
+                self.open = None;
+                return None;
+            }
+            // Along the bar, opening each menu (Options only lights up:
+            // Enter opens the Settings window).
+            if k.left || k.right {
+                let n = SLOTS.len();
+                let i = SLOTS.iter().position(|s| s.menu == open).unwrap_or(0);
+                let i = if k.right {
+                    (i + 1) % n
+                } else {
+                    (i + n - 1) % n
+                };
+                self.open_menu(SLOTS[i].menu);
+            }
             const SHIP_KEYS: [KeyCode; 9] = [
                 KeyCode::Key1,
                 KeyCode::Key2,
@@ -251,8 +303,13 @@ impl MenuBar {
             for (i, key) in SHIP_KEYS.into_iter().enumerate() {
                 if is_key_pressed(key) {
                     action = Some(Action::ChangeShip(ShipKind::ALL[i]));
-                    self.open = None;
                 }
+            }
+            if is_key_pressed(KeyCode::S) {
+                action = Some(Action::Spectate);
+            }
+            if is_key_pressed(KeyCode::Q) {
+                action = Some(Action::Quit);
             }
             for (key, menu) in [
                 (KeyCode::A, Menu::Arenas),
@@ -264,45 +321,60 @@ impl MenuBar {
                 }
             }
             if is_key_pressed(KeyCode::O) {
-                self.open = None;
                 action = Some(Action::OpenSettings);
             }
-            if self.open == Some(Menu::Hangar) {
-                if is_key_pressed(KeyCode::PageUp) {
-                    self.hangar_yes = true;
-                }
-                if is_key_pressed(KeyCode::PageDown) {
-                    self.hangar_yes = false;
-                }
-                if is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::KpEnter) {
-                    if self.hangar_yes {
-                        action = Some(Action::ReturnToHangar);
+            match self.open {
+                Some(Menu::Ships) => {
+                    if k.up {
+                        self.ship_line = (self.ship_line + SHIP_LINES - 1) % SHIP_LINES;
                     }
-                    self.open = None;
+                    if k.down {
+                        self.ship_line = (self.ship_line + 1) % SHIP_LINES;
+                    }
+                    if k.enter {
+                        action = Some(Self::ship_choice(self.ship_line));
+                    }
                 }
+                Some(Menu::Hangar) => {
+                    if k.up {
+                        self.hangar_yes = true;
+                    }
+                    if k.down {
+                        self.hangar_yes = false;
+                    }
+                    if k.enter {
+                        if self.hangar_yes {
+                            action = Some(Action::ReturnToHangar);
+                        }
+                        self.open = None;
+                    }
+                }
+                Some(Menu::Options) if k.enter => action = Some(Action::OpenSettings),
+                _ => {}
+            }
+            if action.is_some() {
+                self.open = None;
             }
         }
         if is_mouse_button_pressed(MouseButton::Left) {
             let (mx, my) = view::ui_mouse();
             let p = vec2(mx, my);
             let clicked_button = SLOTS.iter().find(|s| Self::button_rect(s).contains(p));
-            if let Some(slot) = clicked_button.filter(|s| s.menu == Menu::Options) {
-                let _ = slot;
+            if clicked_button.is_some_and(|s| s.menu == Menu::Options) {
                 self.open = None;
                 action = Some(Action::OpenSettings);
             } else if let Some(slot) = clicked_button {
-                self.open = if self.open == Some(slot.menu) {
-                    None
+                if self.open == Some(slot.menu) {
+                    self.open = None;
                 } else {
-                    Some(slot.menu)
-                };
+                    self.open_menu(slot.menu);
+                }
             } else if self.open == Some(Menu::Ships) {
-                // A click on a ship line picks that ship.
-                let slot = &SLOTS[0];
-                let r = Self::popup_rect(slot);
+                // A click on a line takes it.
+                let r = Self::popup_rect(&SLOTS[0]);
                 let line = ((my - (r.y + 6.0)) / BitmapFont::H).floor();
-                if r.contains(p) && (0.0..9.0).contains(&line) {
-                    action = Some(Action::ChangeShip(ShipKind::ALL[line as usize]));
+                if r.contains(p) && (0.0..SHIP_LINES as f32).contains(&line) {
+                    action = Some(Self::ship_choice(line as usize));
                     self.open = None;
                 }
             } else if let Some(open) = self.open {
@@ -318,40 +390,28 @@ impl MenuBar {
     /// Draw the bar; `options_lit` while the Settings window is open.
     pub fn draw(&self, options_lit: bool) {
         for slot in &SLOTS {
-            if let Some(hint) = slot.hint {
-                let b = Self::button_rect(slot);
-                let d = measure_text(hint, Some(&self.label_font), 15, 1.0);
-                draw_text_ex(
-                    hint,
-                    (b.x - d.width - 12.0).round(),
-                    (b.y + b.h / 2.0 + d.offset_y / 2.0).round(),
-                    TextParams {
-                        font: Some(&self.label_font),
-                        font_size: 15,
-                        color: HINT,
-                        ..Default::default()
-                    },
-                );
-            }
-            if self.open == Some(slot.menu) {
+            if self.open == Some(slot.menu) && slot.menu != Menu::Options {
                 self.draw_popup(slot);
             } else {
-                let lit = slot.menu == Menu::Options && options_lit;
+                let lit =
+                    slot.menu == Menu::Options && (options_lit || self.open == Some(Menu::Options));
                 self.draw_button(Self::button_rect(slot), slot.label, lit);
             }
         }
     }
 
     fn draw_button(&self, r: Rect, label: &str, lit: bool) {
-        tube_frame(r, if lit { LIT_FILL } else { FILL });
-        let d = measure_text(label, Some(&self.label_font), 17, 1.0);
+        bar_frame(r, if lit { BAR_LIT } else { BAR_FILL });
+        // Centred both ways: measured at the size it is drawn.
+        const SIZE: u16 = 14;
+        let d = measure_text(label, Some(&self.label_font), SIZE, 1.0);
         draw_text_ex(
             label,
             (r.x + (r.w - d.width) / 2.0).round(),
-            (r.y + r.h / 2.0 + d.offset_y / 2.0).round(),
+            (r.y + (r.h - d.height) / 2.0 + d.offset_y).round(),
             TextParams {
                 font: Some(&self.label_font),
-                font_size: 14,
+                font_size: SIZE,
                 color: LABEL,
                 ..Default::default()
             },
@@ -390,25 +450,27 @@ impl MenuBar {
         let b = Self::button_rect(slot);
         // Panel above the button, sharing its sides; the button's top tube
         // is the divider.
-        tube_frame(Rect::new(r.x, r.y, r.w, b.y - r.y + 3.0), FILL);
-        self.draw_button(b, slot.label, false);
+        bar_frame(Rect::new(r.x, r.y, r.w, b.y - r.y + 3.0), POPUP_FILL);
+        self.draw_button(b, slot.label, true);
         let (tx, ty) = (r.x + 7.0, r.y + 6.0);
         match slot.menu {
             Menu::Ships => {
-                for (i, kind) in ShipKind::ALL.iter().enumerate() {
-                    self.font.draw(
-                        &format!("{} = {:?}", i + 1, kind),
-                        tx,
-                        ty + i as f32 * BitmapFont::H,
-                        TextColour::White,
-                    );
+                let names: Vec<String> = ShipKind::ALL
+                    .iter()
+                    .enumerate()
+                    .map(|(i, kind)| format!("{} = {:?}", i + 1, kind))
+                    .chain(["S = Spectator".to_owned(), "Q = Quit Game".to_owned()])
+                    .collect();
+                for (i, line) in names.iter().enumerate() {
+                    let y = ty + i as f32 * BitmapFont::H;
+                    let colour = if i == self.ship_line {
+                        draw_rectangle(r.x + 3.0, y - 1.0, r.w - 6.0, BitmapFont::H, BAR_LIT);
+                        TextColour::Yellow
+                    } else {
+                        TextColour::White
+                    };
+                    self.font.draw(line, tx, y, colour);
                 }
-                self.font.draw(
-                    "S = Spectator",
-                    tx,
-                    ty + 9.0 * BitmapFont::H,
-                    TextColour::White,
-                );
             }
             Menu::Arenas => {
                 self.font
@@ -458,6 +520,25 @@ impl MenuBar {
             }
             Menu::Zones | Menu::Options => {}
         }
+    }
+}
+
+/// The menu bar's frame: the tube, dimmed and see-through, with `fill`.
+fn bar_frame(r: Rect, fill: Color) {
+    draw_rectangle(r.x + 3.0, r.y + 3.0, r.w - 6.0, r.h - 6.0, fill);
+    for (i, c) in TUBE.iter().enumerate() {
+        let c = Color::new(
+            c.r * BAR_TUBE_DIM,
+            c.g * BAR_TUBE_DIM,
+            c.b * BAR_TUBE_DIM,
+            BAR_TUBE_ALPHA,
+        );
+        let i = i as f32;
+        let (x0, y0, x1, y1) = (r.x + i, r.y + i, r.x + r.w - 1.0 - i, r.y + r.h - 1.0 - i);
+        draw_rectangle(x0 + 1.0, y0, x1 - x0 - 1.0, 1.0, c);
+        draw_rectangle(x0 + 1.0, y1, x1 - x0 - 1.0, 1.0, c);
+        draw_rectangle(x0, y0 + 1.0, 1.0, y1 - y0 - 1.0, c);
+        draw_rectangle(x1, y0 + 1.0, 1.0, y1 - y0 - 1.0, c);
     }
 }
 

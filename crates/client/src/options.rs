@@ -742,6 +742,9 @@ pub struct Options {
     /// Percent of the glow bullets and bombs cast (0 = off, the classic
     /// look).
     pub lighting: u32,
+    /// How bright the map is (percent, 100 = the original pictures; a
+    /// little darker makes the light effects stand out).
+    pub map_brightness: u32,
     // HUD
     pub hud_size: u32,
     pub radar_size: u32,
@@ -769,6 +772,7 @@ impl Default for Options {
             vsync: false,
             screen_shake: 100,
             lighting: 50,
+            map_brightness: 80,
             hud_size: 100,
             radar_size: 100,
             radar_zoom: 100,
@@ -857,6 +861,7 @@ impl Options {
                 s("Vsync", on_off(self.vsync).into()),
                 s("ScreenShake", self.screen_shake.to_string()),
                 s("Lighting", self.lighting.to_string()),
+                s("MapBrightness", self.map_brightness.to_string()),
             ],
         );
         section(
@@ -957,6 +962,7 @@ impl Options {
             vsync: flag("video", "Vsync", d.vsync),
             screen_shake: num("video", "ScreenShake", None, 0, 100, d.screen_shake),
             lighting: num("video", "Lighting", None, 0, 100, d.lighting),
+            map_brightness: num("video", "MapBrightness", None, 40, 100, d.map_brightness),
             hud_size: num("hud", "HudSize", Some(&HUD_SIZES), 0, 1000, d.hud_size),
             radar_size: num(
                 "hud",
@@ -1105,6 +1111,7 @@ mod tests {
             volume: 35,
             screen_shake: 35,
             lighting: 80,
+            map_brightness: 65,
             ..Default::default()
         };
         o.keys[Action::Thor.index()] = vec![KeyBind::parse("Ctrl+=").unwrap()];

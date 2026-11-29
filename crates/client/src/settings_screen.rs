@@ -108,6 +108,7 @@ pub enum Setting {
     Vsync,
     ScreenShake,
     Lighting,
+    MapBrightness,
     HudSize,
     RadarSize,
     RadarZoom,
@@ -128,6 +129,7 @@ impl Setting {
             Setting::Vsync => "Vsync",
             Setting::ScreenShake => "Screen shake",
             Setting::Lighting => "Light effects",
+            Setting::MapBrightness => "Map brightness",
             Setting::HudSize => "HUD size",
             Setting::RadarSize => "Radar size",
             Setting::RadarZoom => "Radar zoom",
@@ -180,6 +182,7 @@ impl Setting {
             Setting::VoiceVolume => "Loudness of voices (none in the game yet).".into(),
             Setting::ScreenShake => "How hard the view shakes when a bomb hits you: 100% as the original, 0% not at all.".into(),
             Setting::Lighting => "Weapons, trails and explosions glow in their own colour and light up the walls they pass. 0% is off, the original look.".into(),
+            Setting::MapBrightness => "How bright the walls and map pictures are. A little darker makes the light effects stand out; 100% is the original.".into(),
         }
     }
 
@@ -213,6 +216,7 @@ impl Setting {
             Setting::Volume => o.volume.to_string(),
             Setting::VoiceVolume => o.voice_volume.to_string(),
             Setting::ScreenShake => format!("{}%", o.screen_shake),
+            Setting::MapBrightness => format!("{}%", o.map_brightness),
             Setting::Lighting => match o.lighting {
                 0 => "Off".to_owned(),
                 n => format!("{n}%"),
@@ -258,6 +262,7 @@ impl Setting {
             Setting::VoiceVolume => o.voice_volume = stepped(o.voice_volume, 0, 100, 5),
             Setting::ScreenShake => o.screen_shake = stepped(o.screen_shake, 0, 100, 5),
             Setting::Lighting => o.lighting = stepped(o.lighting, 0, 100, 5),
+            Setting::MapBrightness => o.map_brightness = stepped(o.map_brightness, 40, 100, 5),
         }
     }
 }
@@ -276,7 +281,14 @@ fn lines(section: Section, o: &Options) -> Vec<Line> {
     use Setting::*;
     let settings = |s: &[Setting]| s.iter().map(|&s| Line::Setting(s)).collect();
     match section {
-        Section::Video => settings(&[Zoom, Fullscreen, Vsync, ScreenShake, Lighting]),
+        Section::Video => settings(&[
+            Zoom,
+            Fullscreen,
+            Vsync,
+            ScreenShake,
+            Lighting,
+            MapBrightness,
+        ]),
         Section::Hud => settings(&[
             HudSize, RadarSize, RadarZoom, Names, ChatLines, NameColumn, FrameRate,
         ]),
@@ -553,7 +565,7 @@ impl SettingsScreen {
             self.status = Some(match o.save() {
                 Ok(()) => {
                     self.dirty = false;
-                    format!("Saved to {}.", options::file_path().display())
+                    "Settings saved.".to_owned()
                 }
                 Err(e) => format!("Could not save: {e}"),
             });

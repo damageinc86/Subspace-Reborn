@@ -9,6 +9,16 @@ use std::cell::Cell;
 
 thread_local! {
     static SCALES: Cell<(f32, f32)> = const { Cell::new((1.0, 1.0)) };
+    static MAP_BRIGHTNESS: Cell<f32> = const { Cell::new(1.0) };
+}
+
+/// Settings > Video > Map brightness (1.0 = the original pictures).
+pub fn set_map_brightness(b: f32) {
+    MAP_BRIGHTNESS.with(|m| m.set(b.clamp(0.0, 1.0)));
+}
+
+pub fn map_brightness() -> f32 {
+    MAP_BRIGHTNESS.with(|m| m.get())
 }
 
 /// Set this frame's scales (1.0 = one window pixel per game pixel).

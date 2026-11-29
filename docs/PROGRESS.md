@@ -431,3 +431,12 @@ Open questions:
 - Note: during this session another copy of the same work edited the
   files at the same moment once (duplicated changes, cleaned up). If files
   change unexpectedly in a session, stop and check before continuing.
+
+### Session 4, continued: menu bar changes, map brightness (v0.0.11)
+
+- Owner: v0.0.10 all worked. Asked for menu bar changes (no hints, Q = Quit
+  Game, arrow/d-pad navigation between menus with PgUp/PgDn and Enter,
+  darker see-through buttons, faint neon highlight, centred labels), a
+  plain "Settings saved." and a slight darkening of the map so glows stand
+  out (Map brightness, default 80%). Details in DESIGN "Look and menus".
+- 148 tests; screenshots checked.

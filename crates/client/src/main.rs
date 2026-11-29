@@ -180,6 +180,7 @@ async fn main() {
             view::auto_ui_scale(screen_height()) * options.hud_size as f32 / 100.0,
         );
         sounds.set_volume(options.volume as f32 / 100.0);
+        view::set_map_brightness(options.map_brightness as f32 / 100.0);
         chat.lines = options.chat_lines as usize;
         chat.name_len = options.name_column as usize;
         if options.fullscreen != fullscreen {
@@ -194,7 +195,11 @@ async fn main() {
         let pad_pressed = pads.poll();
         let settings_was_open = settings.open;
         let mut actions = controls::keyboard_actions(&options, &keyboard);
-        pads.add_to(&options, &pad_pressed, &mut actions);
+        // While the menu bar is open the gamepad drives it, not the ship.
+        let bar_open = menu.selectable();
+        if !bar_open {
+            pads.add_to(&options, &pad_pressed, &mut actions);
+        }
         if settings.open {
             settings.update(&mut options, &keyboard, &pad_pressed);
             actions = controls::Actions::default();
@@ -234,14 +239,42 @@ async fn main() {
         // Keys that belong to the menus this frame (including the one that
         // closes them, e.g. a ship number) must not also reach chat.
         let menu_had_keyboard = menu.selectable() || settings_was_open;
-        let menu_key = !settings_was_open && actions.pressed(A::Menu);
+        let pad = |b: options::PadButton| pad_pressed.contains(&b);
+        let key = |k: KeyCode| keyboard.pressed(options::Key::Code(k));
+        use options::KeyState as _;
+        let menu_keys = ui::MenuKeys {
+            menu: !settings_was_open
+                && (actions.pressed(A::Menu)
+                    || (bar_open
+                        && options
+                            .pad_buttons(A::Menu)
+                            .iter()
+                            .any(|b| pad_pressed.contains(b)))),
+            left: key(KeyCode::Left) || pad(options::PadButton::DpadLeft),
+            right: key(KeyCode::Right) || pad(options::PadButton::DpadRight),
+            up: key(KeyCode::PageUp) || pad(options::PadButton::DpadUp),
+            down: key(KeyCode::PageDown) || pad(options::PadButton::DpadDown),
+            enter: key(KeyCode::Enter) || key(KeyCode::KpEnter) || pad(options::PadButton::South),
+            back: pad(options::PadButton::East),
+        };
         let chosen = if settings_was_open {
             None
         } else {
-            menu.update(menu_key)
+            menu.update(menu_keys)
         };
+        // Left/Right move along the open menu bar instead of turning.
+        if menu.selectable() || bar_open {
+            input.left = false;
+            input.right = false;
+        }
         match chosen {
             Some(ui::Action::OpenSettings) => settings.show(),
+            Some(ui::Action::Quit) => break,
+            Some(ui::Action::Spectate) => chat.add(
+                chat::Kind::Arena,
+                "",
+                "Spectating comes with the server (Milestone 3).",
+            ),
             Some(ui::Action::ChangeShip(kind)) => game.change_ship(kind),
             Some(ui::Action::ReturnToHangar) => chat.add(
                 chat::Kind::Arena,
@@ -685,9 +718,26 @@ fn draw_tiles(map: &TileMap, tiles: &Texture2D, cam: (f32, f32), layer: TileLaye
                 continue;
             };
             let (px, py) = to_screen(cam, (tx * 16) as f32, (ty * 16) as f32);
-            draw_sub(tiles, px, py, rect);
+            draw_map_sub(tiles, px, py, rect);
         }
     }
+}
+
+/// Map pictures (tiles and objects), dimmed by Settings > Video > Map
+/// brightness so light effects stand out.
+fn draw_map_sub(tex: &Texture2D, x: f32, y: f32, rect: (u32, u32, u32, u32)) {
+    let (sx, sy, w, h) = rect;
+    let b = view::map_brightness();
+    draw_texture_ex(
+        tex,
+        x,
+        y,
+        Color::new(b, b, b, 1.0),
+        DrawTextureParams {
+            source: Some(Rect::new(sx as f32, sy as f32, w as f32, h as f32)),
+            ..Default::default()
+        },
+    );
 }
 
 /// Animated asteroids, stations, wormholes and goals from their own pictures.
@@ -697,7 +747,7 @@ fn draw_objects(game: &Game, art: &Art, textures: &[Texture2D], cam: (f32, f32))
         let sheet = art.object(o);
         let frame = animation_frame(game.tick, o.loop_frames(sheet), o.duration()) + row_offset;
         let (px, py) = to_screen(cam, (tx * 16) as f32, (ty * 16) as f32);
-        draw_sub(&textures[i], px, py, sheet.frame_rect(frame));
+        draw_map_sub(&textures[i], px, py, sheet.frame_rect(frame));
     };
     // Single-tile objects: small asteroids and goals (enemy-goal row until
     // teams exist).
