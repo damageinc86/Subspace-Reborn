@@ -549,7 +549,10 @@ Mockups in `docs/mockups/` (made by the owner in Photoshop):
   pixel sizes along the bottom centre: rounded 3-pixel grey "tube" frames,
   dark green inside, "ESC+#"/"ESC+A" hints. Lists use the original
   `tallfont.bm2`; Zones uses the stone frame cut from the mockup
-  (`assets/ui/zones-frame.png`).
+  (`assets/ui/zones-frame.png`). Its sample zone lines were taken out of
+  the picture itself (2026-11-29, owner: the flat lines drawn over them
+  didn't match): text pixels were filled from the clean lines above and
+  below, keeping the art's shaded green lines everywhere.
 - **Menu bar changes (owner, 2026-11-28, v0.0.11):** no "ESC+key" hints
   (the bar is centred without them); Esc opens Ships as before, whose list
   ends with "S = Spectator" and "Q = Quit Game" (Q quits). While the bar

@@ -30,9 +30,6 @@ const BAR_TUBE_DIM: f32 = 0.7;
 const LABEL: Color = rgb(95, 219, 81);
 /// The 3-pixel frame "tube", outside to inside.
 const TUBE: [Color; 3] = [rgb(82, 82, 82), rgb(107, 99, 99), rgb(132, 132, 132)];
-/// Zone list scanlines.
-const SCAN_DARK: Color = rgb(1, 1, 1);
-const SCAN_GREEN: Color = rgb(15, 66, 42);
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0)
@@ -425,12 +422,10 @@ impl MenuBar {
             // Our own lit button below the frame (the mockup's bezel bar is
             // not part of the menu).
             self.draw_button(Self::button_rect(slot), slot.label, true);
-            // Blank the list area with scanlines, then the placeholder.
-            let (lx, ly, lw, lh) = (r.x + 8.0, r.y + 36.0, 347.0, 308.0);
-            for i in 0..lh as i32 {
-                let c = if i % 2 == 0 { SCAN_GREEN } else { SCAN_DARK };
-                draw_rectangle(lx, ly + i as f32, lw, 1.0, c);
-            }
+            // The list area of the built-in art is already empty (the
+            // mockup's sample zones were taken out of the picture, keeping
+            // its shaded lines, owner 2026-11-28); the placeholder goes on it.
+            let (lx, ly) = (r.x + 8.0, r.y + 36.0);
             let lines = [
                 "Zone list goes here.",
                 "",

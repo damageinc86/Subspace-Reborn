@@ -440,3 +440,9 @@ Open questions:
   plain "Settings saved." and a slight darkening of the map so glows stand
   out (Map brightness, default 80%). Details in DESIGN "Look and menus".
 - 148 tests; screenshots checked.
+
+### Session 4, continued: Zones background (v0.0.12)
+
+- Owner: the Zones list's lines didn't match the frame's. The flat lines
+  drawn over the list are gone; the sample zones were removed from the
+  picture instead (DESIGN "Look and menus").
