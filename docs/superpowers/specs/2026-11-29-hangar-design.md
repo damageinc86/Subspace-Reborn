@@ -142,12 +142,18 @@ behind the menu entries come in later milestones.
   line.
 - A faint marking painted on the runway reads **SELECT SHIP WHEN READY**.
 - The Zones list includes the **local test zone** (the SVS map used so far).
-- Choosing a zone: the picked ship rolls along the runway and flies out
-  through the doors; then a loading screen like Continuum's: stars moving
-  past as if travelling, with lines showing the zone's files downloading
-  with percentages (for the local zone: its map and settings), plus engine
-  trails (details being settled with the owner). When loading ends, the
-  game starts in that ship.
+- Choosing a zone (double-click or Enter on the zone line): the picked
+  ship rolls along the runway and flies out through the doors.
+- Then the **join screen**, after Continuum's (as recreated in the C
+  nullspace client, `Game::RenderJoin`, read for facts): black space with
+  moving stars, the ship in the middle of the screen, and one line of blue
+  text centred at 80 % of the screen height: "Connecting to server", then
+  "Downloading level: N%" while the map downloads (only when there is one
+  to download), then "Entering arena". Ours: the ship shown is the one you
+  just watched leave, flying among the stars with its own engine trail;
+  the stars streak past with a faint glowing trail (owner). For the local
+  test zone the lines show briefly (map and settings "load" from disk) so
+  the screen is seen for a moment, then the game starts in that ship.
 
 ### Starting
 
