@@ -243,9 +243,10 @@ async fn main() {
     let mut frame = 0u32;
     // Seconds not yet counted by the hangar's 100 Hz clock.
     let mut menu_clock = 0.0f64;
-    let mut help = help::Help::default();
     // SSR_HELP=n: show help page n (from 0) in the game.
-    help.page = std::env::var("SSR_HELP").ok().and_then(|v| v.parse().ok());
+    let mut help = help::Help {
+        page: std::env::var("SSR_HELP").ok().and_then(|v| v.parse().ok()),
+    };
 
     loop {
         // Settings that apply every frame.
