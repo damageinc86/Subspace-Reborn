@@ -333,3 +333,28 @@ weapons on radar, death prizes.
   clock seeds, but SVS allows one per player, so alone there is one tiny
   green (2 x 2 px on the radar) in a ~260-tile square. Kept the rule; added
   the test command `?players N` to see a busy arena's greens.
+
+## 2026-11-28 — Session 3, end (hand-over)
+
+State: v0.0.7 on `main` (weapons, items, prizes on the map, sounds,
+exhaust/rocket, `?players N`). CI now builds Windows/macOS/Linux zips on
+every push to `main` (Actions -> latest CI run -> Artifacts, 30 days).
+
+Owner wants test builds delivered straight to their computer. This
+(cloud) session could not: its network blocks GitHub file storage and the
+Rust Windows toolchain, and it was not linked to the owner's computer. The
+owner is starting a **new session in the Claude desktop app** with a
+project folder added (+ -> Add folder). In that session: check the
+device tools; if there is a command line on the owner's computer,
+download the newest CI artifact zip for their system (Windows or Mac:
+ask) into the folder and unzip it there, after each push. Ask the owner
+which system they use.
+
+Next work (owner's choice): Milestone 3 (server, online play), or the
+smaller items: ship gravity near wormholes, weapons on the radar, death
+prizes, camera shake.
+
+Reminders for the next session: read `CLAUDE.md`, `docs/DESIGN.md`
+(decisions, licences: nullspace-rs has no licence, read only; C nullspace
+and zubspace are MIT), clone nullspace-rs, zero and nullspace (C) for
+reference; ask the owner to re-attach ASSS if needed.
