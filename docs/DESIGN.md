@@ -732,6 +732,42 @@ Until the server milestone, the local `World` plays the server's part
   (`FlaggerOnRadar`); these need other players, so they come with the
   server.
 
+## The hangar (owner's vision, 2026-11-29; being designed)
+
+- **A still picture**, seen from the back of the hangar looking out through
+  big open doors onto a runway (owner picked sketch "A"). DOS-era pixel
+  art, a re-imagining of the *Raptor* hangar with a Star Wars-game hangar
+  feel, in SubSpace styling. Pixel-art crew and robots, ladders, lightly
+  animated work on the parked ships.
+- **Every ship has its own spot** on the runway. Coming back from play,
+  the ship you were flying lands in its empty spot.
+- **Ships are never changed** except for angle and perspective. Source for
+  angled views: the original roll files (`wbroll.bm2` ... `shroll.bm2`,
+  400 frames of each ship turning, in the original Continuum graphics);
+  the large renders `lrg_*.jpg` and `SHIPS2.BMP` (owner's Images.zip) as a
+  guide for scale.
+- **Faint menu bar** in the hangar: Zones, Local VS. (LAN game), Options.
+- **Stations in the picture** (Raptor-style): hovering with the mouse, or
+  cycling with the arrow keys together with the menu bar, shows each
+  station's name:
+  - **Workshop**: ship settings editor; bot editor (sets of bots and
+    behaviours, built-in or imported, saved as bot files); one day Stellar
+    Frontier-only ship setups.
+  - **Map Making**: map and tileset editor, easy placement of pictures and
+    `.lvz`-style objects, a new map file format with sectors of various
+    types, readable by this game.
+  - **Engineering**: ship-set importer/builder, sound-pack importer/builder.
+  - **Archive & Records**: pilot records from every zone visited, stats,
+    a screenshot viewer; later maybe ffmpeg "save recent gameplay" (last
+    15 s, 30 s, ...).
+  - **Storage Depot**: link maps, bots and ship settings per arena into a
+    zone "package" stored as a **crate** file, for deploying in the server
+    program to a zone listed by a directory server.
+  - **Deployment**: either a live deployment (spin up a server locally from
+    a chosen crate and fly straight into that zone, using the current game
+    session) or export a crate as a **beacon** file for a standalone server
+    pointing at a standalone directory server.
+
 ## Milestones
 
 **Order decided by the owner (2026-11-29):** next comes **Flags**
