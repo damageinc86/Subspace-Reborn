@@ -45,6 +45,8 @@ pub enum TextColour {
     Crimson = 3,
     Yellow = 4,
     Red = 6,
+    /// The pink band (headings in the F1 help pages).
+    Pink = 7,
 }
 
 /// The original Continuum 8 x 12 pixel font (`tallfont.bm2`).
@@ -397,7 +399,7 @@ impl BarState {
 pub struct MenuBar {
     pub state: BarState,
     pub font: BitmapFont,
-    tick: Texture2D,
+    pub tick: Texture2D,
     label_font: Font,
     zones_art: Texture2D,
     /// The last click on a zone line (time, line), for double-clicks.

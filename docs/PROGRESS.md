@@ -561,3 +561,14 @@ time (owner picks the order). The server milestone waits for the owner.
   screens, Chat) showing the player's own keys; only in a zone. New
   rebindable action "Help (F1)". Developer option `SSR_HELP=n`.
 - v0.0.20 published and delivered (settings.cfg copied from v0.0.19).
+
+### Session 5, continued: v0.0.21 (owner's requests after v0.0.20)
+
+- Developer read-out (speed, tile, keys) hidden; `SSR_DEBUG_HUD=1` shows it.
+- F1 help now shows Continuum's own 8 default help pages (owner's
+  screenshots).
+- F2 stat box (Continuum roster): Names / Points / Point Sort / Team Sort /
+  Full / Frequency / hidden; PgUp/PgDn move the tick. Lists just you in the
+  local test zone. Wins/losses are 0 until the server milestone.
+- Next: owner publishes v0.0.21, then I deliver it (settings.cfg from
+  v0.0.20). Open: real rosters arrive with the server milestone.

@@ -143,13 +143,7 @@ impl Action {
     pub fn built(self) -> bool {
         !matches!(
             self,
-            Action::Statbox
-                | Action::StatboxUp
-                | Action::StatboxDown
-                | Action::Attach
-                | Action::DetachTurrets
-                | Action::Spectate
-                | Action::Graphics
+            Action::Attach | Action::DetachTurrets | Action::Spectate | Action::Graphics
         )
     }
 

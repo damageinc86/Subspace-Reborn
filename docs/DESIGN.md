@@ -787,10 +787,24 @@ Until the server milestone, the local `World` plays the server's part
 
 ## F1 help (owner, 2026-11-29)
 
-As in Continuum, F1 cycles through help pages in the box at the top left
-(controls and chat commands), then hides them. Our own wording; the keys
-shown are the player's own bindings. Only while in a zone. Pages: Flying,
-Items, Toggles and screens, Chat.
+As in Continuum, F1 cycles through help pages in the box at the top left,
+then hides them. Only while in a zone. **Changed 2026-11-29 (owner): the
+pages are Continuum's own default help** (8 pages: keyboard x2, Chat,
+Commands x4, Macros), transcribed from the owner's screenshots, with pink
+headings, yellow keys/commands and white text.
+
+## F2 stat box (owner, 2026-11-29)
+
+Continuum's roster: F2 cycles Names, Points, Point Sort, Team Sort, Full,
+Frequency, hidden. PgUp/PgDn move the red tick. Player count at the top
+left, view name at the right (green); your team yellow, others white,
+team headings red. Names cut to 12 letters, 20 rows shown. In the local
+test zone it lists only you. Hidden while an F1 page shows.
+
+## Developer read-out (owner, 2026-11-29)
+
+The speed/tile/keys text at the top left is not shown to players; only with
+the developer option `SSR_DEBUG_HUD=1`.
 
 ## Milestones
 
