@@ -1,6 +1,6 @@
 # The Hangar ("Hangar 18") — design
 
-Date: 2026-11-29. Owner: damageinc86. Status: waiting for the owner's approval.
+Date: 2026-11-29. Owner: damageinc86. Status: approved by the owner (2026-11-29); viewpoint changed by the owner the same day (see "Changes after approval").
 
 ## Intent
 
@@ -210,3 +210,18 @@ a faint neon outline; mouse hover highlights the same way.
   PNG layers under `assets/hangar/`), as long as each layer is a plain
   PNG the owner can repaint.
 - Landing animation timing and path.
+
+## Changes after approval (owner, 2026-11-29)
+
+- **View into the hangar**, not out: the camera stands at the open mouth
+  of the hangar looking in. Ships leave down the screen toward the viewer
+  (and out past the bottom edge) and land by rolling up the runway.
+- **Much more refined DOS pixel art**, Raptor's hangar as the main
+  reference (plus two loose style references): the room is rendered as a
+  small 3D scene and reduced to a DOS-style palette with ordered dithering
+  (`tools/hangar-art/`).
+- **Ships:** the owner allowed liberties for correct perspective. Each
+  parked ship is its own original top-down picture facing the viewer,
+  seen slightly from above (squashed), with a little body thickness and a
+  floor shadow. The roll pictures are not used.
+- The Nightwasp waits on a lift at the far end of the runway.

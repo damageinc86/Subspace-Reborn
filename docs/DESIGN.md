@@ -732,7 +732,7 @@ Until the server milestone, the local `World` plays the server's part
   (`FlaggerOnRadar`); these need other players, so they come with the
   server.
 
-## The hangar (owner's vision, 2026-11-29; being designed)
+## The hangar (owner's vision, 2026-11-29; built in v0.0.18)
 
 - **A still picture**, seen from the back of the hangar looking out through
   big open doors onto a runway (owner picked sketch "A"). DOS-era pixel
@@ -741,11 +741,21 @@ Until the server milestone, the local `World` plays the server's part
   animated work on the parked ships.
 - **Every ship has its own spot** on the runway. Coming back from play,
   the ship you were flying lands in its empty spot.
-- **Ships are never changed** except for angle and perspective. Source for
-  angled views: the original roll files (`wbroll.bm2` ... `shroll.bm2`,
-  400 frames of each ship turning, in the original Continuum graphics);
-  the large renders `lrg_*.jpg` and `SHIPS2.BMP` (owner's Images.zip) as a
-  guide for scale.
+- **Ships are never changed** except for angle and perspective (owner allowed
+  liberties for perspective): each parked ship is its own top-down picture
+  facing the viewer, squashed, with body thickness and a shadow. (The
+  original roll files, `wbroll.bm2` ... in Continuum's graphics, show ships
+  banking in flight and did not look parked; not used.)
+- **Built (v0.0.18):** design `docs/superpowers/specs/2026-11-29-hangar-design.md`,
+  plan `docs/superpowers/plans/2026-11-29-hangar.md`. Art made by
+  `tools/hangar-art/make_hangar.py` (a small 3D room rendered with numpy,
+  ordered-dithered to a DOS-style palette) into `assets/hangar/`; a
+  `hangar` folder next to the program overrides any picture or
+  `layout.txt`. The program opens in the hangar; Zones → "Local test zone
+  (SVS)" → the ship rolls out → join screen (Continuum style: ship with
+  engine trail among streaking stars, "Connecting to server",
+  "Downloading level: N%", "Entering arena") → the game; Esc → To Hangar
+  brings the ship home.
 - **Faint menu bar** in the hangar: Zones, Local VS. (LAN game), Options.
 - **Stations in the picture** (Raptor-style): hovering with the mouse, or
   cycling with the arrow keys together with the menu bar, shows each

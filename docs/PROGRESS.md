@@ -497,3 +497,30 @@ Next: the **Hangar** milestone (draw the grey, Raptor-inspired DOS-style
 hangar with the owner; hangar menu bar with Ships / Arenas / Zones /
 Create Zone / Local VS. (LAN, placeholder until networking)).
 - Owner played v0.0.17: flag pick-up sound and the win message work.
+
+## 2026-11-29 — Session 5, continued: the hangar (v0.0.18)
+
+Owner approved the hangar design (`docs/superpowers/specs/2026-11-29-hangar-design.md`)
+and plan (`docs/superpowers/plans/2026-11-29-hangar.md`), built inline.
+
+Done:
+- The program opens in **Hangar 18**: a still DOS-style picture looking
+  into the hangar (second draft after owner feedback: view inward, much
+  more refined art, Raptor as reference). Ships parked in numbered boxes
+  (own pictures facing you, perspective only), crew and robots moving,
+  six stations (names show on hover / arrow keys; Enter or click opens a
+  menu of future tools, "Coming soon."), faint bar Zones / Local VS.
+  ("Will be for LAN play.") / Options, Esc → "Quit game?".
+- Click a ship to pick it (its outline flashes slowly 3 times). Zones →
+  double-click or Enter on "Local test zone (SVS)": the ship rolls down
+  the runway toward you, then the join screen, then the game. To Hangar
+  brings the ship back up the runway into its spot.
+- Menu bar split into `BarState` (testable) and `MenuBar`.
+- Art tool: `tools/hangar-art/` (Python 3 + Pillow + numpy).
+
+Developer options added: `SSR_SCREEN=game|join` (start there; any of
+SSR_START, SSR_SHIP, SSR_CHAT, SSR_AUTOPILOT, SSR_MENU also starts in the
+game), `SSR_HANGAR_FOCUS=n` (arrow onto station n), `SSR_HANGAR_LANDING=1`.
+
+Next: owner's feedback on the hangar art; then the six stations one at a
+time (owner picks the order). The server milestone waits for the owner.
