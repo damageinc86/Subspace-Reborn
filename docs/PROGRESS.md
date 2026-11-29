@@ -446,3 +446,5 @@ Open questions:
 - Owner: the Zones list's lines didn't match the frame's. The flat lines
   drawn over the list are gone; the sample zones were removed from the
   picture instead (DESIGN "Look and menus").
+- v0.0.13: the Zones background keeps the art's specks (the first clean-up
+  had smoothed them away); new specks fill in where the sample text was.

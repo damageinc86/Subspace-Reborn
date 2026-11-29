@@ -552,7 +552,10 @@ Mockups in `docs/mockups/` (made by the owner in Photoshop):
   (`assets/ui/zones-frame.png`). Its sample zone lines were taken out of
   the picture itself (2026-11-29, owner: the flat lines drawn over them
   didn't match): text pixels were filled from the clean lines above and
-  below, keeping the art's shaded green lines everywhere.
+  below, keeping the art's shaded green lines everywhere, and the art's
+  "specks" (single teal-grey pixels on the green lines, about 1 in 280) are
+  kept, with new ones scattered at the same density and colours where the
+  text was (owner noticed they were missing, v0.0.13).
 - **Menu bar changes (owner, 2026-11-28, v0.0.11):** no "ESC+key" hints
   (the bar is centred without them); Esc opens Ships as before, whose list
   ends with "S = Spectator" and "Q = Quit Game" (Q quits). While the bar
