@@ -27,6 +27,7 @@
 //! `0..40`) is `rotation / 1000`.
 
 pub mod cfg;
+pub mod greens;
 pub mod map;
 pub mod player;
 pub mod prize;

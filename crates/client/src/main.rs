@@ -112,6 +112,16 @@ async fn main() {
         .filter(|i| (1..=ShipKind::ALL.len()).contains(i))
         .map_or(ShipKind::Warbird, |i| ShipKind::ALL[i - 1]);
     let mut game = Game::with(map, kind, dev.start);
+    // Greens: the server will send this seed; until then pick one.
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |d| d.as_millis() as i32);
+    // Developer option SSR_SEED=n: fixed green seed (screenshots).
+    let seed = std::env::var("SSR_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(seed);
+    game.world.greens.set_seed(seed);
     let mut menu = ui::MenuBar::new(
         ui::BitmapFont::new(&ui::tallfont()),
         load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid"),
@@ -209,6 +219,7 @@ async fn main() {
         draw_tiles(game.map(), &tiles_tex, cam, TileLayer::UnderShips);
         draw_objects(&game, &art, &object_tex, cam);
         combat::draw_bricks(&game, &art, &effect_tex, cam);
+        combat::draw_greens(&game, &art, &effect_tex, cam);
         effects.draw_exhaust(&art, &effect_tex, cam);
         effects.draw(&game, &art, &effect_tex, cam, false);
         combat::draw_weapons(&game, &art, &effect_tex, &ships_tex, &nightwasp_tex, cam);
@@ -224,7 +235,14 @@ async fn main() {
             || is_key_down(KeyCode::RightAlt)
             || std::env::var("SSR_FULLMAP").is_ok();
         let clock = chrono::Local::now().format("%-I:%M%P").to_string();
-        radar.draw(&menu.font, game.ship().pixel_pos(), full_map, &clock);
+        let marks = combat::radar_marks(&game, &art);
+        radar.draw(
+            &menu.font,
+            game.ship().pixel_pos(),
+            full_map,
+            &clock,
+            &marks,
+        );
         chat.draw(
             &menu.font,
             screen_height() - 32.0,
@@ -235,6 +253,11 @@ async fn main() {
         );
         menu.draw();
 
+        if std::env::var("SSR_SEED").is_ok() {
+            if let Some(g) = game.world.greens.list.first() {
+                eprintln!("green at {},{}", g.x, g.y);
+            }
+        }
         frame += 1;
         if let Some((path, at)) = &dev.screenshot {
             if frame >= *at {

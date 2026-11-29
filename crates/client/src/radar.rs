@@ -154,20 +154,25 @@ impl Radar {
 
     /// Draw the radar (full map while `full`), the ship's dot, and the clock
     /// and map square above it. `clock` is e.g. "3:31pm".
-    pub fn draw(&self, font: &BitmapFont, ship_px: (i64, i64), full: bool, clock: &str) {
+    /// `marks` are extra dots in world pixels with their colour (greens).
+    pub fn draw(
+        &self,
+        font: &BitmapFont,
+        ship_px: (i64, i64),
+        full: bool,
+        clock: &str,
+        marks: &[((i64, i64), Color)],
+    ) {
         let (bx, by) = (
             screen_width() - CORNER_INSET,
             screen_height() - CORNER_INSET - MENU_BAR_SPACE,
         );
-        let (top_left, dot) = if full {
+        // Where a world pixel lands: (x0 - ox + px * s, y0 - oy + py * s).
+        let (top_left, (ox, oy, s)) = if full {
             let Some((tex, dim)) = &self.full else { return };
             let (x0, y0) = (bx - *dim as f32, by - *dim as f32);
             draw_texture(tex, x0, y0, WHITE);
-            let s = *dim as f32 / 16384.0;
-            (
-                (x0, y0),
-                (x0 + ship_px.0 as f32 * s, y0 + ship_px.1 as f32 * s),
-            )
+            ((x0, y0), (0.0, 0.0, *dim as f32 / 16384.0))
         } else {
             let Some((tex, view, zoomed)) = &self.small else {
                 return;
@@ -184,15 +189,16 @@ impl Radar {
                     ..Default::default()
                 },
             );
-            let s = *zoomed as f32 / 16384.0;
+            ((x0, y0), (ox as f32, oy as f32, *zoomed as f32 / 16384.0))
+        };
+        let place = |px: i64, py: i64| {
             (
-                (x0, y0),
-                (
-                    x0 + ship_px.0 as f32 * s - ox as f32,
-                    y0 + ship_px.1 as f32 * s - oy as f32,
-                ),
+                top_left.0 + px as f32 * s - ox,
+                top_left.1 + py as f32 * s - oy,
             )
         };
+        let inside = |(x, y): (f32, f32)| x >= top_left.0 && x < bx && y >= top_left.1 && y < by;
+        let dot = place(ship_px.0, ship_px.1);
         // 1-pixel border around the radar.
         draw_rectangle_lines(
             top_left.0 - 1.0,
@@ -202,6 +208,13 @@ impl Radar {
             1.0,
             GRAY,
         );
+        // Marks (greens): 2 x 2 dots, as the reference.
+        for &((px, py), colour) in marks {
+            let p = place(px, py);
+            if inside(p) {
+                draw_rectangle(p.0.floor() - 1.0, p.1.floor() - 1.0, 2.0, 2.0, colour);
+            }
+        }
         // Our ship: a 2 x 2 dot.
         draw_rectangle(dot.0.floor() - 1.0, dot.1.floor() - 1.0, 2.0, 2.0, YELLOW);
         // Clock and map square, right-aligned above the radar.

@@ -311,3 +311,18 @@ Open questions:
 - Checked every sheet's rows: level and type (from prizes) choose both
   the picture and the sound. Screenshots `m4-exhaust.png`, `m4-rocket.png`,
   `m4-burst.png`. Developer options `SSR_AUTOPILOT=rocket` / `=burst`.
+
+### Session 3, continued: prizes on the map (v0.0.6)
+
+- Owner: no bullets or mines until `?prize all`. Checked: guns fire from
+  the start (L1, small red bullets, screenshot without prizes); SVS gives
+  most ships no bombs (`InitialBombs=0`), hence no mines, until greens.
+  Asked the owner whether bullets really didn't fire (key? Mac Ctrl?).
+- Greens built (`sim::greens`, world step 5): spawning, expiry, pickup,
+  bounty, warp prize, `PrizeTaken` event; client draws them, radar dots,
+  `prize` sound, green message. 90 sim tests, 121 in total.
+- SVS = one green per player: alone there is one green at a time.
+- Screenshot `docs/screenshots/m4-green-prize.png`.
+
+Next: owner tries v0.0.6; then Milestone 3 (server) or ship gravity,
+weapons on radar, death prizes.

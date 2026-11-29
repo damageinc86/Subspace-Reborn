@@ -217,6 +217,23 @@ impl Effects {
                 Event::Notice { player, text } if player == me => {
                     chat.add(Kind::Notice, "", &text);
                 }
+                Event::PrizeTaken {
+                    player,
+                    prize,
+                    negative,
+                    at_limit,
+                } if player == me => {
+                    sounds.play(Sfx::Prize);
+                    let text = prize.message(negative);
+                    if !text.is_empty() {
+                        let limit = match (at_limit, negative) {
+                            (true, false) => " MAX",
+                            (true, true) => " MIN",
+                            _ => "",
+                        };
+                        chat.add(Kind::Arena, "", &format!("{text}{limit}"));
+                    }
+                }
                 _ => {}
             }
         }
@@ -442,6 +459,31 @@ pub fn draw_bricks(game: &Game, art: &Art, tex: &[Texture2D], cam: (f32, f32)) {
         let frame = animation_frame(game.tick, 10, 100);
         draw_effect(art, tex, Effect::WarpPoint, frame, sx, sy);
     }
+}
+
+/// Greens on the map (animated, at their tile).
+pub fn draw_greens(game: &Game, art: &Art, tex: &[Texture2D], cam: (f32, f32)) {
+    let sheet = art.effect(Effect::Prizes);
+    let frame = animation_frame(game.tick, 10, 100);
+    for g in &game.world.greens.list {
+        let (sx, sy) = to_screen(cam, (g.x * 16) as f32, (g.y * 16) as f32);
+        draw_sub(&tex[eidx(Effect::Prizes)], sx, sy, sheet.frame_rect(frame));
+    }
+}
+
+/// Greens for the radar: their centres with the prize colour
+/// (`colors.bm2` row 23, cycling with the tick, as the reference).
+pub fn radar_marks(game: &Game, art: &Art) -> Vec<((i64, i64), Color)> {
+    let colours = &art.effect(Effect::Colors).image;
+    let width = colours.width.max(1) as u64;
+    let c = colours.get((game.tick % width) as u32, 23);
+    let colour = Color::from_rgba(c[0], c[1], c[2], 255);
+    game.world
+        .greens
+        .list
+        .iter()
+        .map(|g| ((g.x * 16 + 8, g.y * 16 + 8), colour))
+        .collect()
 }
 
 /// Weapons in flight (decoys are drawn as their owner's ship).

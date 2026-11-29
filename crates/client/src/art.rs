@@ -248,10 +248,14 @@ pub enum Effect {
     Exhaust,
     /// `rocket.bm2`: rocket flame, 26 frames.
     Rocket,
+    /// `prizes.bm2`: a green on the map, 10 frames over 100 ticks.
+    Prizes,
+    /// `colors.bm2`: radar colours, one row per kind, cycling across.
+    Colors,
 }
 
 impl Effect {
-    pub const ALL: [Effect; 23] = [
+    pub const ALL: [Effect; 25] = [
         Effect::EnergyFont,
         Effect::HealthBar,
         Effect::Gradient,
@@ -275,6 +279,8 @@ impl Effect {
         Effect::Shield,
         Effect::Exhaust,
         Effect::Rocket,
+        Effect::Prizes,
+        Effect::Colors,
     ];
 
     /// File name, built-in bytes and frame grid.
@@ -418,6 +424,18 @@ impl Effect {
                 13,
                 2,
             ),
+            Effect::Prizes => (
+                "prizes.bm2",
+                include_bytes!("../../../assets/graphics/prizes.bm2"),
+                10,
+                1,
+            ),
+            Effect::Colors => (
+                "colors.bm2",
+                include_bytes!("../../../assets/graphics/colors.bm2"),
+                1,
+                1,
+            ),
         }
     }
 }
@@ -482,8 +500,8 @@ impl Art {
                 let mut image = pick(folders, name, bytes)
                     .map(|(img, _)| img)
                     .unwrap_or_else(|| Rgba::new(columns, rows));
-                // The gradient is a colour table, not a picture.
-                if *e != Effect::Gradient {
+                // The gradient and colours are tables, not pictures.
+                if *e != Effect::Gradient && *e != Effect::Colors {
                     image.black_to_transparent();
                 }
                 Sheet {
@@ -707,6 +725,7 @@ mod tests {
         for e in Effect::ALL {
             let (name, bytes, cols, rows) = e.spec();
             if e != Effect::Gradient && e != Effect::HealthBar && e != Effect::EnergyFont {
+                // (These three are also bitmaps; checked for all below.)
                 assert_eq!(&bytes[..2], b"BM", "{name} is not a bitmap");
             }
             let img = decode(bytes).unwrap_or_else(|| panic!("{name}"));

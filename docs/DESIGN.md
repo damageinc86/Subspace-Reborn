@@ -241,11 +241,38 @@ start-up prizes), `trig.rs` (exact any-angle trigonometry). In `client`:
   (one random prize), `?prize all` (every weapon and item the ship may
   have), `?kill`, `?shutdown`, `?sound`. Developer option
   `SSR_AUTOPILOT=bombs` fires bombs for screenshots.
-- **Not yet:** ship gravity near wormholes (bombs have it), green prizes
-  on the map (phase 5), bounty and kill rewards (server), turrets/attach,
+- **Not yet:** ship gravity near wormholes (bombs have it), death prizes
+  and bounty/kill rewards (server), turrets/attach,
   flags, powerball, weapons on the radar, camera shake from bombs, the
   antiwarp radar-visibility check (any enemy in range counts).
   Screenshots: `docs/screenshots/m4-*.png`.
+
+### Phase 5 built (2026-11-28): prizes on the map
+
+`sim::greens` (rules from plushmonkey's nullspace, cross-checked with
+nullspace-rs `PrizeManager`): every `PrizeDelay` ticks (SVS 3 s)
+`PrizeHideCount` (30) spots are tried in a square around the map centre
+`MinimumVirtual + UpgradeVirtual x players` tiles wide (SVS 262 for one
+player); a green is placed on an empty tile while there are fewer than
+`PrizeFactor x players / 1000` (SVS: **one per player**), lasting
+`PrizeMinExist`-`PrizeMaxExist` ticks (40-80 s), its prize from
+`[PrizeWeight]` with one in `PrizeNegativeFactor` bad. Touching it gives
+the prize (Warp moves you to a start spot), +1 bounty, the `prize` sound
+and the prize message in green (`MAX`/`MIN` at the limit). Greens show on
+the radar as 2 x 2 dots in the prize colour (`colors.bm2` row 23).
+
+The seed normally comes from the server, the same for everyone; until
+Milestone 3 the client picks one at start-up (`SSR_SEED=n` fixes it for
+screenshots). Not yet: death prizes (`DeathPrizeTime`, server-sent).
+
+Note for the owner: SVS gives one green per player in the arena, so
+alone there is only ever one green at a time; with 20 players there are
+20. The game-mode editor will be able to change `PrizeFactor`.
+
+**Starting weapons (checked 2026-11-28, owner asked):** SVS ships start
+with `InitialGuns` (L1 for most; Terrier L2) and `InitialBombs` 0, except
+Leviathan and Weasel (L1). No bombs means no mines either (mines are
+bombs). Bombs come from greens, as in SVS. `InitialBounty` is 0 for all.
 
 ### Code from other projects (licences, 2026-11-28)
 

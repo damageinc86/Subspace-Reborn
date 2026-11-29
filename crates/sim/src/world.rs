@@ -18,6 +18,7 @@
 //! 4. each player's controls, then firing; new weapons appear at the ship
 //!    (rounded to a pixel) and first move next tick.
 
+use crate::greens::{Collector, Greens};
 use crate::map::{Brick, TileMap};
 use crate::player::Player;
 use crate::prize::{apply_prize, Prize, PRIZE_COUNT};
@@ -77,6 +78,13 @@ pub enum Event {
         player: u16,
         text: String,
     },
+    /// A player picked up a green.
+    PrizeTaken {
+        player: u16,
+        prize: Prize,
+        negative: bool,
+        at_limit: bool,
+    },
 }
 
 pub struct World {
@@ -86,6 +94,8 @@ pub struct World {
     pub ships: [ShipSettings; 9],
     pub players: Vec<Player>,
     pub weapons: Weapons,
+    /// Prizes on the map (none until a seed is set: `greens.set_seed`).
+    pub greens: Greens,
     pub tick: u32,
     /// What happened during the last tick.
     pub events: Vec<Event>,
@@ -100,6 +110,7 @@ impl World {
             ships: ShipKind::ALL.map(ShipSettings::svs),
             players: Vec::new(),
             weapons: Weapons::default(),
+            greens: Greens::default(),
             tick: 0,
             events: Vec::new(),
         }
@@ -217,6 +228,23 @@ impl World {
                 );
                 self.events.push(Event::Fired { player: id, kind });
             }
+        }
+
+        // 5. Greens: pickups, expiry, spawning.
+        let collectors: Vec<Collector> = self
+            .players
+            .iter()
+            .filter(|p| p.in_game && !p.is_dead())
+            .map(|p| Collector {
+                id: p.id,
+                x: p.ship.x,
+                y: p.ship.y,
+                radius: self.ships[p.kind.index()].radius_pixels(),
+            })
+            .collect();
+        let taken = self.greens.tick(&collectors, &self.arena, &self.map, count);
+        for (player, id) in taken {
+            self.take_prize(player as usize, id);
         }
     }
 
@@ -550,6 +578,42 @@ impl World {
         sh.energy -= cost as u32;
         set_cooldowns(sh);
         Some(kind)
+    }
+
+    /// Player `i` picks up prize `id`: its effect, one more bounty, and the
+    /// Warp prize moves the ship to a start position.
+    pub fn take_prize(&mut self, i: usize, id: i32) {
+        let s = self.settings_of(i);
+        let arena = self.arena;
+        let tick = self.tick;
+        let p = &mut self.players[i];
+        let Some(r) = apply_prize(&s, &arena, &mut p.ship, tick, id) else {
+            return;
+        };
+        p.ship.bounty = p.ship.bounty.wrapping_add(1);
+        if r.prize == Prize::Warp && !r.negative {
+            let count = self.players.len() as u32;
+            let (tx, ty) = spawn_tile(
+                &self.arena,
+                &self.map,
+                s.radius_pixels(),
+                self.players[i].frequency,
+                count,
+                tick as i32,
+            );
+            let p = &mut self.players[i];
+            p.ship.x = tx * UNITS_PER_TILE;
+            p.ship.y = ty * UNITS_PER_TILE;
+            p.ship.vx = 0;
+            p.ship.vy = 0;
+            p.flash();
+        }
+        self.events.push(Event::PrizeTaken {
+            player: i as u16,
+            prize: r.prize,
+            negative: r.negative,
+            at_limit: r.at_limit,
+        });
     }
 
     /// The warp key: to the portal if one is set (free), otherwise to a
@@ -1061,6 +1125,30 @@ mod tests {
         let b = w.map.bricks[0];
         assert!(!w.map.is_solid_for(b.x, b.y, 0));
         assert!(w.map.is_solid_for(b.x, b.y, 1));
+    }
+
+    #[test]
+    fn greens_appear_and_are_picked_up() {
+        let mut w = world();
+        w.greens.set_seed(7);
+        for _ in 0..301 {
+            w.step(&[Input::NONE]);
+        }
+        assert_eq!(w.greens.list.len(), 1);
+        // Put the ship on the green.
+        let g = w.greens.list[0];
+        w.players[0].ship.x = g.x * UNITS_PER_TILE + 8000;
+        w.players[0].ship.y = g.y * UNITS_PER_TILE + 8000;
+        w.players[0].ship.vx = 0;
+        w.players[0].ship.vy = 0;
+        let bounty = w.players[0].ship.bounty;
+        w.step(&[Input::NONE]);
+        assert!(w
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::PrizeTaken { player: 0, .. })));
+        assert_eq!(w.players[0].ship.bounty, bounty + 1);
+        assert!(w.greens.list.iter().all(|x| (x.x, x.y) != (g.x, g.y)));
     }
 
     #[test]

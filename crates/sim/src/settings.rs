@@ -464,6 +464,18 @@ pub struct ArenaWeapons {
     pub brick_span: i16,
     /// `[PrizeWeight]` in prize order (Recharge = `QuickCharge` ... Portal).
     pub prize_weights: [u8; 28],
+    /// Greens on the map (`[Prize]`): how many per player (1000 = one),
+    /// ticks between spawn rounds, spots tried per round, the spawn square
+    /// (`MinimumVirtual` + `UpgradeVirtual` per player, in tiles) and how
+    /// long a green lasts (ticks, between min and max).
+    pub prize_factor: i16,
+    pub prize_delay: i16,
+    pub prize_hide_count: u8,
+    pub minimum_virtual: i16,
+    pub upgrade_virtual: i16,
+    pub prize_min_exist: i16,
+    pub prize_max_exist: i16,
+    pub death_prize_time: i16,
 }
 
 /// `[PrizeWeight]` key names, in prize-id order (id = index + 1).
@@ -541,6 +553,14 @@ impl ArenaWeapons {
             antiwarp_settle_delay: byte("Misc", "AntiWarpSettleDelay"),
             brick_span: i("Brick", "BrickSpan"),
             prize_weights: PRIZE_WEIGHT_KEYS.map(|k| byte("PrizeWeight", k)),
+            prize_factor: i("Prize", "PrizeFactor"),
+            prize_delay: i("Prize", "PrizeDelay"),
+            prize_hide_count: byte("Prize", "PrizeHideCount"),
+            minimum_virtual: i("Prize", "MinimumVirtual"),
+            upgrade_virtual: i("Prize", "UpgradeVirtual"),
+            prize_min_exist: i("Prize", "PrizeMinExist"),
+            prize_max_exist: i("Prize", "PrizeMaxExist"),
+            death_prize_time: i("Prize", "DeathPrizeTime"),
         }
     }
 }
@@ -712,6 +732,12 @@ mod tests {
         // [PrizeWeight] QuickCharge=80 ... MultiPrize=20, in prize order.
         assert_eq!(a.prize_weights[0], 80);
         assert_eq!(a.prize_weights[24], 20);
+        assert_eq!(
+            (a.prize_factor, a.prize_delay, a.prize_hide_count),
+            (1000, 300, 30)
+        );
+        assert_eq!((a.minimum_virtual, a.upgrade_virtual), (256, 6));
+        assert_eq!((a.prize_min_exist, a.prize_max_exist), (4000, 8000));
     }
 
     #[test]
