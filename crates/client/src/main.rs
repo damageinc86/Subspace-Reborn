@@ -385,6 +385,7 @@ async fn main() {
             &menu.font,
             game.ship().pixel_pos(),
             full_map,
+            options.radar_fade as f32 / 100.0,
             &clock,
             &marks,
         );

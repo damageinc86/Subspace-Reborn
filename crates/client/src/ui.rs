@@ -64,6 +64,11 @@ impl BitmapFont {
 
     /// Draw `text` with its top-left corner at (x, y).
     pub fn draw(&self, text: &str, x: f32, y: f32, colour: TextColour) {
+        self.draw_faded(text, x, y, colour, 1.0);
+    }
+
+    /// The same, see-through (`alpha` 0.0-1.0).
+    pub fn draw_faded(&self, text: &str, x: f32, y: f32, colour: TextColour, alpha: f32) {
         let band = colour as u32 * 2;
         for (i, ch) in text.chars().enumerate() {
             let c = ch as u32;
@@ -76,7 +81,7 @@ impl BitmapFont {
                 &self.texture,
                 (x + i as f32 * Self::W).round(),
                 y.round(),
-                WHITE,
+                Color::new(1.0, 1.0, 1.0, alpha),
                 DrawTextureParams {
                     source: Some(Rect::new(
                         col as f32 * Self::W,
@@ -284,6 +289,11 @@ impl MenuBar {
                 } else {
                     (i + n - 1) % n
                 };
+                if SLOTS[i].menu == Menu::Options {
+                    // Options opens its window like the others open.
+                    self.open = None;
+                    return Some(Action::OpenSettings);
+                }
                 self.open_menu(SLOTS[i].menu);
             }
             const SHIP_KEYS: [KeyCode; 9] = [

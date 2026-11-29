@@ -745,6 +745,8 @@ pub struct Options {
     /// How bright the map is (percent, 100 = the original pictures; a
     /// little darker makes the light effects stand out).
     pub map_brightness: u32,
+    /// How see-through the big radar (held Alt) is, percent (0 = solid).
+    pub radar_fade: u32,
     // HUD
     pub hud_size: u32,
     pub radar_size: u32,
@@ -773,6 +775,7 @@ impl Default for Options {
             screen_shake: 100,
             lighting: 50,
             map_brightness: 80,
+            radar_fade: 0,
             hud_size: 100,
             radar_size: 100,
             radar_zoom: 100,
@@ -862,6 +865,7 @@ impl Options {
                 s("ScreenShake", self.screen_shake.to_string()),
                 s("Lighting", self.lighting.to_string()),
                 s("MapBrightness", self.map_brightness.to_string()),
+                s("BigRadarFade", self.radar_fade.to_string()),
             ],
         );
         section(
@@ -963,6 +967,7 @@ impl Options {
             screen_shake: num("video", "ScreenShake", None, 0, 100, d.screen_shake),
             lighting: num("video", "Lighting", None, 0, 100, d.lighting),
             map_brightness: num("video", "MapBrightness", None, 40, 100, d.map_brightness),
+            radar_fade: num("video", "BigRadarFade", None, 0, 90, d.radar_fade),
             hud_size: num("hud", "HudSize", Some(&HUD_SIZES), 0, 1000, d.hud_size),
             radar_size: num(
                 "hud",
@@ -1112,6 +1117,7 @@ mod tests {
             screen_shake: 35,
             lighting: 80,
             map_brightness: 65,
+            radar_fade: 40,
             ..Default::default()
         };
         o.keys[Action::Thor.index()] = vec![KeyBind::parse("Ctrl+=").unwrap()];

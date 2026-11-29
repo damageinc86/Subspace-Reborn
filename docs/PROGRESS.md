@@ -448,3 +448,5 @@ Open questions:
   picture instead (DESIGN "Look and menus").
 - v0.0.13: the Zones background keeps the art's specks (the first clean-up
   had smoothed them away); new specks fill in where the sample text was.
+- v0.0.14: big radar fade setting, sector grid and names on the big radar,
+  arrowing onto Options opens Settings (DESIGN "Look and menus").

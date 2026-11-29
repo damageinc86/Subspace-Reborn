@@ -571,6 +571,14 @@ Mockups in `docs/mockups/` (made by the owner in Photoshop):
   solid so chat doesn't show through. Labels are centred (they were
   measured at a different size than drawn). Settings shows just "Settings
   saved." after Ctrl+S.
+- **Big radar (owner, 2026-11-29, v0.0.14):** Settings > Video > Big
+  radar fade (0-90%, default 0 = solid) makes the Alt map see-through. The
+  big radar shows the 20 x 20 map squares: a small cross where squares
+  meet (so each square's corners show) and each square's name ("N10") in
+  its middle, faint green, the ship's own square in white. Names are left
+  out when a square is under 30 pixels (small windows / large HUD size).
+  Arrowing onto Options on the menu bar now opens the Settings window, as
+  the other menus open.
 - **Map brightness (owner, 2026-11-28):** Settings > Video > Map
   brightness (40-100%, default 80%) dims tiles and map objects slightly so
   the light effects stand out; 100% is the original. The light on the walls

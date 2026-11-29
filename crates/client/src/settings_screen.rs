@@ -109,6 +109,7 @@ pub enum Setting {
     ScreenShake,
     Lighting,
     MapBrightness,
+    RadarFade,
     HudSize,
     RadarSize,
     RadarZoom,
@@ -130,6 +131,7 @@ impl Setting {
             Setting::ScreenShake => "Screen shake",
             Setting::Lighting => "Light effects",
             Setting::MapBrightness => "Map brightness",
+            Setting::RadarFade => "Big radar fade",
             Setting::HudSize => "HUD size",
             Setting::RadarSize => "Radar size",
             Setting::RadarZoom => "Radar zoom",
@@ -183,6 +185,7 @@ impl Setting {
             Setting::ScreenShake => "How hard the view shakes when a bomb hits you: 100% as the original, 0% not at all.".into(),
             Setting::Lighting => "Weapons, trails and explosions glow in their own colour and light up the walls they pass. 0% is off, the original look.".into(),
             Setting::MapBrightness => "How bright the walls and map pictures are. A little darker makes the light effects stand out; 100% is the original.".into(),
+            Setting::RadarFade => format!("How see-through the big radar is while you hold {}: 0% is solid, more lets the game show through.", first_key(Action::BigRadar)),
         }
     }
 
@@ -217,6 +220,7 @@ impl Setting {
             Setting::VoiceVolume => o.voice_volume.to_string(),
             Setting::ScreenShake => format!("{}%", o.screen_shake),
             Setting::MapBrightness => format!("{}%", o.map_brightness),
+            Setting::RadarFade => format!("{}%", o.radar_fade),
             Setting::Lighting => match o.lighting {
                 0 => "Off".to_owned(),
                 n => format!("{n}%"),
@@ -263,6 +267,7 @@ impl Setting {
             Setting::ScreenShake => o.screen_shake = stepped(o.screen_shake, 0, 100, 5),
             Setting::Lighting => o.lighting = stepped(o.lighting, 0, 100, 5),
             Setting::MapBrightness => o.map_brightness = stepped(o.map_brightness, 40, 100, 5),
+            Setting::RadarFade => o.radar_fade = stepped(o.radar_fade, 0, 90, 10),
         }
     }
 }
@@ -288,6 +293,7 @@ fn lines(section: Section, o: &Options) -> Vec<Line> {
             ScreenShake,
             Lighting,
             MapBrightness,
+            RadarFade,
         ]),
         Section::Hud => settings(&[
             HudSize, RadarSize, RadarZoom, Names, ChatLines, NameColumn, FrameRate,
