@@ -132,6 +132,23 @@ behind the menu entries come in later milestones.
 - No new sounds this milestone (Claude's call): the hangar is quiet
   except for the landing ship's engine, reusing the game's own sounds.
 
+### Choosing a ship and leaving for a zone (owner, 2026-11-29)
+
+- Parked ships are **mouse-only**: click one to pick it. Ships are not in
+  the arrow-key loop. Until a ship is clicked, the picked ship is the one
+  last flown (Warbird the first time), so keyboard and gamepad players
+  still fly their last ship.
+- The picked ship's outline flashes slowly a few times as a thin pixel
+  line.
+- A faint marking painted on the runway reads **SELECT SHIP WHEN READY**.
+- The Zones list includes the **local test zone** (the SVS map used so far).
+- Choosing a zone: the picked ship rolls along the runway and flies out
+  through the doors; then a loading screen like Continuum's: stars moving
+  past as if travelling, with lines showing the zone's files downloading
+  with percentages (for the local zone: its map and settings), plus engine
+  trails (details being settled with the owner). When loading ends, the
+  game starts in that ship.
+
 ### Starting
 
 - The program now opens in the hangar instead of straight in a game
