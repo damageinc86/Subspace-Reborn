@@ -2,3 +2,4 @@
 //! (design: docs/superpowers/specs/2026-11-29-hangar-design.md).
 
 pub mod layout;
+pub mod logic;
