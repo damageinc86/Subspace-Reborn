@@ -288,6 +288,8 @@ async fn main() {
                 "",
                 "The Hangar (Hangar 18) is coming in a later milestone.",
             ),
+            // Wired with the hangar's screen flow.
+            Some(ui::Action::EnterZone(_) | ui::Action::OpenLocalVs) => {}
             None => {}
         }
         chat.update(
