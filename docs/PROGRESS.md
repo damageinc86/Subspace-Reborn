@@ -237,3 +237,17 @@ Open questions:
   GUN1-3 sounds). `ALARM`/`HUM` purpose still unknown.
 - Owner moved to ascending versions: this build is v0.0.2 (`Cargo.toml`
   updated; DESIGN "Releases").
+
+### Session 3, continued: sound fixes after the owner tried v0.0.2
+
+- Owner heard no explosion on `?kill`: fixed (the ship died before the
+  "was it alive" check, so the explosion never registered).
+- Found plushmonkey's C nullspace (MIT), which has the full sound system;
+  now the sound reference (DESIGN "Sound"). It has no engine sound, and the
+  owner remembers flying as silent, so the afterburner `THRUST` loop was
+  removed. Added `BOUNCE` on hard wall hits (3 tiles/s, as nullspace);
+  `Ship.bounced` flag in sim.
+- New chat test command `?sound` / `?sound NAME` to hear any sound.
+- 78 tests. Next build: v0.0.3.
+- Ask owner: the complete Continuum `sound` folder (GUN4, BOMB4, EBOMB4,
+  MINE1-4, THOR, FLAG are missing from ours).

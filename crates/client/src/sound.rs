@@ -11,7 +11,7 @@
 //! built-in sound is used instead. With no sound device the game simply
 //! runs silently (the library opens the device on its own thread).
 
-use macroquad::audio::{load_sound_from_bytes, play_sound, stop_sound, PlaySoundParams, Sound};
+use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams, Sound};
 use std::path::PathBuf;
 
 /// Every original sound, by file name.
@@ -251,16 +251,13 @@ fn replacement(folders: &[PathBuf], sfx: Sfx) -> Option<Pcm> {
 /// The loaded sounds.
 pub struct Sounds {
     loaded: Vec<(Sfx, Sound)>,
-    /// Sounds currently playing in a loop.
-    looping: Vec<Sfx>,
     /// 0.0 to 1.0.
     pub volume: f32,
-    /// Developer option SSR_NO_SOUND: load nothing (screenshots, tests).
-    enabled: bool,
 }
 
 impl Sounds {
     pub async fn load() -> Self {
+        // Developer option SSR_NO_SOUND: load nothing.
         let enabled = std::env::var("SSR_NO_SOUND").is_err();
         let mut loaded = Vec::new();
         if enabled {
@@ -275,9 +272,7 @@ impl Sounds {
         }
         Self {
             loaded,
-            looping: Vec::new(),
             volume: 1.0,
-            enabled,
         }
     }
 
@@ -295,28 +290,6 @@ impl Sounds {
                     volume: self.volume,
                 },
             );
-        }
-    }
-
-    /// Keep `sfx` playing in a loop while `on` is true (call every frame).
-    pub fn hold(&mut self, sfx: Sfx, on: bool) {
-        let playing = self.looping.contains(&sfx);
-        if on == playing || !self.enabled {
-            return;
-        }
-        let Some(sound) = self.get(sfx) else { return };
-        if on {
-            play_sound(
-                sound,
-                PlaySoundParams {
-                    looped: true,
-                    volume: self.volume,
-                },
-            );
-            self.looping.push(sfx);
-        } else {
-            stop_sound(sound);
-            self.looping.retain(|s| *s != sfx);
         }
     }
 }

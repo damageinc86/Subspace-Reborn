@@ -230,14 +230,29 @@ the built-in sound used. With no sound device the game runs silently.
 Linux builds need the ALSA headers (`libasound2-dev`, added to the GitHub
 workflows); Windows and macOS need nothing.
 
-Which sound plays when (no reference client has sound, so these come from
-the owner's memory of Continuum):
-- ship explodes: `EXPLODE1` (owner confirmed);
-- afterburner: `THRUST`, looping while it is on (owner confirmed);
-- ship appearing after death: silent (owner confirmed);
-- `ALARM` and `HUM`: purpose unknown, unused for now.
-Weapon, prize and item sounds get wired as those are built (names in
-`assets/sounds/README.md`); ask the owner when unsure.
+Which sound plays when: **plushmonkey's C nullspace**
+(github.com/plushmonkey/nullspace, MIT; `Sound.h/.cpp`, `Game.cpp`,
+`PlayerManager.cpp`, `WeaponManager.cpp`, `ShipController.cpp`) is the
+reference; nullspace-rs and zero have no sound. Its rules:
+- ship explodes: `EXPLODE1`, quieter with distance (volume
+  `1 - distance / radius`, radius = half the screen's larger side in tiles);
+- wall bounce: `BOUNCE` when a ship bounces off a wall still moving at 3
+  tiles/s or more (= 480 in the original speed unit);
+- **flying is silent**, with or without the afterburner (nullspace has no
+  engine sound; the owner remembers it silent too). Two recent remakes
+  (zubspace, MIT; oss-client, GPL, facts only) loop `THRUST` and a
+  reverse-thrust `REV.WA2` (not in our set) while thrusting; not followed;
+- respawning after death is silent; `WARP` is for the warp item and
+  portals; guns `GUN1-4`, bombs `BOMB1-4`/`EBOMB1-4` (EMP), mines
+  `MINE1-4`, `REPEL`, `DECOY`, `BURST`, `THOR`, toggles (`MULTION`,
+  `MULTIOFF`, `STEALTH`, `CLOAK`, `XRADAR`, `ANTIWARP`, `OFF`), `PRIZE`,
+  `EXPLODE0` (bullet), `EXPLODE2` (bomb), `EBOMBEX`, `FLAG`, `WARPPNT`
+  (portal) for later phases. Files we lack: `GUN4`, `BOMB4`, `EBOMB4`,
+  `MINE1-4`, `THOR`, `FLAG` (ask the owner for the full `sound` folder);
+- `THRUST`, `HUM`, `ALARM`, `ROCKET1-2`, `WALL`: not used by nullspace;
+  zubspace uses `ALARM` as a low-energy alarm (unconfirmed).
+- Chat test command `?sound` lists the sounds and `?sound NAME` plays one,
+  so the owner can check them by ear.
 
 ## Graphics files
 
@@ -413,6 +428,11 @@ Links supplied by the owner (2026-11-28):
 - ASSS: https://bitbucket.org/jowie/asss/src/master/
 - nullspace-rs (Rust client, integer physics): https://github.com/plushmonkey/nullspace-rs
 - zero (C++ client/bot): https://github.com/plushmonkey/zero
+- nullspace (C/C++ client by the same author, MIT, has the sound system):
+  https://github.com/plushmonkey/nullspace (found 2026-11-28)
+- Recent remakes, for cross-checks only: zubspace (Rust/macroquad, MIT)
+  https://github.com/pkieltyka/zubspace and oss-client (Rust, GPL: facts
+  only, never copied) https://github.com/DangerMouseUK/oss-client
 - subspace-continuum: https://bitbucket.org/roxxkatt/subspace-continuum/src/master/
 
 Bitbucket refuses automated access from Claude's workspace, so the two
@@ -500,8 +520,8 @@ Also reviewed (2026-11-28, session 2):
   Useful later: `core/balls.c` (server-side powerball movement, Milestone 4),
   `packets/` (Milestone 3), `funky/autoturret.c` (bots, Milestone 7).
 
-**Every session:** clone nullspace-rs and zero from GitHub (public) and
-use them for every system. The owner's zips (ASSS, subspace-continuum,
+**Every session:** clone nullspace-rs, zero and nullspace (C) from GitHub
+(public) and use them for every system. The owner's zips (ASSS, subspace-continuum,
 Stellar Frontier, graphics/sound archives, Continuum folder) are not kept
 in Claude's workspace between chats; ask the owner to re-attach the ones a
 task needs (e.g. ASSS for prize and damage rules in phases 2-5) rather than

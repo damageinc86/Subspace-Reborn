@@ -83,8 +83,11 @@ pub struct Ship {
     /// Whether the ship's centre is on a safe-zone tile.
     pub safe: bool,
     /// Whether the afterburner was on during the last tick (for the
-    /// exhaust and sound).
+    /// exhaust).
     pub afterburner: bool,
+    /// Whether the ship bounced off a wall during the last tick's move (for
+    /// the bounce sound).
+    pub bounced: bool,
 }
 
 impl Ship {
@@ -106,6 +109,7 @@ impl Ship {
             shutdown_ticks: 0,
             safe: false,
             afterburner: false,
+            bounced: false,
         };
         ship.reset(settings);
         ship
@@ -167,8 +171,9 @@ impl Ship {
     pub fn integrate(&mut self, settings: &ShipSettings, arena: &ArenaSettings, map: &TileMap) {
         let radius = settings.radius_pixels();
         let bounce = arena.effective_bounce_factor();
-        move_axis(self, Axis::X, radius, bounce, map);
-        move_axis(self, Axis::Y, radius, bounce, map);
+        let bx = move_axis(self, Axis::X, radius, bounce, map);
+        let by = move_axis(self, Axis::Y, radius, bounce, map);
+        self.bounced = bx || by;
         self.safe = self.tile(map) == TILE_SAFE;
     }
 
@@ -282,8 +287,9 @@ enum Axis {
 
 /// Move along one axis. If the leading edge of the ship lands in a solid
 /// tile, the move is undone, velocity on this axis is reversed, and both
-/// components are multiplied by `16 / BounceFactor` (truncating).
-fn move_axis(ship: &mut Ship, axis: Axis, radius: i64, bounce: i64, map: &TileMap) {
+/// components are multiplied by `16 / BounceFactor` (truncating). Returns
+/// whether it bounced.
+fn move_axis(ship: &mut Ship, axis: Axis, radius: i64, bounce: i64, map: &TileMap) -> bool {
     let (pos, vel, other) = match axis {
         Axis::X => (ship.x, ship.vx, ship.y),
         Axis::Y => (ship.y, ship.vy, ship.x),
@@ -319,6 +325,7 @@ fn move_axis(ship: &mut Ship, axis: Axis, radius: i64, bounce: i64, map: &TileMa
             Axis::Y => ship.y = new_pos,
         }
     }
+    collided
 }
 
 #[cfg(test)]
@@ -877,5 +884,22 @@ mod tests {
         ship.x += 16 * PX;
         run(&mut ship, NONE, 1, &s, &map);
         assert!(!ship.safe);
+    }
+
+    #[test]
+    fn bounced_flag_marks_the_bounce_tick_only() {
+        let s = settings();
+        let map = wall_column(520);
+        let mut ship = Ship::spawn(&s, 8300, CENTER);
+        ship.vx = 1000;
+        let mut flags = Vec::new();
+        for _ in 0..16 {
+            let before = ship.vx;
+            run(&mut ship, NONE, 1, &s, &map);
+            flags.push(ship.bounced);
+            // Set exactly on the tick the ship turns around.
+            assert_eq!(ship.bounced, before > 0 && ship.vx < 0);
+        }
+        assert_eq!(flags.iter().filter(|&&b| b).count(), 1);
     }
 }

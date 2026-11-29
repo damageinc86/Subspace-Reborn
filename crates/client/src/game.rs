@@ -6,6 +6,11 @@ use sim::settings::{ArenaSettings, ShipKind, ShipSettings};
 use sim::ship::{Input, Ship};
 use sim::{UNITS_PER_PIXEL, UNITS_PER_TILE};
 
+/// Slowest speed after a wall bounce that still makes the bounce sound:
+/// 3 tiles per second (nullspace C client, `kBounceSoundThreshold`), which
+/// is 480 in the original speed unit (pixels per 10 s).
+pub const BOUNCE_SOUND_SPEED: i64 = 3 * 16 * 10;
+
 /// Seconds per simulation tick.
 pub const TICK_SECONDS: f64 = 0.01;
 /// Never run more than this many ticks in one frame (after a long pause the
@@ -19,6 +24,9 @@ pub struct Game {
     pub ships: [ShipSettings; 9],
     pub player: Player,
     pub tick: u64,
+    /// Set when the ship hit a wall hard enough for the bounce sound;
+    /// the caller plays it and clears this.
+    pub bounce_sound: bool,
     accumulator: f64,
 }
 
@@ -40,6 +48,7 @@ impl Game {
             ships,
             player,
             tick: 0,
+            bounce_sound: false,
             accumulator: 0.0,
         };
         // The ship appears on the first tick.
@@ -76,6 +85,13 @@ impl Game {
             self.tick as u32,
             1,
         );
+        let ship = &self.player.ship;
+        if self.player.in_game && ship.bounced {
+            let speed_sq = ship.vx * ship.vx + ship.vy * ship.vy;
+            if speed_sq >= BOUNCE_SOUND_SPEED * BOUNCE_SOUND_SPEED {
+                self.bounce_sound = true;
+            }
+        }
         self.tick += 1;
     }
 
@@ -156,6 +172,36 @@ mod tests {
         let mut g = svs_game();
         assert_eq!(g.advance(5.0, Input::default()), MAX_TICKS_PER_FRAME);
         assert_eq!(g.advance(0.0, Input::default()), 0);
+    }
+
+    #[test]
+    fn hard_wall_hits_ask_for_the_bounce_sound() {
+        let mut g = svs_game();
+        // Fly straight up at full speed until hitting something.
+        let up = Input {
+            forward: true,
+            ..Input::default()
+        };
+        let mut ticks = 0;
+        while !g.bounce_sound && ticks < 3000 {
+            g.run_tick(up);
+            ticks += 1;
+        }
+        assert!(g.bounce_sound, "never hit a wall");
+        // A slow touch makes no sound.
+        g.bounce_sound = false;
+        g.player.ship.vx = 0;
+        g.player.ship.vy = -100;
+        let mut touched = false;
+        for _ in 0..3000 {
+            g.run_tick(Input::default());
+            if g.player.ship.bounced {
+                touched = true;
+                break;
+            }
+        }
+        assert!(touched);
+        assert!(!g.bounce_sound);
     }
 
     #[test]

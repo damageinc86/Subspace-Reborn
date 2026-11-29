@@ -149,6 +149,9 @@ async fn main() {
         }
         // Keys that belong to the menus this frame (including the one that
         // closes them, e.g. a ship number) must not also reach chat.
+        // Remembered before anything this frame can kill the ship (a test
+        // command, or the ticks below), so its explosion sound plays.
+        let was_dead = game.player.is_dead();
         let menu_had_keyboard = menu.selectable();
         match menu.update() {
             Some(ui::Action::ChangeShip(kind)) => game.change_ship(kind),
@@ -161,7 +164,7 @@ async fn main() {
         }
         chat.update(!menu_had_keyboard && !menu.selectable(), "You");
         for command in std::mem::take(&mut chat.local_commands) {
-            test_command(&mut game, &mut chat, &command);
+            test_command(&mut game, &mut chat, &sounds, &command);
         }
 
         // Physics at exactly 100 ticks per second.
@@ -170,9 +173,8 @@ async fn main() {
         } else {
             get_frame_time() as f64
         };
-        let was_dead = game.player.is_dead();
         game.advance(dt, input);
-        play_sounds(&game, &mut sounds, was_dead);
+        play_sounds(&mut game, &mut sounds, was_dead);
 
         // Picture.
         clear_background(BLACK);
@@ -225,24 +227,67 @@ fn autopilot(tick: u64) -> Input {
 }
 
 /// Sounds for what happened during this frame's ticks.
-fn play_sounds(game: &Game, sounds: &mut sound::Sounds, was_dead: bool) {
+fn play_sounds(game: &mut Game, sounds: &mut sound::Sounds, was_dead: bool) {
     use sound::Sfx;
     let p = &game.player;
     // Ship explosion (owner confirmed EXPLODE1, 2026-11-28).
     if p.is_dead() && !was_dead {
         sounds.play(Sfx::Explode1);
     }
-    // Afterburner: THRUST loops while it is on (owner's memory of
-    // Continuum, 2026-11-28). The ship appearing after death is silent.
-    sounds.hold(Sfx::Thrust, p.in_game && !p.is_dead() && p.ship.afterburner);
+    // Wall bounce, as in plushmonkey's C nullspace (only hard hits).
+    if game.bounce_sound {
+        game.bounce_sound = false;
+        sounds.play(Sfx::Bounce);
+    }
+    // Flying, with or without the afterburner, is silent, and so is the
+    // ship appearing after death (owner's memory + nullspace C, which has
+    // no engine sound).
 }
 
 /// Temporary test commands typed in chat, until weapons and prizes exist:
 /// `?kill` blows up your ship, `?shutdown` shuts its engines down as an
-/// Engine Shutdown prize would.
-fn test_command(game: &mut Game, chat: &mut chat::Chat, command: &str) {
+/// Engine Shutdown prize would, `?sound` lists the original sounds and
+/// `?sound NAME` plays one (so the owner can match sounds to events).
+fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, command: &str) {
     let arena = game.arena;
-    match command {
+    let mut words = command.split_whitespace();
+    let first = words.next().unwrap_or("").to_lowercase();
+    if first == "?sound" {
+        match words.next() {
+            None => {
+                let names: Vec<String> = sound::Sfx::ALL
+                    .iter()
+                    .map(|s| s.file_name().trim_end_matches(".WA2").to_lowercase())
+                    .collect();
+                chat.add(
+                    chat::Kind::Arena,
+                    "",
+                    &format!("Sounds (type ?sound NAME): {}", names.join(" ")),
+                );
+            }
+            Some(name) => match sound::Sfx::ALL.iter().find(|s| {
+                s.file_name()
+                    .trim_end_matches(".WA2")
+                    .eq_ignore_ascii_case(name)
+            }) {
+                Some(&sfx) => {
+                    sounds.play(sfx);
+                    chat.add(
+                        chat::Kind::Arena,
+                        "",
+                        &format!("Playing {}", sfx.file_name()),
+                    );
+                }
+                None => chat.add(
+                    chat::Kind::Arena,
+                    "",
+                    &format!("No sound called {name}. Type ?sound for the list."),
+                ),
+            },
+        }
+        return;
+    }
+    match first.as_str() {
         "?kill" => {
             game.player.kill(&arena);
             chat.add(chat::Kind::Arena, "", "Test: ship destroyed.");
@@ -631,7 +676,7 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
     );
     text(
         font,
-        "Arrows fly   Shift: afterburner   Esc: menus (1-9, A, Z, H)   Alt: full map   Type to chat (?kill, ?shutdown to test)",
+        "Arrows fly   Shift: afterburner   Esc: menus (1-9, A, Z, H)   Alt: full map   Type to chat (?kill, ?shutdown, ?sound to test)",
         16.0,
         96.0,
         14,

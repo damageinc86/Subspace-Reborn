@@ -90,8 +90,16 @@ pub struct Chat {
 }
 
 /// Commands the game handles itself for now (testing until weapons and
-/// prizes exist): `?kill` and `?shutdown`.
-pub const LOCAL_COMMANDS: [&str; 2] = ["?kill", "?shutdown"];
+/// prizes exist): `?kill`, `?shutdown`, and `?sound` / `?sound NAME` to
+/// list or play the original sounds.
+pub const LOCAL_COMMANDS: [&str; 3] = ["?kill", "?shutdown", "?sound"];
+
+/// Whether `line` is one of [`LOCAL_COMMANDS`] (with or without a word
+/// after it).
+pub fn is_local_command(line: &str) -> bool {
+    let first = line.split_whitespace().next().unwrap_or("");
+    LOCAL_COMMANDS.iter().any(|c| first.eq_ignore_ascii_case(c))
+}
 
 /// Split `text` into lines of at most `width` characters, breaking at
 /// spaces where possible (as the reference client does).
@@ -180,7 +188,7 @@ impl Chat {
         if line.trim().is_empty() {
             return;
         }
-        if LOCAL_COMMANDS.contains(&line.trim()) {
+        if is_local_command(&line) {
             self.local_commands.push(line.trim().to_owned());
             return;
         }
@@ -310,6 +318,10 @@ mod tests {
         chat.input = "?kill".into();
         chat.send("me");
         assert_eq!(chat.local_commands, vec!["?kill".to_string()]);
+        chat.input = "?SOUND gun1".into();
+        chat.send("me");
+        assert_eq!(chat.local_commands[1], "?SOUND gun1");
+        chat.local_commands.clear();
         assert_eq!(chat.messages.len(), 2);
         chat.input = "?help".into();
         chat.send("me");
