@@ -544,3 +544,4 @@ time (owner picks the order). The server milestone waits for the owner.
 - Menu bar size: owner confirmed it is fine.
 - The picked ship's highlight now follows the ship's own contours (its
   picture's shape drawn in green one pixel bigger all round, under it).
+- v0.0.19 published and delivered. The owner had cleared the older version folders, so there was no settings.cfg to copy: v0.0.19 starts with default settings.
