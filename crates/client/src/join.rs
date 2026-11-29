@@ -18,16 +18,31 @@ const ENTERING: u32 = 60;
 /// The join screen fades in over the hangar (hundredths of a second).
 pub const FADE_TICKS: u32 = 50;
 
+/// The ship's speed through space on this screen (pixels per update).
+const FLIGHT_SPEED: f32 = 1.5;
+
 pub struct Join {
     ship: ShipKind,
     tick: u32,
+    /// How far the ship has flown (up the screen).
+    flown: f32,
+    /// Exhaust puffs as in the game: (x, y in the ship's flight, speed
+    /// down, updates left). y grows downward; the ship is at `-flown`.
+    pub puffs: Vec<(f32, f32, f32, u32)>,
+    puff_cooldown: u32,
 }
 
 impl Join {
     /// Joining the local test zone: the map and settings "load" from disk
     /// in a blink, so each line is held long enough to be seen.
     pub fn local(ship: ShipKind) -> Self {
-        Self { ship, tick: 0 }
+        Self {
+            ship,
+            tick: 0,
+            flown: 0.0,
+            puffs: Vec::new(),
+            puff_cooldown: 0,
+        }
     }
 
     pub fn ship(&self) -> ShipKind {
@@ -37,6 +52,30 @@ impl Join {
     /// `ticks` hundredths of a second have passed; true when the zone has
     /// been entered.
     pub fn update(&mut self, ticks: u32) -> bool {
+        use crate::combat::{PUFF_COOLDOWN, PUFF_DURATION, PUFF_MOVE, PUFF_TICKS_PER_FRAME};
+        // Engine trail, the game's own rules (`Effects::exhaust`): a puff
+        // every 8 updates behind the ship, pushed back and slowing, while
+        // the ship flies on.
+        for _ in 0..ticks.min(2000) {
+            self.flown += FLIGHT_SPEED;
+            for p in &mut self.puffs {
+                p.3 = p.3.saturating_sub(1);
+                let elapsed = PUFF_DURATION - p.3;
+                if elapsed < PUFF_MOVE && p.3 % PUFF_TICKS_PER_FRAME == 0 {
+                    p.1 += p.2 * PUFF_TICKS_PER_FRAME as f32;
+                    p.2 /= 2.0;
+                }
+            }
+            self.puffs.retain(|p| p.3 > 0);
+            self.puff_cooldown = self.puff_cooldown.saturating_sub(1);
+            if self.puff_cooldown == 0 {
+                self.puff_cooldown = PUFF_COOLDOWN;
+                // Behind the ship; pushed back at 3.2, plus the ship's own
+                // speed (forward, i.e. up).
+                self.puffs
+                    .push((0.0, -self.flown + 15.0, 3.2 - FLIGHT_SPEED, PUFF_DURATION));
+            }
+        }
         self.tick += ticks;
         self.tick >= CONNECTING + DOWNLOADING + ENTERING
     }
@@ -113,19 +152,26 @@ impl Join {
             .iter()
             .position(|e| *e == Effect::Exhaust)
             .unwrap();
-        for age in (0..38u32).step_by(4) {
-            let a = age + self.tick % 4;
-            let (sx, sy, sw, sh) = ex.frame_rect(a / 2);
-            draw_texture_ex(
-                &effect_tex[ei],
-                (cx - sw as f32 / 2.0).round(),
-                (cy + 14.0 + a as f32 * 1.5).round(),
-                Color::new(1.0, 1.0, 1.0, fade),
-                DrawTextureParams {
-                    source: Some(Rect::new(sx as f32, sy as f32, sw as f32, sh as f32)),
-                    ..Default::default()
-                },
-            );
+        for &(px, py, _, remaining) in &self.puffs {
+            use crate::combat::{PUFF_DURATION, PUFF_MOVE, PUFF_TICKS_PER_FRAME};
+            let elapsed = PUFF_DURATION - remaining;
+            let moved = elapsed.min(PUFF_MOVE) as f32 / PUFF_MOVE as f32;
+            let spread = 3.0 + moved * 4.0;
+            let frame = (elapsed / PUFF_TICKS_PER_FRAME).min(18);
+            let (sx, sy, sw, sh) = ex.frame_rect(frame);
+            let y = cy + py + self.flown;
+            for x in [cx + px - spread, cx + px + spread] {
+                draw_texture_ex(
+                    &effect_tex[ei],
+                    (x - sw as f32 / 2.0).trunc(),
+                    (y - sh as f32 / 2.0).trunc(),
+                    Color::new(1.0, 1.0, 1.0, fade),
+                    DrawTextureParams {
+                        source: Some(Rect::new(sx as f32, sy as f32, sw as f32, sh as f32)),
+                        ..Default::default()
+                    },
+                );
+            }
         }
         let index = ShipKind::ALL
             .iter()
@@ -189,6 +235,24 @@ mod tests {
         assert!(texts.contains(&"Downloading level: 100%".to_owned()));
         assert_eq!(texts.last().unwrap(), "Entering arena");
         assert_eq!(j.ship(), ShipKind::Warbird);
+    }
+
+    #[test]
+    fn engine_trail_like_the_game() {
+        // Puffs are left behind at the game's rate and fall away behind
+        // the ship (down the screen) as it flies on.
+        let mut j = Join::local(ShipKind::Warbird);
+        j.update(1);
+        assert_eq!(j.puffs.len(), 1);
+        j.update(crate::combat::PUFF_COOLDOWN * 3);
+        assert!(j.puffs.len() >= 3);
+        let (first, last) = (j.puffs[0].1, j.puffs[j.puffs.len() - 1].1);
+        assert!(first > last, "older puffs are further behind");
+        j.update(1000);
+        assert!(
+            j.puffs.len()
+                <= (crate::combat::PUFF_DURATION / crate::combat::PUFF_COOLDOWN + 1) as usize
+        );
     }
 
     #[test]

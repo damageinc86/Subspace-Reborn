@@ -745,6 +745,11 @@ Until the server milestone, the local `World` plays the server's part
   original pictures (2x, nose toward the mouth, a floor shadow). (The
   original roll files, `wbroll.bm2` ... in Continuum's graphics, show ships
   banking in flight and did not look parked; not used.)
+- **Video > Fullscreen windowed** (owner, 2026-11-29): a normal window, as
+  big as the screen above the taskbar, that can still be moved (Windows;
+  Fullscreen wins while on). Saved as `FullscreenWindowed`.
+- **Join screen trail:** the game's own exhaust (two puffs side by side,
+  one every 8 updates, pushed back and slowing) behind the ship.
 - **Built (v0.0.18):** design `docs/superpowers/specs/2026-11-29-hangar-design.md`,
   plan `docs/superpowers/plans/2026-11-29-hangar.md`. Art made by
   `tools/hangar-art/make_hangar.py` (a lit height map, ordered-dithered to

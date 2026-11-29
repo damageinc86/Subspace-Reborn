@@ -15,10 +15,18 @@ use sim::settings::ShipKind;
 /// The built-in hangar pictures (`tools/hangar-art/make_hangar.py`). A
 /// `hangar` folder next to the program overrides any of them (the owner
 /// can repaint them).
-const BUILT_IN: [(&str, &[u8]); 1] = [(
-    "back.png",
-    include_bytes!("../../../../assets/hangar/back.png"),
-)];
+/// The owner's pictures: the hangar, and the top of the bay doors drawn
+/// over the ships (a ship leaving flies under it).
+const BUILT_IN: [(&str, &[u8]); 2] = [
+    (
+        "back.png",
+        include_bytes!("../../../../assets/hangar/back.png"),
+    ),
+    (
+        "front.png",
+        include_bytes!("../../../../assets/hangar/front.png"),
+    ),
+];
 const BUILT_IN_LAYOUT: &str = include_str!("../../../../assets/hangar/layout.txt");
 
 /// Speed of moving parts along their paths (picture pixels per update).
@@ -52,6 +60,8 @@ pub struct HangarInput {
     pub bar_mouse: Option<Action>,
     /// A click on a line of the open panel.
     pub panel_line: Option<usize>,
+    /// How many picture pixels a ship covers (see `logic::ship_picture_px`).
+    pub ship_px: f32,
 }
 
 impl Default for HangarInput {
@@ -64,6 +74,7 @@ impl Default for HangarInput {
             click: false,
             bar_mouse: None,
             panel_line: None,
+            ship_px: 36.0,
         }
     }
 }
@@ -150,7 +161,14 @@ impl Hangar {
         }
         let textures = Textures {
             back: back_tex,
-            front: tex(&load_picture("front.png").unwrap_or(blank)),
+            front: {
+                let f = load_picture("front.png").unwrap_or(blank);
+                let t = tex(&f);
+                if !f.width.is_multiple_of(640) || !f.height.is_multiple_of(360) {
+                    t.set_filter(FilterMode::Linear);
+                }
+                t
+            },
             anims: layout
                 .anims
                 .iter()
@@ -225,6 +243,12 @@ impl Hangar {
     /// One update (one frame).
     pub fn update(&mut self, input: &HangarInput, bar: &mut BarState) -> Option<HangarEvent> {
         self.tick += input.ticks;
+        // A station's name shows as soon as the mouse is over it (ships
+        // are in front of the stations).
+        self.hover = match self.ship_under(input) {
+            Some(_) => None,
+            None => input.mouse.and_then(|p| logic::station_at(&self.layout, p)),
+        };
         let k = &input.keys;
         let any = k.menu || k.left || k.right || k.up || k.down || k.enter || k.back || input.click;
         // Leaving: watch it go (Esc skips).
@@ -314,15 +338,7 @@ impl Hangar {
         if k.menu {
             self.panel = Some(Panel::Quit { yes: false });
         }
-        // The mouse over the picture: ships are in front of the stations.
-        let over_ship = input
-            .mouse
-            .and_then(|p| logic::spot_at(&self.layout, p))
-            .filter(|&i| self.ship_in_spot(self.layout.spots[i].ship));
-        self.hover = match over_ship {
-            Some(_) => None,
-            None => input.mouse.and_then(|p| logic::station_at(&self.layout, p)),
-        };
+        let over_ship = self.ship_under(input);
         if input.click {
             let busy = !self.trips.is_empty() || self.landing.is_some();
             if let Some(spot) = over_ship.filter(|_| !busy) {
@@ -354,6 +370,14 @@ impl Hangar {
         None
     }
 
+    /// The parked ship (spot index) under the mouse.
+    fn ship_under(&self, input: &HangarInput) -> Option<usize> {
+        input
+            .mouse
+            .and_then(|p| logic::spot_at(&self.layout, p, input.ship_px))
+            .filter(|&i| self.ship_in_spot(self.layout.spots[i].ship))
+    }
+
     /// What a menu bar choice does in the hangar.
     fn bar_action(&mut self, a: Action) -> Option<HangarEvent> {
         match a {
@@ -377,12 +401,13 @@ impl Hangar {
         }
     }
 
-    /// The station whose name shows (arrow-key focus, else the mouse).
+    /// The station whose name shows: the one under the mouse, else the
+    /// one the arrow keys are on.
     fn lit_station(&self) -> Option<usize> {
-        match self.focus {
+        self.hover.or(match self.focus {
             Some(Focus::Station(i)) => Some(i),
-            _ => self.hover,
-        }
+            _ => None,
+        })
     }
 
     /// Ships on the move: (ship, centre, scale, direction 0-39).
@@ -487,15 +512,16 @@ impl Hangar {
                         let e = self.tick - trip.start;
                         let a = logic::outline_alpha(e, trip.duration());
                         if a > 0.0 {
-                            let half = 18.0 * scale;
-                            let (x, y) = at(c.0 - half - 1.0, c.1 - half - 1.0);
-                            let side = (2.0 * half + 2.0) * s;
+                            let half = 18.0 * scale * crate::view::world_scale() + 2.0;
+                            let (cx, cy) = at(c.0, c.1);
+                            let (x, y) = (cx - half, cy - half);
+                            let side = 2.0 * half;
                             draw_rectangle_lines(
-                                x,
-                                y,
+                                x.round(),
+                                y.round(),
                                 side,
                                 side,
-                                s,
+                                crate::view::world_scale().max(1.0),
                                 Color::new(0.4, 1.0, 0.45, 0.8 * a),
                             );
                         }
@@ -551,24 +577,20 @@ impl Hangar {
         };
         let (sx, sy, sw, sh) = art::ship_rect(frame, index, direction);
         let src = Rect::new(sx as f32, sy as f32, sw as f32, sh as f32);
-        let size = 36.0 * scale;
-        let draw = |x: f32, y: f32, c: Color| {
-            draw_texture_ex(
-                tex,
-                (ox + x * s).round(),
-                (oy + y * s).round(),
-                c,
-                DrawTextureParams {
-                    source: Some(src),
-                    dest_size: Some(vec2(size * s, size * s)),
-                    ..Default::default()
-                },
-            );
-        };
-        let (left, top) = (centre.0 - size / 2.0, centre.1 - size / 2.0);
-        let off = 3.0 * scale;
-        draw(left + off, top + off, Color::new(0.0, 0.0, 0.0, 0.45));
-        draw(left, top, WHITE);
+        // As big as in the game (owner): 36 pixels at the game's zoom,
+        // whatever size the hangar picture is drawn at.
+        let size = 36.0 * scale * crate::view::world_scale();
+        draw_texture_ex(
+            tex,
+            (ox + centre.0 * s - size / 2.0).round(),
+            (oy + centre.1 * s - size / 2.0).round(),
+            WHITE,
+            DrawTextureParams {
+                source: Some(src),
+                dest_size: Some(vec2(size, size)),
+                ..Default::default()
+            },
+        );
     }
 
     /// Station names and open windows (HUD pixels; call after
@@ -578,15 +600,7 @@ impl Hangar {
         let ui = crate::view::ui_scale();
         if let Some(i) = self.lit_station() {
             if let Some(st) = self.layout.stations.get(i) {
-                // The station's area, faintly outlined in neon green.
-                let (x, y, w, h) = st.area;
-                let r = Rect::new(
-                    (ox + x as f32 * s) / ui,
-                    (oy + y as f32 * s) / ui,
-                    w as f32 * s / ui,
-                    h as f32 * s / ui,
-                );
-                draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, Color::new(0.37, 0.86, 0.32, 0.45));
+                // Just the name (the area itself is invisible; owner).
                 let name = &st.name;
                 let tw = name.len() as f32 * BitmapFont::W;
                 let cx = (ox + st.sign.0 as f32 * s) / ui;
@@ -600,14 +614,6 @@ impl Hangar {
                     tw + 8.0,
                     BitmapFont::H + 6.0,
                     Color::new(0.0, 0.05, 0.0, 0.7),
-                );
-                draw_rectangle_lines(
-                    lx - 4.0,
-                    cy - 3.0,
-                    tw + 8.0,
-                    BitmapFont::H + 6.0,
-                    1.0,
-                    Color::new(0.37, 0.86, 0.32, 0.5),
                 );
                 font.draw(name, lx, cy, TextColour::Green);
             }

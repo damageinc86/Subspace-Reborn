@@ -56,11 +56,11 @@ struct Puff {
 }
 
 /// Exhaust timings: 19 frames, 2 ticks each; puffs move for 10 ticks.
-const PUFF_TICKS_PER_FRAME: u32 = 2;
-const PUFF_DURATION: u32 = 19 * PUFF_TICKS_PER_FRAME;
-const PUFF_MOVE: u32 = PUFF_TICKS_PER_FRAME * 5;
+pub(crate) const PUFF_TICKS_PER_FRAME: u32 = 2;
+pub(crate) const PUFF_DURATION: u32 = 19 * PUFF_TICKS_PER_FRAME;
+pub(crate) const PUFF_MOVE: u32 = PUFF_TICKS_PER_FRAME * 5;
 /// A new puff at most every 8 ticks.
-const PUFF_COOLDOWN: u32 = 8;
+pub(crate) const PUFF_COOLDOWN: u32 = 8;
 
 /// Explosions, trails and short effects, plus what events sound like.
 #[derive(Default)]

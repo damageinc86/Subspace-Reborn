@@ -534,3 +534,12 @@ game), `SSR_HANGAR_FOCUS=n` (arrow onto station n), `SSR_HANGAR_LANDING=1`,
 Next: owner's feedback on the hangar art; then the six stations one at a
 time (owner picks the order). The server milestone waits for the owner.
 - v0.0.18 published by the owner and delivered to the PC (settings.cfg copied from v0.0.17).
+
+### Session 5, continued: owner's tweaks after trying v0.0.18 (v0.0.19)
+
+- Owner's two-layer hangar picture (background + top of bay doors over the
+  ships); no station outlines, the name shows on mouse-over; ships as big
+  as in the game; join screen with the game's exhaust trail; Video >
+  Fullscreen windowed.
+- Asked the owner: the hangar menu bar measures the same as the game's at
+  1280 x 720; what differs on their screen?

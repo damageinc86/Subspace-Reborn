@@ -736,6 +736,9 @@ pub struct Options {
     /// Percent; 100 = Auto (one screen pixel per game pixel).
     pub zoom: u32,
     pub fullscreen: bool,
+    /// Video > Fullscreen windowed: a movable window filling the screen's
+    /// work area (owner, 2026-11-29).
+    pub fill_screen: bool,
     pub vsync: bool,
     /// Percent of the bomb camera shake (0 = none).
     pub screen_shake: u32,
@@ -771,6 +774,7 @@ impl Default for Options {
         Self {
             zoom: 100,
             fullscreen: false,
+            fill_screen: false,
             vsync: false,
             screen_shake: 100,
             lighting: 50,
@@ -861,6 +865,7 @@ impl Options {
             vec![
                 s("Zoom", self.zoom.to_string()),
                 s("Fullscreen", on_off(self.fullscreen).into()),
+                s("FullscreenWindowed", on_off(self.fill_screen).into()),
                 s("Vsync", on_off(self.vsync).into()),
                 s("ScreenShake", self.screen_shake.to_string()),
                 s("Lighting", self.lighting.to_string()),
@@ -963,6 +968,7 @@ impl Options {
         let mut o = Options {
             zoom: num("video", "Zoom", Some(&ZOOMS), 0, 1000, d.zoom),
             fullscreen: flag("video", "Fullscreen", d.fullscreen),
+            fill_screen: flag("video", "FullscreenWindowed", d.fill_screen),
             vsync: flag("video", "Vsync", d.vsync),
             screen_shake: num("video", "ScreenShake", None, 0, 100, d.screen_shake),
             lighting: num("video", "Lighting", None, 0, 100, d.lighting),
@@ -1110,6 +1116,7 @@ mod tests {
         let mut o = Options {
             zoom: 150,
             fullscreen: true,
+            fill_screen: true,
             hud_size: 200,
             names: Names::Name,
             chat_lines: 12,

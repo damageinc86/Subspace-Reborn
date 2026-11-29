@@ -81,12 +81,20 @@ pub fn station_at(l: &Layout, p: (i32, i32)) -> Option<usize> {
     })
 }
 
+/// How many picture pixels a ship covers when it is drawn as big as in
+/// the game (36 pixels at the game's zoom) over a picture drawn at
+/// `fit_scale` (owner, 2026-11-29: "the ships should be the same as the
+/// in-game version").
+pub fn ship_picture_px(world_scale: f32, fit_scale: f32) -> f32 {
+    36.0 * world_scale / fit_scale.max(0.01)
+}
+
 /// The parking spot (index into `l.spots`) whose ship covers `p`: seen
-/// from above, a square 36 x scale centred on the spot.
-pub fn spot_at(l: &Layout, p: (i32, i32)) -> Option<usize> {
+/// from above, a square `ship_px` x scale centred on the spot.
+pub fn spot_at(l: &Layout, p: (i32, i32), ship_px: f32) -> Option<usize> {
     l.spots.iter().position(|s| {
-        let half = 18 * s.scale as i32;
-        (p.0 - s.x).abs() < half && (p.1 - s.y).abs() < half
+        let half = ship_px / 2.0 * s.scale as f32;
+        ((p.0 - s.x) as f32).abs() < half && ((p.1 - s.y) as f32).abs() < half
     })
 }
 
@@ -250,6 +258,15 @@ mod tests {
     }
 
     #[test]
+    fn ships_as_big_as_in_the_game() {
+        // Game zoom 1 and the picture drawn 2x: a 36-pixel ship covers
+        // 18 picture pixels.
+        assert_eq!(ship_picture_px(1.0, 2.0), 18.0);
+        assert_eq!(ship_picture_px(2.0, 2.0), 36.0);
+        assert_eq!(ship_picture_px(1.5, 3.0), 18.0);
+    }
+
+    #[test]
     fn fit_scales() {
         assert_eq!(fit((1280.0, 720.0)), (2.0, 0.0, 0.0));
         assert_eq!(fit((1920.0, 1080.0)), (3.0, 0.0, 0.0));
@@ -268,11 +285,13 @@ mod tests {
         assert_eq!(station_at(&l, (15, 25)), Some(0));
         assert_eq!(station_at(&l, (45, 25)), None);
         // Seen from above: the ship is a 36 x scale square on its spot.
-        assert_eq!(spot_at(&l, (100, 200)), Some(0));
-        assert_eq!(spot_at(&l, (135, 235)), Some(0));
-        assert_eq!(spot_at(&l, (100, 165)), Some(0));
-        assert_eq!(spot_at(&l, (140, 200)), None);
-        assert_eq!(spot_at(&l, (100, 160)), None);
+        // The ship covers `ship_px` picture pixels (36 when the hangar
+        // picture is drawn at the game's own zoom), times its scale.
+        assert_eq!(spot_at(&l, (100, 200), 36.0), Some(0));
+        assert_eq!(spot_at(&l, (135, 235), 36.0), Some(0));
+        assert_eq!(spot_at(&l, (140, 200), 36.0), None);
+        assert_eq!(spot_at(&l, (125, 200), 18.0), None);
+        assert_eq!(spot_at(&l, (115, 200), 18.0), Some(0));
     }
 
     #[test]

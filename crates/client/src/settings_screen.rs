@@ -105,6 +105,7 @@ impl Section {
 pub enum Setting {
     Zoom,
     Fullscreen,
+    FillScreen,
     Vsync,
     ScreenShake,
     Lighting,
@@ -127,6 +128,7 @@ impl Setting {
         match self {
             Setting::Zoom => "Zoom",
             Setting::Fullscreen => "Fullscreen",
+            Setting::FillScreen => "Fullscreen windowed",
             Setting::Vsync => "Vsync",
             Setting::ScreenShake => "Screen shake",
             Setting::Lighting => "Light effects",
@@ -147,7 +149,10 @@ impl Setting {
 
     /// On/off settings show no arrows.
     fn is_switch(self) -> bool {
-        matches!(self, Setting::Fullscreen | Setting::Vsync | Setting::Mute)
+        matches!(
+            self,
+            Setting::Fullscreen | Setting::FillScreen | Setting::Vsync | Setting::Mute
+        )
     }
 
     /// Takes effect when the game next starts.
@@ -168,6 +173,7 @@ impl Setting {
                 first_key(Action::ZoomOut)
             ),
             Setting::Fullscreen => "Fill the whole screen. Applies straight away.".into(),
+            Setting::FillScreen => "A normal window as big as the screen allows (above the taskbar); it can still be moved. Applies straight away.".into(),
             Setting::Vsync => "Wait for the screen between pictures: smoother, a little more delay. Applies at the next start.".into(),
             Setting::HudSize => "Text, gauges, chat and menus, against the size the game picks itself.".into(),
             Setting::RadarSize => "How big the small radar is.".into(),
@@ -203,6 +209,7 @@ impl Setting {
                 }
             }
             Setting::Fullscreen => on(o.fullscreen),
+            Setting::FillScreen => on(o.fill_screen),
             Setting::Vsync => on(o.vsync),
             Setting::HudSize => format!("{}%", o.hud_size),
             Setting::RadarSize => format!("{}%", o.radar_size),
@@ -240,6 +247,7 @@ impl Setting {
         match self {
             Setting::Zoom => o.zoom = options::step(&options::ZOOMS, o.zoom, up),
             Setting::Fullscreen => o.fullscreen = !o.fullscreen,
+            Setting::FillScreen => o.fill_screen = !o.fill_screen,
             Setting::Vsync => o.vsync = !o.vsync,
             Setting::HudSize => o.hud_size = options::step(&options::HUD_SIZES, o.hud_size, up),
             Setting::RadarSize => {
@@ -289,6 +297,7 @@ fn lines(section: Section, o: &Options) -> Vec<Line> {
         Section::Video => settings(&[
             Zoom,
             Fullscreen,
+            FillScreen,
             Vsync,
             ScreenShake,
             Lighting,
@@ -1162,6 +1171,9 @@ mod tests {
         s.activate(&mut o, Line::Setting(Setting::Fullscreen), 0);
         assert!(o.fullscreen);
         assert!(s.dirty);
+        s.activate(&mut o, Line::Setting(Setting::FillScreen), 0);
+        assert!(o.fill_screen);
+        assert_eq!(Setting::FillScreen.label(), "Fullscreen windowed");
     }
 
     #[test]

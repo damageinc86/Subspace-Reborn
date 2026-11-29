@@ -1,4 +1,6 @@
-//! Fullscreen (Settings > Video > Fullscreen).
+//! Fullscreen (Settings > Video > Fullscreen), and Fullscreen windowed (a
+//! normal, movable window as big as the screen's work area; owner,
+//! 2026-11-29).
 //!
 //! On Windows the game fills the screen with a borderless window that is
 //! one pixel taller than the monitor (owner, 2026-11-29: NVIDIA's recorder
@@ -25,6 +27,51 @@ mod imp {
     thread_local! {
         /// The window's style and place before going fullscreen.
         static SAVED: Cell<Option<(isize, RECT)>> = const { Cell::new(None) };
+        /// The window's place before "Fullscreen windowed".
+        static SAVED_FILL: Cell<Option<RECT>> = const { Cell::new(None) };
+    }
+
+    /// Fullscreen windowed: the window (frame and title bar included)
+    /// fills the monitor's work area (the screen above the taskbar) and
+    /// stays an ordinary window that can be moved. Off: back to where it
+    /// was.
+    pub fn fill(on: bool) {
+        let Some(hwnd) = window() else { return };
+        unsafe {
+            if on {
+                if SAVED_FILL.with(|s| s.get()).is_none() {
+                    let mut rect: RECT = std::mem::zeroed();
+                    GetWindowRect(hwnd, &mut rect);
+                    SAVED_FILL.with(|s| s.set(Some(rect)));
+                }
+                let mut info: MONITORINFO = std::mem::zeroed();
+                info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+                let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                if GetMonitorInfoW(monitor, &mut info) == 0 {
+                    return;
+                }
+                let w = info.rcWork;
+                SetWindowPos(
+                    hwnd,
+                    HWND_TOP,
+                    w.left,
+                    w.top,
+                    w.right - w.left,
+                    w.bottom - w.top,
+                    SWP_FRAMECHANGED,
+                );
+            } else if let Some(r) = SAVED_FILL.with(|s| s.take()) {
+                SetWindowPos(
+                    hwnd,
+                    HWND_TOP,
+                    r.left,
+                    r.top,
+                    r.right - r.left,
+                    r.bottom - r.top,
+                    SWP_FRAMECHANGED,
+                );
+            }
+        }
     }
 
     unsafe extern "system" fn first_visible(hwnd: HWND, found: LPARAM) -> BOOL {
@@ -100,9 +147,18 @@ mod imp {
     pub fn set(on: bool) {
         macroquad::window::set_fullscreen(on);
     }
+
+    /// Fullscreen windowed is a Windows feature for now; elsewhere the
+    /// window manager's own maximise does the same job.
+    pub fn fill(_on: bool) {}
 }
 
 /// Switch fullscreen on or off.
 pub fn set(on: bool) {
     imp::set(on);
+}
+
+/// Switch "Fullscreen windowed" on or off.
+pub fn fill(on: bool) {
+    imp::fill(on);
 }

@@ -152,6 +152,7 @@ async fn main() {
     let mut settings = settings_screen::SettingsScreen::default();
     let mut pads = controls::Gamepads::new();
     let mut fullscreen = options.fullscreen && !cfg!(windows);
+    let mut fill_screen = false;
     // Developer option SSR_SETTINGS=section[,line]: open Settings there.
     if let Ok(v) = std::env::var("SSR_SETTINGS") {
         let (name, line) = v.split_once(',').unwrap_or((&v, "0"));
@@ -256,6 +257,16 @@ async fn main() {
         if options.fullscreen != fullscreen {
             fullscreen = options.fullscreen;
             fullscreen::set(fullscreen);
+            if !fullscreen && options.fill_screen {
+                fullscreen::fill(true);
+            }
+        }
+        // Video > Fullscreen windowed (Fullscreen wins while it is on).
+        if options.fill_screen != fill_screen {
+            fill_screen = options.fill_screen;
+            if !fullscreen {
+                fullscreen::fill(fill_screen);
+            }
         }
 
         // Controls through the player's bindings: keys held, and keys
@@ -348,6 +359,7 @@ async fn main() {
                     let click = !settings_was_open && is_mouse_button_pressed(MouseButton::Left);
                     let bar_busy = menu.open.is_some();
                     let input = hangar::HangarInput {
+                        ship_px: hangar::logic::ship_picture_px(view::world_scale(), fit.0),
                         ticks,
                         bar_busy,
                         keys: if settings_was_open {
