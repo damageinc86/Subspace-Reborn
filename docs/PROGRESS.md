@@ -496,3 +496,4 @@ Done:
 Next: the **Hangar** milestone (draw the grey, Raptor-inspired DOS-style
 hangar with the owner; hangar menu bar with Ships / Arenas / Zones /
 Create Zone / Local VS. (LAN, placeholder until networking)).
+- Owner played v0.0.17: flag pick-up sound and the win message work.
