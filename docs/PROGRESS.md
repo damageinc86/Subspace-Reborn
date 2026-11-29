@@ -358,3 +358,33 @@ Reminders for the next session: read `CLAUDE.md`, `docs/DESIGN.md`
 (decisions, licences: nullspace-rs has no licence, read only; C nullspace
 and zubspace are MIT), clone nullspace-rs, zero and nullspace (C) for
 reference; ask the owner to re-attach ASSS if needed.
+
+## 2026-11-28 — Session 4 (desktop app, owner's Windows PC linked)
+
+Done:
+- Delivered v0.0.7 to the owner's PC: the owner published release v0.0.7;
+  Claude downloaded the Windows zip into `Documents\Subspace Reborn` and
+  unzipped it (route recorded in DESIGN "Releases"). Owner found a green,
+  got bombs from it and fired them.
+- Low-energy alarm beep removed (owner finds it very annoying); DESIGN
+  "Sound" updated.
+- Greens: local `SeedSource` stands in for the server, giving a fresh
+  random seed every minute and restarting the green timer, as a server's
+  seed change does; prize 0 places nothing (as the reference). Settings
+  stay the SVS `svs.cfg` / `svs.lvl`. 4 new sim tests (94 in the sim library),
+  including ten minutes alone in SVS with greens in over 100 places.
+- Version 0.0.8.
+
+- Seed interval confirmed from the owner's ASSS zip (`core/security.c`:
+  new seeds every 60 s, first after 25 s) and Gigamon's C# server.
+
+Note: the client's test program can't link here without the Linux sound
+library (not installable in this workspace); sim tests, fmt, clippy (sim)
+and `cargo check` pass; CI runs the full set on Windows/Mac/Linux.
+
+Next:
+- Owner publishes v0.0.8; Claude puts the Windows zip in the folder.
+- Owner's zips (ASSS, Gigamon SubspaceServer, SSCB/C/D, dotproduct) were
+  re-sent this session; ask again in a new session if needed.
+- Then Milestone 3 or the small items (wormhole gravity, weapons on the
+  radar, death prizes, camera shake).

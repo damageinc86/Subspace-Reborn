@@ -15,6 +15,9 @@
 //!   everyone, so all players see the same greens); after each round the
 //!   seed moves on. Until the server exists the game picks the seed.
 //! - A ship touching a green gets its prize and one more bounty.
+//! - The server replaces the seed now and then (with its security check);
+//!   a new seed also restarts the `PrizeDelay` count, so every client's
+//!   greens stay in step. Until Milestone 3, [`SeedSource`] plays that part.
 
 use crate::map::TileMap;
 use crate::rng::VieRng;
@@ -107,7 +110,8 @@ impl Greens {
             let prize_id = crate::prize::generate_prize_id(arena, &mut rng, true);
             let range = (a.prize_max_exist as i32 - a.prize_min_exist as i32).max(0) as u32;
             let duration = rng.next() % (range + 1) + a.prize_min_exist as u32;
-            if self.list.len() < max && map.get(x, y) == 0 {
+            // Prize 0 (all weights zero) places nothing, as in the reference.
+            if prize_id != 0 && self.list.len() < max && map.get(x, y) == 0 {
                 self.list.push(Green {
                     x,
                     y,
@@ -117,6 +121,48 @@ impl Greens {
             }
         }
         self.set_seed(rng.seed);
+    }
+}
+
+/// Stand-in for the server's green seeds until Milestone 3: a fresh
+/// random seed at the start and then every `interval_ticks`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeedSource {
+    rng: VieRng,
+    interval_ticks: u32,
+    wait_ticks: u32,
+}
+
+impl SeedSource {
+    /// How often the seed changes: once a minute, as ASSS does
+    /// (`core/security.c`: `send_timer` every 6000 centiseconds makes new
+    /// green and door seeds; the first change is 25 s after the server
+    /// starts, and players entering get the current seed).
+    pub const INTERVAL_TICKS: u32 = 6000;
+
+    /// `start` should be unpredictable (the clock); 0 is moved to 1.
+    pub fn new(start: i32, interval_ticks: u32) -> Self {
+        Self {
+            rng: VieRng::new(if start == 0 { 1 } else { start }),
+            interval_ticks: interval_ticks.max(1),
+            wait_ticks: 0,
+        }
+    }
+
+    /// One tick; returns a new seed when it is time for one (the first tick
+    /// at once). Never 0, which the original treats as "no greens".
+    pub fn tick(&mut self) -> Option<i32> {
+        if self.wait_ticks > 0 {
+            self.wait_ticks -= 1;
+            return None;
+        }
+        self.wait_ticks = self.interval_ticks - 1;
+        loop {
+            let seed = self.rng.next() as i32;
+            if seed != 0 {
+                return Some(seed);
+            }
+        }
     }
 }
 
@@ -229,5 +275,92 @@ mod tests {
             g.list
         };
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn seed_source_gives_new_seeds_once_a_minute() {
+        let mut src = SeedSource::new(12345, SeedSource::INTERVAL_TICKS);
+        let first = src.tick().expect("a seed at once");
+        let mut seeds = vec![first];
+        for t in 1..=3 * 6000 {
+            if let Some(s) = src.tick() {
+                assert_eq!(t % 6000, 0, "only every 6000 ticks");
+                seeds.push(s);
+            }
+        }
+        assert_eq!(seeds.len(), 4);
+        assert!(seeds.iter().all(|&s| s != 0));
+        seeds.dedup();
+        assert_eq!(seeds.len(), 4, "each seed differs");
+        // Same start, same seeds (deterministic for tests).
+        let mut again = SeedSource::new(12345, 6000);
+        assert_eq!(again.tick(), Some(first));
+    }
+
+    #[test]
+    fn a_new_seed_restarts_the_prize_delay() {
+        let arena = ArenaSettings::svs();
+        let map = TileMap::empty();
+        let mut g = Greens::default();
+        g.set_seed(1234);
+        for _ in 0..299 {
+            g.tick(&[], &arena, &map, 1);
+        }
+        // New seed one tick before the round: the count starts again.
+        g.set_seed(777);
+        g.tick(&[], &arena, &map, 1);
+        assert!(g.list.is_empty());
+        for _ in 0..298 {
+            g.tick(&[], &arena, &map, 1);
+        }
+        assert!(g.list.is_empty());
+        g.tick(&[], &arena, &map, 1);
+        assert_eq!(g.list.len(), 1);
+    }
+
+    #[test]
+    fn no_weights_no_greens() {
+        let mut arena = ArenaSettings::svs();
+        arena.weapons.prize_weights.iter_mut().for_each(|w| *w = 0);
+        let map = TileMap::empty();
+        let mut g = Greens::default();
+        g.set_seed(3);
+        for _ in 0..3000 {
+            g.tick(&[], &arena, &map, 30);
+        }
+        assert!(g.list.is_empty());
+    }
+
+    #[test]
+    fn greens_spread_over_the_svs_map_with_changing_seeds() {
+        // Ten minutes alone in SVS with the local seed source: greens keep
+        // coming, in many different places, all on open tiles.
+        let arena = ArenaSettings::svs();
+        let map = TileMap::from_lvl(include_bytes!("../../../testdata/svs/svs.lvl")).unwrap();
+        let mut g = Greens::default();
+        let mut src = SeedSource::new(2026, SeedSource::INTERVAL_TICKS);
+        let mut spots = std::collections::BTreeSet::new();
+        for _ in 0..60_000 {
+            if let Some(s) = src.tick() {
+                g.set_seed(s);
+            }
+            // Pick each green up at once, like a player hunting them.
+            let taken: Vec<Collector> = g
+                .list
+                .iter()
+                .map(|x| Collector {
+                    id: 0,
+                    x: x.x * UNITS_PER_TILE + UNITS_PER_TILE / 2,
+                    y: x.y * UNITS_PER_TILE + UNITS_PER_TILE / 2,
+                    radius: 1,
+                })
+                .collect();
+            for x in &g.list {
+                assert_eq!(map.get(x.x, x.y), 0);
+                spots.insert((x.x, x.y));
+            }
+            g.tick(&taken, &arena, &map, 1);
+        }
+        assert!(spots.len() > 100, "only {} spots", spots.len());
     }
 }

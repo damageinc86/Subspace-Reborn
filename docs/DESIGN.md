@@ -261,9 +261,20 @@ the prize (Warp moves you to a start spot), +1 bounty, the `prize` sound
 and the prize message in green (`MAX`/`MIN` at the limit). Greens show on
 the radar as 2 x 2 dots in the prize colour (`colors.bm2` row 23).
 
-The seed normally comes from the server, the same for everyone; until
-Milestone 3 the client picks one at start-up (`SSR_SEED=n` fixes it for
-screenshots). Not yet: death prizes (`DeathPrizeTime`, server-sent).
+The seed normally comes from the server, the same for everyone, and the
+server replaces it now and then (with its security check packet); a new
+seed also restarts the `PrizeDelay` count (C nullspace
+`OnSecurityRequestPkt`). Until Milestone 3 `greens::SeedSource` plays the
+server's part: a seed from the clock at start-up, then a fresh random seed
+every minute (`SeedSource::INTERVAL_TICKS` = 6000), **as ASSS does**:
+`core/security.c` makes new green and door seeds 25 s after the server
+starts and then every 60 s (Gigamon's C# server: the same), and sends the
+current seeds to each player entering the arena. Milestone 3's server
+must do the same. `SSR_SEED=n` fixes one seed for
+screenshots. As in the reference, a prize that comes out as 0 (all
+`[PrizeWeight]` values 0) places nothing. Timing itself is not random in
+the original: a round every `PrizeDelay` (SVS 3 s); the randomness is in
+the 30 spots tried, the prize and how long it lasts (40-80 s). Not yet: death prizes (`DeathPrizeTime`, server-sent).
 
 Note for the owner: SVS gives one green per player in the arena, so
 alone there is only ever one green at a time; with 20 players there are
@@ -357,8 +368,9 @@ only); nullspace-rs and zero have no sound. Built so far:
   thrusting in either direction `rev` loops (the engine sound); while the
   afterburner is on `thrust` loops instead; both stop the moment the key is
   let go; nothing while the engines are shut down or the ship is dead;
-- low energy: `alarm` at once and every 1.2 s while the ship is alive with
-  energy below 25% of its maximum;
+- low energy: **no sound** (owner, 2026-11-28: the rapid `alarm` beep that
+  zubspace plays below 25% energy is too annoying; removed). The `alarm`
+  file stays built in (`?sound alarm`);
 - wall bounce: `bounce` when still moving at 3 tiles/s or more after the
   bounce (480 in the original speed unit; both zubspace and nullspace);
 - ship explodes: `explode1` (all three references);
@@ -521,6 +533,14 @@ v0.0.2 is the first after the v0.0.1 test series, then v0.0.3 and so on.
 The owner may revisit the numbering scheme later. Before each release,
 set `version` in the workspace `Cargo.toml` to the number the owner will
 publish.
+
+**Delivering builds to the owner (2026-11-28, session 4):** the owner's
+Windows PC is linked through the desktop app, with a command line there.
+CI artifacts can't be fetched from it (GitHub's artifact storage is
+blocked and needs a sign-in), but **release downloads work**: the owner
+publishes a release, then Claude downloads
+`subspace-reborn-vX-windows-x86_64.zip` from the release into the owner's
+`Documents\Subspace Reborn` folder and unzips it there.
 
 **Test builds without a release (2026-11-28):** every push to `main`
 builds the Windows, macOS and Linux zips in CI (`ci.yml`, kept 30 days);

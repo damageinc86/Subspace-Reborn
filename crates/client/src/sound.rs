@@ -441,33 +441,6 @@ pub fn engine_loop(
     }
 }
 
-/// The low-energy alarm, following zubspace: while the ship is alive with
-/// energy below a quarter of its maximum, `alarm` sounds at once and then
-/// every 1.2 seconds (120 ticks).
-#[derive(Default)]
-pub struct EnergyAlarm {
-    wait_ticks: u32,
-}
-
-impl EnergyAlarm {
-    pub const INTERVAL_TICKS: u32 = 120;
-
-    /// Call once per frame with the ticks that ran; returns true to beep.
-    pub fn update(&mut self, ticks: u32, energy: u32, max_energy: u32, alive: bool) -> bool {
-        let low = alive && max_energy > 0 && (energy as u64) * 4 < max_energy as u64;
-        if !low {
-            self.wait_ticks = 0;
-            return false;
-        }
-        self.wait_ticks = self.wait_ticks.saturating_sub(ticks);
-        if self.wait_ticks > 0 {
-            return false;
-        }
-        self.wait_ticks = Self::INTERVAL_TICKS;
-        true
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -508,23 +481,6 @@ mod tests {
         assert_eq!(engine_loop(true, false, false, false), None);
         assert_eq!(engine_loop(true, true, true, true), None);
         assert_eq!(engine_loop(false, true, false, false), None);
-    }
-
-    #[test]
-    fn alarm_beeps_every_120_ticks_below_a_quarter() {
-        let mut a = EnergyAlarm::default();
-        let max = 1_000_000;
-        assert!(!a.update(1, 250_000, max, true)); // exactly 25%: fine
-        assert!(a.update(1, 249_999, max, true)); // below: at once
-        let mut beeps = 0;
-        for _ in 0..240 {
-            if a.update(1, 100_000, max, true) {
-                beeps += 1;
-            }
-        }
-        assert_eq!(beeps, 2); // after 120 and 240 ticks
-        assert!(!a.update(1, 100_000, max, false)); // dead: quiet
-        assert!(a.update(1, 100_000, max, true)); // and starts afresh
     }
 
     #[test]

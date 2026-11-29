@@ -18,7 +18,7 @@
 //! 4. each player's controls, then firing; new weapons appear at the ship
 //!    (rounded to a pixel) and first move next tick.
 
-use crate::greens::{Collector, Greens};
+use crate::greens::{Collector, Greens, SeedSource};
 use crate::map::{Brick, TileMap};
 use crate::player::Player;
 use crate::prize::{apply_prize, Prize, PRIZE_COUNT};
@@ -96,6 +96,9 @@ pub struct World {
     pub weapons: Weapons,
     /// Prizes on the map (none until a seed is set: `greens.set_seed`).
     pub greens: Greens,
+    /// Until Milestone 3: the local stand-in for the server's green seeds
+    /// (`None` = seeds only come from `greens.set_seed`).
+    pub seed_source: Option<SeedSource>,
     /// Test only: count this many players for greens (0 = the real count),
     /// to see a busy arena's greens when playing alone.
     pub green_players: u32,
@@ -114,6 +117,7 @@ impl World {
             players: Vec::new(),
             weapons: Weapons::default(),
             greens: Greens::default(),
+            seed_source: None,
             green_players: 0,
             tick: 0,
             events: Vec::new(),
@@ -251,6 +255,9 @@ impl World {
         } else {
             count
         };
+        if let Some(seed) = self.seed_source.as_mut().and_then(SeedSource::tick) {
+            self.greens.set_seed(seed);
+        }
         let taken = self
             .greens
             .tick(&collectors, &self.arena, &self.map, green_count);

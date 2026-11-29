@@ -101,7 +101,6 @@ async fn main() {
     let effect_tex: Vec<Texture2D> = art.effects.iter().map(|s| texture(&s.image)).collect();
     let mut radar = radar::Radar::new();
     let mut sounds = sound::Sounds::load().await;
-    let mut energy_alarm = sound::EnergyAlarm::default();
     let mut effects = combat::Effects::default();
     let font = load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid");
     // Developer options SSR_SHIP=1..9 (start as that ship) and
@@ -112,16 +111,21 @@ async fn main() {
         .filter(|i| (1..=ShipKind::ALL.len()).contains(i))
         .map_or(ShipKind::Warbird, |i| ShipKind::ALL[i - 1]);
     let mut game = Game::with(map, kind, dev.start);
-    // Greens: the server will send this seed; until then pick one.
-    let seed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(1, |d| d.as_millis() as i32);
-    // Developer option SSR_SEED=n: fixed green seed (screenshots).
-    let seed = std::env::var("SSR_SEED")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(seed);
-    game.world.greens.set_seed(seed);
+    // Greens: the server will send the seeds. Until then a local stand-in
+    // starts from the clock and changes the seed every minute, as a server
+    // does. Developer option SSR_SEED=n: one fixed seed (screenshots).
+    match std::env::var("SSR_SEED").ok().and_then(|v| v.parse().ok()) {
+        Some(seed) => game.world.greens.set_seed(seed),
+        None => {
+            let start = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(1, |d| d.as_millis() as i32);
+            game.world.seed_source = Some(sim::greens::SeedSource::new(
+                start,
+                sim::greens::SeedSource::INTERVAL_TICKS,
+            ));
+        }
+    }
     let mut menu = ui::MenuBar::new(
         ui::BitmapFont::new(&ui::tallfont()),
         load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid"),
@@ -197,7 +201,8 @@ async fn main() {
         play_sounds(&mut game, &sounds);
         effects.on_events(&mut game, &mut sounds, &mut chat);
         effects.exhaust(&game, input, ticks);
-        // Engine and low-energy alarm (zubspace's rules).
+        // Engine sounds (zubspace's rules). The low-energy alarm is off: the
+        // owner does not want it (2026-11-28).
         let p = game.player();
         let alive = p.in_game && !p.is_dead();
         let engine = sound::engine_loop(
@@ -208,9 +213,6 @@ async fn main() {
         );
         sounds.hold(sound::Sfx::Reverse, engine == Some(sound::Sfx::Reverse));
         sounds.hold(sound::Sfx::Thrust, engine == Some(sound::Sfx::Thrust));
-        if energy_alarm.update(ticks, p.ship.energy, p.ship.max_energy, alive) {
-            sounds.play(sound::Sfx::Alarm);
-        }
 
         // Picture.
         clear_background(BLACK);
