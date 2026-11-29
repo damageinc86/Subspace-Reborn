@@ -932,10 +932,45 @@ in Claude's workspace between chats; ask the owner to re-attach the ones a
 task needs (e.g. ASSS for prize and damage rules in phases 2-5) rather than
 working without them.
 
+### Reference folder inventory (re-scanned 2026-11-29)
+
+Everything below is in the owner's `Documents\Subspace Reborn\reference\`.
+In a session linked to that PC, read it from there (unzip into a scratch
+folder); no need to ask the owner to upload. Licence rule as always: GPL
+code is read for facts only.
+
+| Zip | What it is | Licence | Use |
+|---|---|---|---|
+| `grelminar-ASSS.zip`, `jowie-asss.zip` | ASSS server (C) | GPL | Server rules, packets, timings (M3-M7) |
+| `SubspaceServer-Gigamon.zip` | ASSS port in C#, with docs | GPL | Same; its `doc/` is readable |
+| `nullspace-master.zip`, `zero-master.zip` | plushmonkey clients (same as the GitHub clones) | MIT | Client side of networking, physics |
+| `sharvil-subspace-tools.zip` (**new**) | dirserver (directory server), isometry (biller: bans, chats, squads, scores, messages), proxy, oracle, sscattack, *starlight* (a full chat client: protocol, arena list, player list) | GPL v3 | Facts: directory protocol (M7), biller features (M5), client protocol handling (M3) |
+| `Continuum.zip` | Owner's Continuum folder: 20+ zone settings (`.conf`), **322 real `.lvl` maps** (many zones), `zone.dat`, keyboard/macro files, a real `subgame.log`, **MERVBot build 46 with full C++ source** | MERVBot: "open-sourced", no licence text, so facts only | Maps = test input for the loader; MERVBot = how a bot speaks the protocol (M3, M7) |
+| `other_graphics_related_things.zip` | Skins, opening sounds, ship-maker, zone installer, and **`Server/Official/13413`: the official SubGame 1.34.13 server (2003) with `server.ini`, `template.sss`, `WhatsNew.txt` (440-line change log), and the original 1998 `SUBSPACE.EXE`** | Proprietary binaries; text files are facts | The real server's settings and behaviour (M3-M7) |
+| `SSCB/SSCC/SSCD.zip` | subspace-continuum (see above) | — | M5, M3, M7 |
+| `dotproduct-master.zip` | Browser SubSpace-like game | — | UI ideas |
+| `Graphics.zip`, `Images.zip` | Ship packs, art, sounds | — | Ship-pack selector (M6) |
+
+Facts already taken from the official server's text files (for M3):
+
+- The server **collects position packets for `FlushTime` = 10 ms** (advised
+  10-20) and sends them out together; `KeepAliveDelay=500`.
+- It **stops sending positions to idle spectators** after
+  `BandwithIdleTime` = 900 s.
+- **Per-team spawn points** `[Spawn] Team0..Team3-X/Y/Radius` (Continuum 0.38).
+- `AntiWarpSettleDelay`: a short artificial antiwarp after a warp, portal
+  or attach (centiseconds).
+- **Weapon checks:** the server ignores a bullet or bomb whose level is above
+  the ship's maximum plus the flag upgrade, and can kick for it.
+- `ExtraPositionData` (energy and similar shown to spectators) costs about
+  50% more bandwidth, so the server limits who receives it.
+- ?lag shows ping and packet loss; the server also tracks clock sync between
+  server and client.
+
 Still wanted from the owner:
 
 - Recordings or logs from a real Continuum client (to confirm rounding)
-- Subspace Reticulum code, MervBot / other bot sources
+- Subspace Reticulum code (MERVBot source received 2026-11-29)
 - More backups of `.cfg` ship settings (SVS received), `.lvl` maps, graphics
 - Target platforms besides Windows
 
