@@ -6,6 +6,7 @@
 //!   the ship's centre, its roll frame, scale 1 or 2
 //! - `station "<name>" <x> <y> <w> <h> <sign_x> <sign_y>`
 //! - `anim <sheet.png> <fw> <fh> <frames> <ticks> <x,y> [<x,y> ...]`
+//! - `pad <x> <y> <scale>`: where the picked ship stands
 //! - `door <x> <y>`
 //! - `runway <x,y> <x,y> ...`: from the doors to the parking row
 
@@ -16,6 +17,8 @@ pub struct Layout {
     pub anims: Vec<Anim>,
     pub door: (i32, i32),
     pub runway: Vec<(i32, i32)>,
+    /// Where the picked ship stands, and its scale.
+    pub pad: Option<(i32, i32, u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,6 +114,7 @@ pub fn parse(text: &str) -> Result<Layout, String> {
                     .collect::<Result<_, _>>()?,
             }),
             Some("door") => l.door = (num(1)?, num(2)?),
+            Some("pad") => l.pad = Some((num(1)?, num(2)?, size(3)?.min(4))),
             Some("runway") => {
                 l.runway = words[1..]
                     .iter()
@@ -134,6 +138,7 @@ station "Map Making" 10 20 30 40 15 18
 anim sparks.png 8 8 4 5 100,100 120,100
 door 320 90
 runway 320,90 320,300
+pad 365 238 2
 "#;
 
     #[test]
@@ -166,6 +171,7 @@ runway 320,90 320,300
         assert_eq!(a.path, vec![(100, 100), (120, 100)]);
         assert_eq!(l.door, (320, 90));
         assert_eq!(l.runway, vec![(320, 90), (320, 300)]);
+        assert_eq!(l.pad, Some((365, 238, 2)));
     }
 
     #[test]
@@ -217,5 +223,6 @@ runway 320,90 320,300
             ]
         );
         assert!(l.runway.len() >= 2);
+        assert!(l.pad.is_some(), "the built-in hangar has a pad");
     }
 }

@@ -7,7 +7,7 @@ pub mod panels;
 
 use crate::art::{self, Art, Rgba};
 use crate::ui::{Action, BarState, BitmapFont, Menu, MenuKeys, TextColour};
-use logic::{Focus, DEPARTURE_TICKS, LANDING_TICKS};
+use logic::{Focus, DEPARTURE_TICKS, LANDING_TICKS, SPIN_TICKS, SWAP_TICKS};
 use macroquad::prelude::*;
 use panels::{Panel, PanelResult};
 use sim::settings::ShipKind;
@@ -132,6 +132,9 @@ pub struct Hangar {
     landing: Option<(usize, u32)>,
     /// The zone being left for and when the departure started.
     departing: Option<(usize, u32)>,
+    /// A newly clicked ship rolling onto the pad while the old one rolls
+    /// back to its spot: (old ship, new ship, start).
+    swap: Option<(usize, usize, u32)>,
 }
 
 fn find_file(name: &str) -> Option<Rgba> {
@@ -178,8 +181,15 @@ impl Hangar {
             None => layout::parse(BUILT_IN_LAYOUT).expect("built-in hangar layout"),
         };
         let blank = Rgba::new(640, 360);
+        // The background may be painted at any size (the owner's is
+        // 1672 x 941): scaled smoothly unless it is pixel-exact 640 x 360.
+        let back = load_picture("back.png").unwrap_or_else(|| blank.clone());
+        let back_tex = tex(&back);
+        if !back.width.is_multiple_of(640) || !back.height.is_multiple_of(360) {
+            back_tex.set_filter(FilterMode::Linear);
+        }
         let textures = Textures {
-            back: tex(&load_picture("back.png").unwrap_or_else(|| blank.clone())),
+            back: back_tex,
             front: tex(&load_picture("front.png").unwrap_or(blank)),
             anims: layout
                 .anims
@@ -213,6 +223,7 @@ impl Hangar {
             tick: 0,
             landing: landing.then_some((ship, 0)),
             departing: None,
+            swap: None,
         }
     }
 
@@ -228,11 +239,23 @@ impl Hangar {
             .unwrap_or(0)
     }
 
-    /// Whether a ship is standing in its spot (not landing or leaving).
+    /// Whether a ship is parked in its spot. The picked ship is on the
+    /// pad (or on its way there), never in its spot.
     pub fn ship_in_spot(&self, ship: usize) -> bool {
-        let landing = self.landing.is_some_and(|(s, _)| s == ship);
-        let leaving = self.departing.is_some() && ship == self.picked_index();
-        !landing && !leaving
+        let going_back = self.swap.is_some_and(|(old, _, _)| old == ship);
+        ship != self.picked_index() && !going_back
+    }
+
+    /// The picked ship, when it stands still on the pad.
+    pub fn on_pad(&self) -> Option<usize> {
+        (self.landing.is_none() && self.departing.is_none() && self.swap.is_none())
+            .then(|| self.picked_index())
+    }
+
+    /// The pad: where the picked ship stands, and its scale.
+    fn pad(&self) -> (f32, f32, f32) {
+        let (x, y, s) = self.layout.pad.unwrap_or((320, 180, 2));
+        (x as f32, y as f32, s as f32)
     }
 
     /// True while a ship is flying (for the engine sound).
@@ -265,8 +288,13 @@ impl Hangar {
                 self.landing = None;
                 return None;
             }
-            if self.tick - start >= LANDING_TICKS {
+            if self.tick - start >= LANDING_TICKS + SPIN_TICKS {
                 self.landing = None;
+            }
+        }
+        if let Some((_, _, start)) = self.swap {
+            if self.tick - start >= SWAP_TICKS {
+                self.swap = None;
             }
         }
         // An open window takes the keys. Left/Right move on along the loop,
@@ -330,18 +358,29 @@ impl Hangar {
             self.panel = Some(Panel::Quit { yes: false });
         }
         // The mouse over the picture: ships are in front of the stations.
-        let over_ship = input.mouse.and_then(|p| logic::spot_at(&self.layout, p));
+        let over_ship = input
+            .mouse
+            .and_then(|p| logic::spot_at(&self.layout, p))
+            .filter(|&i| self.ship_in_spot(self.layout.spots[i].ship));
         self.hover = match over_ship {
             Some(_) => None,
             None => input.mouse.and_then(|p| logic::station_at(&self.layout, p)),
         };
         if input.click {
-            if let Some(spot) = over_ship {
+            let on_pad = input.mouse.is_some_and(|p| self.pad_hit(p));
+            if let Some(spot) = over_ship.filter(|_| self.swap.is_none() && self.landing.is_none())
+            {
+                // The clicked ship rolls onto the pad, the old one back.
                 let ship = self.layout.spots[spot].ship;
-                if let Some(kind) = ShipKind::ALL.get(ship) {
-                    self.picked = *kind;
-                    self.picked_at = Some(self.tick);
+                if ship != self.picked_index() {
+                    if let Some(kind) = ShipKind::ALL.get(ship) {
+                        self.swap = Some((self.picked_index(), ship, self.tick));
+                        self.picked = *kind;
+                        self.picked_at = Some(self.tick + SWAP_TICKS);
+                    }
                 }
+            } else if on_pad {
+                self.picked_at = Some(self.tick);
             } else if let Some(i) = self.hover {
                 self.focus = Some(Focus::Station(i));
                 self.panel = Some(Panel::station(i));
@@ -355,6 +394,8 @@ impl Hangar {
         match a {
             Action::EnterZone(zone) => {
                 self.focus = Some(Focus::Zones);
+                self.swap = None;
+                self.landing = None;
                 self.departing = Some((zone, self.tick));
                 None
             }
@@ -379,29 +420,59 @@ impl Hangar {
         }
     }
 
-    /// A flying ship's place and size (landing: door → runway → spot;
-    /// leaving: the other way).
-    fn flying(&self) -> Option<(usize, (f32, f32), f32)> {
-        let (ship, t) = if let Some((ship, start)) = self.landing {
-            (ship, (self.tick - start) as f32 / LANDING_TICKS as f32)
-        } else if let Some((_, start)) = self.departing {
-            (
-                self.picked_index(),
-                1.0 - (self.tick - start) as f32 / DEPARTURE_TICKS as f32,
-            )
-        } else {
-            return None;
+    /// Ships on the move: (ship, centre, scale, direction 0-39).
+    /// Landing: down from the bay onto the pad nose first, then turning
+    /// round to face the bay. Leaving: from the pad up and out of the bay.
+    /// Swapping: the clicked ship rolls onto the pad, the old one back.
+    fn movers(&self) -> Vec<(usize, (f32, f32), f32, u32)> {
+        let (px, py, ps) = self.pad();
+        let bay = self
+            .layout
+            .runway
+            .first()
+            .copied()
+            .unwrap_or((px as i32, -60));
+        let bay = (bay.0 as f32, bay.1 as f32);
+        let ease = |t: f32| {
+            let t = t.clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
         };
-        let spot = self.layout.spots.iter().find(|s| s.ship == ship)?;
-        // Up the runway from below the screen to the spot's row, then
-        // across to the spot.
-        let start = *self.layout.runway.first()?;
-        let path = [start, (start.0, spot.y), (spot.x, spot.y)];
-        let t = t.clamp(0.0, 1.0);
-        // Ease in and out.
-        let e = t * t * (3.0 - 2.0 * t);
-        let pos = logic::path_pos(&path, e);
-        Some((ship, pos, spot.scale as f32))
+        let lerp =
+            |a: (f32, f32), b: (f32, f32), t: f32| (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+        let mut v = Vec::new();
+        if let Some((ship, start)) = self.landing {
+            let e = self.tick - start;
+            if e < LANDING_TICKS {
+                let t = ease(e as f32 / LANDING_TICKS as f32);
+                v.push((ship, lerp(bay, (px, py), t), ps, 20));
+            } else {
+                let turn = ((e - LANDING_TICKS) * 20 / SPIN_TICKS).min(20);
+                v.push((ship, (px, py), ps, (20 + turn) % 40));
+            }
+        }
+        if let Some((_, start)) = self.departing {
+            let t = ease((self.tick - start) as f32 / DEPARTURE_TICKS as f32);
+            v.push((self.picked_index(), lerp((px, py), bay, t), ps, 0));
+        }
+        if let Some((old, new, start)) = self.swap {
+            let t = ease((self.tick - start) as f32 / SWAP_TICKS as f32);
+            for (ship, to_pad) in [(new, true), (old, false)] {
+                if let Some(sp) = self.layout.spots.iter().find(|s| s.ship == ship) {
+                    let spot = (sp.x as f32, sp.y as f32);
+                    let k = if to_pad { t } else { 1.0 - t };
+                    let scale = sp.scale as f32 + (ps - sp.scale as f32) * k;
+                    v.push((ship, lerp(spot, (px, py), k), scale, 0));
+                }
+            }
+        }
+        v
+    }
+
+    /// Whether picture point `p` is on the ship standing on the pad.
+    fn pad_hit(&self, p: (i32, i32)) -> bool {
+        let (px, py, ps) = self.pad();
+        let half = 18.0 * ps;
+        self.on_pad().is_some() && (p.0 as f32 - px).abs() < half && (p.1 as f32 - py).abs() < half
     }
 
     /// Draw the picture (screen pixels): room, ships, moving parts, front.
@@ -427,60 +498,49 @@ impl Hangar {
         // floor), so nearer things cover farther ones.
         enum Item<'a> {
             Spot(&'a layout::Spot),
+            Pad(usize),
+            Mover((usize, (f32, f32), f32, u32)),
             Anim(usize),
-            Flying,
         }
         let mut items: Vec<(f32, Item)> = Vec::new();
         for sp in &self.layout.spots {
             items.push((sp.y as f32, Item::Spot(sp)));
         }
+        if let Some(ship) = self.on_pad() {
+            items.push((self.pad().1, Item::Pad(ship)));
+        }
+        for m in self.movers() {
+            items.push(((m.1).1, Item::Mover(m)));
+        }
         for (i, a) in self.layout.anims.iter().enumerate() {
             let (_, y, _) = anim_pos(&a.path, self.tick);
             items.push((y + a.frame_h as f32 / 2.0, Item::Anim(i)));
-        }
-        if let Some((_, (_, y), _)) = self.flying() {
-            items.push((y, Item::Flying));
         }
         items.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (_, item) in items {
             match item {
                 Item::Spot(sp) => {
-                    if !self.ship_in_spot(sp.ship) {
-                        continue;
-                    }
-                    self.draw_ship(
-                        t,
-                        sp.ship,
-                        true,
-                        (sp.x as f32, sp.y as f32),
-                        sp.scale as f32,
-                        s,
-                        (ox, oy),
-                    );
-                    let picked = sp.ship == self.picked_index();
-                    if picked
-                        && self
-                            .picked_at
-                            .is_some_and(|p| logic::outline_visible(self.tick - p))
-                    {
-                        let k = sp.scale as f32;
-                        let (x, y) = at(sp.x as f32 - 18.0 * k - 1.0, sp.y as f32 - 18.0 * k - 1.0);
-                        let h = 36.0 * k;
-                        draw_rectangle_lines(
-                            x,
-                            y,
-                            (36.0 * k + 2.0) * s,
-                            (h + 2.0) * s,
-                            s,
-                            Color::new(0.4, 1.0, 0.45, 0.8),
-                        );
+                    if self.ship_in_spot(sp.ship) {
+                        let c = (sp.x as f32, sp.y as f32);
+                        self.draw_ship(t, sp.ship, 0, c, sp.scale as f32, s, (ox, oy));
                     }
                 }
-                Item::Flying => {
-                    if let Some((ship, (x, y), scale)) = self.flying() {
-                        let toward = self.departing.is_some();
-                        self.draw_ship(t, ship, toward, (x, y), scale, s, (ox, oy));
+                Item::Pad(ship) => {
+                    let (px, py, ps) = self.pad();
+                    self.draw_ship(t, ship, 0, (px, py), ps, s, (ox, oy));
+                    // The picked ship's slow flashing outline.
+                    if self
+                        .picked_at
+                        .is_some_and(|p| self.tick >= p && logic::outline_visible(self.tick - p))
+                    {
+                        let half = 18.0 * ps;
+                        let (x, y) = at(px - half - 1.0, py - half - 1.0);
+                        let side = (2.0 * half + 2.0) * s;
+                        draw_rectangle_lines(x, y, side, side, s, Color::new(0.4, 1.0, 0.45, 0.8));
                     }
+                }
+                Item::Mover((ship, c, scale, dir)) => {
+                    self.draw_ship(t, ship, dir, c, scale, s, (ox, oy));
                 }
                 Item::Anim(i) => {
                     let a = &self.layout.anims[i];
@@ -511,21 +571,20 @@ impl Hangar {
         full(&t.front);
     }
 
-    /// A ship seen from above at `centre`: its original picture, facing
-    /// you (`toward`, the hangar's mouth) or away, with a shadow on the
-    /// floor below and to the right.
+    /// A ship seen from above at `centre`: its original picture turned to
+    /// `direction` (0-39, 0 = toward the bay doors at the top), with a
+    /// shadow on the floor below and to the right.
     #[allow(clippy::too_many_arguments)]
     fn draw_ship(
         &self,
         t: &Textures,
         ship: usize,
-        toward: bool,
+        direction: u32,
         centre: (f32, f32),
         scale: f32,
         s: f32,
         (ox, oy): (f32, f32),
     ) {
-        let direction = if toward { 20 } else { 0 };
         let (tex, frame, index) = if ship < 8 {
             (&t.ships, t.ship_frame, ship as u32)
         } else {
@@ -663,7 +722,7 @@ fn anim_pos(path: &[(i32, i32)], tick: u32) -> (f32, f32, bool) {
 
 #[cfg(test)]
 mod tests {
-    use super::logic::{DEPARTURE_TICKS, LANDING_TICKS};
+    use super::logic::{DEPARTURE_TICKS, LANDING_TICKS, SPIN_TICKS, SWAP_TICKS};
     use super::*;
     use crate::ui::{BarMode, BarState, Menu, MenuKeys};
     use sim::settings::ShipKind;
@@ -738,27 +797,29 @@ mod tests {
         for _ in 0..LANDING_TICKS * 2 {
             h.update(&fast, &mut bar);
         }
-        assert!(!h.ship_in_spot(0), "no time has passed");
+        assert_eq!(h.on_pad(), None, "no time has passed");
         let slow = HangarInput {
             ticks: 3,
             ..Default::default()
         };
-        for _ in 0..LANDING_TICKS / 3 {
+        for _ in 0..(LANDING_TICKS + SPIN_TICKS) / 3 + 1 {
             h.update(&slow, &mut bar);
         }
-        assert!(h.ship_in_spot(0));
+        assert_eq!(h.on_pad(), Some(0));
     }
 
     #[test]
-    fn landing_spot_empty_until_arrival() {
+    fn landing_ends_on_the_pad() {
         let mut h = hangar(true);
         let mut bar = BarState::new(BarMode::Hangar);
-        assert!(!h.ship_in_spot(0));
+        assert_eq!(h.on_pad(), None, "still flying in");
+        assert!(!h.ship_in_spot(0), "the picked ship is never in its spot");
         assert!(h.ship_in_spot(3));
-        for _ in 0..LANDING_TICKS {
+        for _ in 0..LANDING_TICKS + SPIN_TICKS {
             h.update(&idle(), &mut bar);
         }
-        assert!(h.ship_in_spot(0));
+        assert_eq!(h.on_pad(), Some(0));
+        assert!(!h.ship_in_spot(0));
     }
 
     #[test]
@@ -773,15 +834,16 @@ mod tests {
             ..Default::default()
         };
         h.update(&input, &mut bar);
-        assert!(h.ship_in_spot(0));
+        assert_eq!(h.on_pad(), Some(0));
         assert_eq!(h.panel, None, "the skipping key does nothing else");
     }
 
     #[test]
-    fn click_picks_ship() {
+    fn click_rolls_ship_onto_the_pad() {
         let mut h = hangar(false);
         let mut bar = BarState::new(BarMode::Hangar);
         assert_eq!(h.picked(), ShipKind::Warbird);
+        assert_eq!(h.on_pad(), Some(0));
         let spot = h.layout.spots.iter().find(|s| s.ship == 3).unwrap().clone();
         let input = HangarInput {
             mouse: Some((spot.x, spot.y)),
@@ -790,6 +852,14 @@ mod tests {
         };
         h.update(&input, &mut bar);
         assert_eq!(h.picked(), ShipKind::Leviathan);
+        assert!(!h.ship_in_spot(3), "on its way to the pad");
+        assert!(!h.ship_in_spot(0), "on its way back to its spot");
+        assert_eq!(h.on_pad(), None);
+        for _ in 0..SWAP_TICKS {
+            h.update(&idle(), &mut bar);
+        }
+        assert_eq!(h.on_pad(), Some(3));
+        assert!(h.ship_in_spot(0));
     }
 
     #[test]
@@ -805,7 +875,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(h.update(&enter, &mut bar), None);
-        assert!(!h.ship_in_spot(0), "the picked ship has left its spot");
+        assert_eq!(h.on_pad(), None, "the picked ship has left the pad");
         let mut last = None;
         for _ in 0..DEPARTURE_TICKS {
             last = h.update(&idle(), &mut bar);

@@ -233,3 +233,13 @@ a faint neon outline; mouse hover highlights the same way.
   the top wall; the Nightwasp's lift sits between them; the runway runs
   down the middle to the mouth. Art: a lit height map, dithered to the DOS
   palette (`tools/hangar-art/make_hangar.py`).
+- **The owner's background picture (2026-11-29, 07:46):** "adapt the ship
+  selection and station markers to this image ... the ship will now fly
+  out of the bay doors of this image upward." Owner chose: ships parked
+  around the SELECT SHIP box; the clicked one rolls onto the box (the old
+  one rolls back); departure up through the bay doors; landing down onto
+  the box, then the ship turns to face the bay. Stations mapped onto the
+  picture: Workshop (louvred building, top left), Map Making (HANGAR 18
+  office platform), Engineering (left control pod), Archive & Records
+  (right control pod), Storage Depot (crates, right), Deployment (red
+  launch wall, right).

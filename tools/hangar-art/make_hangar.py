@@ -13,7 +13,11 @@ Writes into assets/hangar/:
   anims/*.png  moving parts (frames side by side)
   layout.txt   where ships, stations and moving parts sit
 
-    python3 tools/hangar-art/make_hangar.py [--preview out.png]
+    python3 tools/hangar-art/make_hangar.py            # moving parts only
+    python3 tools/hangar-art/make_hangar.py --room [--preview out.png]
+        # also draw our own top-down room (back.png, front.png, layout.txt);
+        # since 2026-11-29 the background is the owner's own picture, so
+        # this overwrites it: only for experiments.
 
 Needs Python 3 with Pillow and numpy. All art is new.
 """
@@ -594,6 +598,10 @@ def main():
     for old in os.listdir(os.path.join(OUT, "anims")):
         if old.endswith(".png") and old not in ANIMS:
             os.remove(os.path.join(OUT, "anims", old))
+    for name, make in ANIMS.items():
+        make().save(os.path.join(OUT, "anims", name))
+    if "--room" not in sys.argv:
+        return
     glyph = tallfont_glyphs()
     p = Plan()
     floor(p)

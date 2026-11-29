@@ -1,38 +1,43 @@
-# Hangar layout: where everything sits in the 640 x 360 picture,
-# seen from above. Written by tools/hangar-art/make_hangar.py.
+# Hangar layout: where everything sits, in picture pixels (640 x 360; the
+# background picture may be any size and is stretched to that).
+# Background: the owner's "Retro Hangar 18 Ship Selection Bay" (2026-11-29),
+# seen from above, bay doors at the top.
 # Ships: 0 Warbird, 1 Javelin, 2 Spider, 3 Leviathan, 4 Terrier,
-# 5 Weasel, 6 Lancaster, 7 Shark, 8 Nightwasp. A spot is the
-# ship's centre; ships face the mouth (bottom of the screen).
+# 5 Weasel, 6 Lancaster, 7 Shark, 8 Nightwasp. A spot is the ship's
+# centre; parked ships face the bay doors.
 
-# The runway: from below the screen (the open mouth) up the middle.
-door 320 400
-runway 320,400 320,110
+# The SELECT SHIP box: the picked ship stands here (scale 2).
+pad 365 238 2
+# Out through the bay doors (from the pad up and off the top).
+door 365 -60
+runway 365,-60 365,238
 
-spot 0 214 162 0 2
-spot 1 112 162 0 2
-spot 2 426 162 0 2
-spot 3 528 162 0 2
-spot 4 214 266 0 2
-spot 5 112 266 0 2
-spot 6 426 266 0 2
-spot 7 528 266 0 2
-spot 8 320 52 0 1
+# Above the box, three each side of the lane to the bay.
+spot 0 226 152 0 1
+spot 1 270 152 0 1
+spot 2 314 152 0 1
+spot 3 416 152 0 1
+spot 4 460 152 0 1
+spot 5 504 152 0 1
+# Below the box.
+spot 6 260 307 0 1
+spot 7 365 307 0 1
+spot 8 470 307 0 1
 
-station "Workshop" 16 14 88 78 60 96
-station "Map Making" 106 14 88 78 150 96
-station "Engineering" 196 14 76 78 234 96
-station "Archive & Records" 368 14 76 78 406 96
-station "Storage Depot" 446 14 88 78 490 96
-station "Deployment" 536 14 88 78 580 96
+# Stations, in arrow-key order: name, area x y w h, sign x y.
+station "Workshop" 25 30 135 85 92 118
+station "Map Making" 52 126 152 104 128 234
+station "Engineering" 165 15 110 90 220 108
+station "Archive & Records" 478 15 102 90 529 108
+station "Storage Depot" 526 108 50 36 551 147
+station "Deployment" 580 40 46 296 603 30
 
 # Moving parts: sheet, frame w h, frames, ticks per frame, path.
-anim beacon.png 6 6 2 50 46,332
-anim beacon.png 6 6 2 50 594,332
-anim beacon.png 6 6 2 35 320,52
-anim welder.png 12 12 2 20 252,170
-anim sparks.png 12 12 4 6 244,168
-anim mechanic.png 12 12 4 25 476,150
-anim pilot.png 12 12 4 15 160,214 268,214
-anim drone.png 16 16 4 4 490,40 490,54
-anim cart.png 24 14 2 15 60,326 580,326
-anim scan.png 54 34 9 10 150,50
+anim beacon.png 6 6 2 50 272,106
+anim beacon.png 6 6 2 50 468,106
+anim welder.png 12 12 2 20 288,166
+anim sparks.png 12 12 4 6 282,160
+anim mechanic.png 12 12 4 25 440,168
+anim pilot.png 12 12 4 15 80,262 180,262
+anim drone.png 16 16 4 4 520,182 520,196
+anim cart.png 24 14 2 15 90,318 180,318

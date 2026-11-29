@@ -10,6 +10,10 @@ pub const PICTURE_H: f32 = 360.0;
 /// Updates (frames) for a ship to land, and to leave.
 pub const LANDING_TICKS: u32 = 300;
 pub const DEPARTURE_TICKS: u32 = 300;
+/// A clicked ship rolling onto the pad (and the old one back), and a
+/// landed ship turning round to face the bay again.
+pub const SWAP_TICKS: u32 = 90;
+pub const SPIN_TICKS: u32 = 40;
 /// Number of stations in the arrow-key loop.
 pub const STATIONS: usize = 6;
 

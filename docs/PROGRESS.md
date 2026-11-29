@@ -504,17 +504,18 @@ Owner approved the hangar design (`docs/superpowers/specs/2026-11-29-hangar-desi
 and plan (`docs/superpowers/plans/2026-11-29-hangar.md`), built inline.
 
 Done:
-- The program opens in **Hangar 18**: a still DOS-style picture seen
-  from above (third version: owner chose top-down for now, after a
-  look-out and a look-in draft). Ships parked on numbered pads (their
-  original pictures, 2x, facing the mouth at the bottom), crew and robots moving,
+- The program opens in **Hangar 18**, seen from above, on the owner's own
+  background picture (after three drafts of ours). Ships parked around
+  the SELECT SHIP box (their original pictures, facing the bay doors); a
+  clicked ship rolls onto the box, crew and robots moving,
   six stations (names show on hover / arrow keys; Enter or click opens a
   menu of future tools, "Coming soon."), faint bar Zones / Local VS.
   ("Will be for LAN play.") / Options, Esc → "Quit game?".
-- Click a ship to pick it (its outline flashes slowly 3 times). Zones →
-  double-click or Enter on "Local test zone (SVS)": the ship rolls down
-  the runway toward you, then the join screen, then the game. To Hangar
-  brings the ship back up the runway into its spot.
+- Click a ship to pick it: it rolls onto the box, its outline flashes
+  slowly 3 times. Zones → double-click or Enter on "Local test zone
+  (SVS)": the ship flies up out of the bay doors, then the join screen,
+  then the game. To Hangar brings it back down through the bay onto the
+  box, where it turns to face the bay.
 - Menu bar split into `BarState` (testable) and `MenuBar`.
 - Final review (fresh reviewer) fixed: "Quit game?" could not be answered
   Yes (Left/Right left the panel); custom ship sets with other frame
