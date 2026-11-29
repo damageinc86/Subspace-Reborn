@@ -452,3 +452,4 @@ Open questions:
   arrowing onto Options opens Settings (DESIGN "Look and menus").
 - v0.0.15: crosses removed from the big radar (owner: too busy); names stay.
 - v0.0.16: big radar sector names much fainter, thin Julius Sans One font (OFL), own square faint neon green.
+- v0.0.16 also: Windows fullscreen as a borderless window 1 px taller than the screen, so NVIDIA's recorder can capture it (owner to confirm).

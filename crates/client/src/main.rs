@@ -12,6 +12,7 @@ mod art;
 mod chat;
 mod combat;
 mod controls;
+mod fullscreen;
 mod game;
 mod lighting;
 mod options;
@@ -53,7 +54,9 @@ fn window_conf() -> Conf {
         window_width: w,
         window_height: h,
         window_resizable: true,
-        fullscreen: saved.fullscreen && std::env::var("SSR_WINDOW").is_err(),
+        // (On Windows the game makes its own fullscreen once running: see
+        // `fullscreen.rs`.)
+        fullscreen: saved.fullscreen && !cfg!(windows) && std::env::var("SSR_WINDOW").is_err(),
         ..Default::default()
     };
     conf.platform.swap_interval = Some(if saved.vsync { 1 } else { 0 });
@@ -117,7 +120,7 @@ async fn main() {
     let mut options = options::Options::load();
     let mut settings = settings_screen::SettingsScreen::default();
     let mut pads = controls::Gamepads::new();
-    let mut fullscreen = options.fullscreen;
+    let mut fullscreen = options.fullscreen && !cfg!(windows);
     // Developer option SSR_SETTINGS=section[,line]: open Settings there.
     if let Ok(v) = std::env::var("SSR_SETTINGS") {
         let (name, line) = v.split_once(',').unwrap_or((&v, "0"));
@@ -188,7 +191,7 @@ async fn main() {
         chat.name_len = options.name_column as usize;
         if options.fullscreen != fullscreen {
             fullscreen = options.fullscreen;
-            set_fullscreen(fullscreen);
+            fullscreen::set(fullscreen);
         }
 
         // Controls through the player's bindings: keys held, and keys
