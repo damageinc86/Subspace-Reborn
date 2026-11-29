@@ -10,10 +10,12 @@ pub const PICTURE_H: f32 = 360.0;
 /// Updates (frames) for a ship to land, and to leave.
 pub const LANDING_TICKS: u32 = 300;
 pub const DEPARTURE_TICKS: u32 = 300;
-/// A clicked ship rolling onto the pad (and the old one back), and a
-/// landed ship turning round to face the bay again.
-pub const SWAP_TICKS: u32 = 90;
+/// A landed ship turning round to face the bay again.
 pub const SPIN_TICKS: u32 = 40;
+/// A ship driving on the hangar floor (owner: "slowly"): updates per
+/// 1/40 turn, and picture pixels per update.
+pub const TURN_TICKS: u32 = 6;
+pub const DRIVE_SPEED: f32 = 0.5;
 /// Number of stations in the arrow-key loop.
 pub const STATIONS: usize = 6;
 
@@ -88,10 +90,103 @@ pub fn spot_at(l: &Layout, p: (i32, i32)) -> Option<usize> {
     })
 }
 
-/// The picked ship's outline: three slow flashes (40 ticks on, 40 off),
-/// then on for good.
-pub fn outline_visible(ticks_since_pick: u32) -> bool {
-    ticks_since_pick >= 240 || (ticks_since_pick / 40).is_multiple_of(2)
+/// The direction (0-39, 0 = up the screen, clockwise) that points from
+/// `from` to `to`, as the ship pictures are drawn.
+pub fn facing(from: (f32, f32), to: (f32, f32)) -> u32 {
+    let a = (to.0 - from.0).atan2(from.1 - to.1);
+    ((a / std::f32::consts::TAU * 40.0).round() as i32).rem_euclid(40) as u32
+}
+
+/// Steps (+ clockwise, - the other way) for the shorter turn.
+pub fn turn_steps(from: u32, to: u32) -> i32 {
+    let d = (to as i32 - from as i32).rem_euclid(40);
+    if d > 20 {
+        d - 40
+    } else {
+        d
+    }
+}
+
+/// A ship's drive across the floor: turn on the spot to face where it
+/// goes, drive there, then turn to its final facing (owner, 2026-11-29).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trip {
+    pub ship: usize,
+    pub start: u32,
+    from: (f32, f32),
+    to: (f32, f32),
+    dirs: (u32, u32, u32),
+}
+
+impl Trip {
+    pub fn new(
+        ship: usize,
+        from: (f32, f32),
+        start_dir: u32,
+        to: (f32, f32),
+        end_dir: u32,
+        start: u32,
+    ) -> Self {
+        let far = (to.0 - from.0).hypot(to.1 - from.1) > 0.5;
+        let travel = if far { facing(from, to) } else { start_dir };
+        Self {
+            ship,
+            start,
+            from,
+            to,
+            dirs: (start_dir, travel, end_dir),
+        }
+    }
+
+    fn turn1(&self) -> u32 {
+        turn_steps(self.dirs.0, self.dirs.1).unsigned_abs() * TURN_TICKS
+    }
+
+    fn drive(&self) -> u32 {
+        let d = (self.to.0 - self.from.0).hypot(self.to.1 - self.from.1);
+        (d / DRIVE_SPEED).ceil() as u32
+    }
+
+    fn turn2(&self) -> u32 {
+        turn_steps(self.dirs.1, self.dirs.2).unsigned_abs() * TURN_TICKS
+    }
+
+    /// Updates from start to finish.
+    pub fn duration(&self) -> u32 {
+        self.turn1() + self.drive() + self.turn2()
+    }
+
+    pub fn done(&self, elapsed: u32) -> bool {
+        elapsed >= self.duration()
+    }
+
+    /// Where the ship is and which way it faces, `elapsed` updates in.
+    pub fn at(&self, elapsed: u32) -> ((f32, f32), u32) {
+        let turned = |from: u32, to: u32, e: u32| {
+            let n = turn_steps(from, to);
+            let done = ((e / TURN_TICKS) as i32).min(n.abs());
+            (from as i32 + n.signum() * done).rem_euclid(40) as u32
+        };
+        let (t1, dr) = (self.turn1(), self.drive());
+        if elapsed < t1 {
+            (self.from, turned(self.dirs.0, self.dirs.1, elapsed))
+        } else if elapsed < t1 + dr {
+            let t = (elapsed - t1) as f32 / dr.max(1) as f32;
+            let e = t * t * (3.0 - 2.0 * t);
+            let p = (
+                self.from.0 + (self.to.0 - self.from.0) * e,
+                self.from.1 + (self.to.1 - self.from.1) * e,
+            );
+            (p, self.dirs.1)
+        } else {
+            (self.to, turned(self.dirs.1, self.dirs.2, elapsed - t1 - dr))
+        }
+    }
+}
+
+/// The picked ship's highlight outline fades away over its trip.
+pub fn outline_alpha(elapsed: u32, total: u32) -> f32 {
+    (1.0 - elapsed as f32 / total.max(1) as f32).clamp(0.0, 1.0)
 }
 
 /// The point a fraction `t` (0 to 1) of the way along a path, by length.
@@ -181,13 +276,51 @@ mod tests {
     }
 
     #[test]
-    fn outline_flashes() {
-        assert!(outline_visible(0));
-        assert!(!outline_visible(40));
-        assert!(outline_visible(80));
-        assert!(!outline_visible(200));
-        assert!(outline_visible(240));
-        assert!(outline_visible(1000));
+    fn facing_points_at_the_target() {
+        // Direction 0 is up the screen (toward the bay doors), then
+        // clockwise in 40 steps, as the ship pictures are drawn.
+        assert_eq!(facing((100.0, 100.0), (100.0, 50.0)), 0);
+        assert_eq!(facing((100.0, 100.0), (150.0, 100.0)), 10);
+        assert_eq!(facing((100.0, 100.0), (100.0, 150.0)), 20);
+        assert_eq!(facing((100.0, 100.0), (50.0, 100.0)), 30);
+        assert_eq!(facing((0.0, 0.0), (10.0, -10.0)), 5);
+    }
+
+    #[test]
+    fn turning_takes_the_short_way() {
+        assert_eq!(turn_steps(0, 10), 10);
+        assert_eq!(turn_steps(0, 30), -10);
+        assert_eq!(turn_steps(35, 5), 10);
+        assert_eq!(turn_steps(20, 20), 0);
+    }
+
+    #[test]
+    fn trip_turns_drives_then_turns() {
+        // From a parked spot facing the bay, to a pad straight to the right.
+        let t = Trip::new(3, (100.0, 200.0), 0, (200.0, 200.0), 0, 0);
+        let turn = 10 * TURN_TICKS;
+        let drive = (100.0 / DRIVE_SPEED).ceil() as u32;
+        assert_eq!(t.duration(), turn + drive + turn);
+        // Turning first: still at the start, facing more and more right.
+        assert_eq!(t.at(0), ((100.0, 200.0), 0));
+        assert_eq!(t.at(turn).1, 10);
+        assert_eq!(t.at(turn).0, (100.0, 200.0));
+        // Then driving, facing the pad.
+        let mid = t.at(turn + drive / 2);
+        assert_eq!(mid.1, 10);
+        assert!(mid.0 .0 > 120.0 && mid.0 .0 < 180.0);
+        // Then turning back to face the bay, at the pad.
+        assert_eq!(t.at(t.duration()), ((200.0, 200.0), 0));
+        assert!(t.done(t.duration()));
+        assert!(!t.done(t.duration() - 1));
+    }
+
+    #[test]
+    fn outline_fades_over_the_trip() {
+        assert_eq!(outline_alpha(0, 200), 1.0);
+        assert_eq!(outline_alpha(100, 200), 0.5);
+        assert_eq!(outline_alpha(200, 200), 0.0);
+        assert_eq!(outline_alpha(900, 200), 0.0);
     }
 
     #[test]

@@ -511,8 +511,9 @@ Done:
   six stations (names show on hover / arrow keys; Enter or click opens a
   menu of future tools, "Coming soon."), faint bar Zones / Local VS.
   ("Will be for LAN play.") / Options, Esc → "Quit game?".
-- Click a ship to pick it: it rolls onto the box, its outline flashes
-  slowly 3 times. Zones → double-click or Enter on "Local test zone
+- Click a ship to pick it: a fading outline, it turns, drives onto the box
+  and turns to face the bay (owner's sequence); only a zone choice makes
+  it leave, then the loading screen fades in. Zones → double-click or Enter on "Local test zone
   (SVS)": the ship flies up out of the bay doors, then the join screen,
   then the game. To Hangar brings it back down through the bay onto the
   box, where it turns to face the bay.
@@ -527,7 +528,8 @@ Done:
 
 Developer options added: `SSR_SCREEN=game|join` (start there; any of
 SSR_START, SSR_SHIP, SSR_CHAT, SSR_AUTOPILOT, SSR_MENU also starts in the
-game), `SSR_HANGAR_FOCUS=n` (arrow onto station n), `SSR_HANGAR_LANDING=1`.
+game), `SSR_HANGAR_FOCUS=n` (arrow onto station n), `SSR_HANGAR_LANDING=1`,
+`SSR_HANGAR_PICK=n` (click ship n at start).
 
 Next: owner's feedback on the hangar art; then the six stations one at a
 time (owner picks the order). The server milestone waits for the owner.

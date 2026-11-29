@@ -15,6 +15,8 @@ use sim::settings::ShipKind;
 const CONNECTING: u32 = 60;
 const DOWNLOADING: u32 = 80;
 const ENTERING: u32 = 60;
+/// The join screen fades in over the hangar (hundredths of a second).
+pub const FADE_TICKS: u32 = 50;
 
 pub struct Join {
     ship: ShipKind,
@@ -37,6 +39,11 @@ impl Join {
     pub fn update(&mut self, ticks: u32) -> bool {
         self.tick += ticks;
         self.tick >= CONNECTING + DOWNLOADING + ENTERING
+    }
+
+    /// How far the screen has faded in (0 to 1).
+    pub fn fade(&self) -> f32 {
+        (self.tick as f32 / FADE_TICKS as f32).min(1.0)
     }
 
     /// The line of text under the ship.
@@ -62,7 +69,8 @@ impl Join {
         font: &BitmapFont,
     ) {
         let (w, h) = (crate::view::ui_w(), crate::view::ui_h());
-        clear_background(BLACK);
+        let fade = self.fade();
+        draw_rectangle(0.0, 0.0, w, h, Color::new(0.0, 0.0, 0.0, fade));
         // Stars streaking down past the ship, each with a fading trail and
         // a faint glow.
         for i in 0..140u32 {
@@ -88,14 +96,14 @@ impl Join {
                 y.round() - 1.0,
                 3.0,
                 3.0,
-                Color::new(0.5, 0.6, 1.0, b * 0.18),
+                Color::new(0.5, 0.6, 1.0, b * 0.18 * fade),
             );
             draw_rectangle(
                 x.round(),
                 y.round(),
                 1.0,
                 1.0,
-                Color::new(b, b, b + 0.1, 1.0),
+                Color::new(b, b, b + 0.1, fade),
             );
         }
         // The ship in the middle, facing up, with exhaust puffs behind.
@@ -112,7 +120,7 @@ impl Join {
                 &effect_tex[ei],
                 (cx - sw as f32 / 2.0).round(),
                 (cy + 14.0 + a as f32 * 1.5).round(),
-                WHITE,
+                Color::new(1.0, 1.0, 1.0, fade),
                 DrawTextureParams {
                     source: Some(Rect::new(sx as f32, sy as f32, sw as f32, sh as f32)),
                     ..Default::default()
@@ -133,7 +141,7 @@ impl Join {
             tex,
             cx - 18.0,
             cy - 18.0,
-            WHITE,
+            Color::new(1.0, 1.0, 1.0, fade),
             DrawTextureParams {
                 source: Some(Rect::new(sx as f32, sy as f32, sw as f32, sh as f32)),
                 dest_size: Some(vec2(36.0, 36.0)),
@@ -142,7 +150,7 @@ impl Join {
         );
         if let Some(t) = self.text() {
             let x = (w / 2.0 - t.len() as f32 * BitmapFont::W / 2.0).round();
-            font.draw(&t, x, (h * 0.8).round(), TextColour::Blue);
+            font.draw_faded(&t, x, (h * 0.8).round(), TextColour::Blue, fade);
         }
     }
 }
@@ -181,6 +189,16 @@ mod tests {
         assert!(texts.contains(&"Downloading level: 100%".to_owned()));
         assert_eq!(texts.last().unwrap(), "Entering arena");
         assert_eq!(j.ship(), ShipKind::Warbird);
+    }
+
+    #[test]
+    fn fades_in() {
+        let mut j = Join::local(ShipKind::Warbird);
+        assert_eq!(j.fade(), 0.0);
+        j.update(FADE_TICKS / 2);
+        assert_eq!(j.fade(), 0.5);
+        j.update(FADE_TICKS);
+        assert_eq!(j.fade(), 1.0);
     }
 
     #[test]

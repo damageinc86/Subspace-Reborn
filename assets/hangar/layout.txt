@@ -6,38 +6,31 @@
 # 5 Weasel, 6 Lancaster, 7 Shark, 8 Nightwasp. A spot is the ship's
 # centre; parked ships face the bay doors.
 
-# The SELECT SHIP box: the picked ship stands here (scale 2).
-pad 365 238 2
+# The SELECT SHIP box: the picked ship stands in its middle.
+pad 365 238 1
 # Out through the bay doors (from the pad up and off the top).
 door 365 -60
 runway 365,-60 365,238
 
-# Above the box, three each side of the lane to the bay.
-spot 0 226 152 0 1
-spot 1 270 152 0 1
-spot 2 314 152 0 1
-spot 3 416 152 0 1
-spot 4 460 152 0 1
-spot 5 504 152 0 1
-# Below the box.
+# Parked ships, facing the bay doors (owner, 2026-11-29):
+# Javelin and Warbird just above the box's top line, either side;
+spot 1 270 170 0 1
+spot 0 460 170 0 1
+# Spider just outside its left line, Terrier just outside its right line;
+spot 2 178 238 0 1
+spot 4 552 238 0 1
+# Leviathan just outside its bottom-left corner;
+spot 3 182 300 0 1
+# and four evenly spaced below it.
 spot 6 260 307 0 1
-spot 7 365 307 0 1
-spot 8 470 307 0 1
+spot 7 330 307 0 1
+spot 8 400 307 0 1
+spot 5 470 307 0 1
 
 # Stations, in arrow-key order: name, area x y w h, sign x y.
 station "Workshop" 25 30 135 85 92 118
-station "Map Making" 52 126 152 104 128 234
+station "Map Making" 52 126 152 90 128 234
 station "Engineering" 165 15 110 90 220 108
 station "Archive & Records" 478 15 102 90 529 108
 station "Storage Depot" 526 108 50 36 551 147
 station "Deployment" 580 40 46 296 603 30
-
-# Moving parts: sheet, frame w h, frames, ticks per frame, path.
-anim beacon.png 6 6 2 50 272,106
-anim beacon.png 6 6 2 50 468,106
-anim welder.png 12 12 2 20 288,166
-anim sparks.png 12 12 4 6 282,160
-anim mechanic.png 12 12 4 25 440,168
-anim pilot.png 12 12 4 15 80,262 180,262
-anim drone.png 16 16 4 4 520,182 520,196
-anim cart.png 24 14 2 15 90,318 180,318

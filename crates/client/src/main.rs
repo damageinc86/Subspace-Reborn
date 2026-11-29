@@ -95,7 +95,8 @@ fn new_game(map: TileMap, kind: ShipKind, start: Option<(i64, i64)>) -> Game {
 /// Which screen is showing: the hangar, the join screen, or the game.
 enum Screen {
     Hangar(Box<hangar::Hangar>),
-    Joining(join::Join),
+    /// The join screen, fading in over the hangar it left from.
+    Joining(join::Join, Option<Box<hangar::Hangar>>),
     Playing,
 }
 
@@ -208,7 +209,7 @@ async fn main() {
     .any(|v| std::env::var(v).is_ok());
     let mut screen = match screen_var.as_str() {
         "game" => Screen::Playing,
-        "join" => Screen::Joining(join::Join::local(kind)),
+        "join" => Screen::Joining(join::Join::local(kind), None),
         _ if dev_game => Screen::Playing,
         _ => {
             let mut h =
@@ -220,6 +221,20 @@ async fn main() {
                 h.focus = Some(hangar::logic::Focus::Station(i));
             }
             menu.set_mode(ui::BarMode::Hangar);
+            // SSR_HANGAR_PICK=n: click ship n (index in ShipKind::ALL).
+            if let Some(n) = std::env::var("SSR_HANGAR_PICK")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+            {
+                if let Some(sp) = h.layout.spots.iter().find(|s| s.ship == n) {
+                    let click = hangar::HangarInput {
+                        mouse: Some((sp.x, sp.y)),
+                        click: true,
+                        ..Default::default()
+                    };
+                    h.update(&click, &mut menu.state);
+                }
+            }
             Screen::Hangar(Box::new(h))
         }
     };
@@ -323,6 +338,7 @@ async fn main() {
             let ticks = (menu_clock * 100.0).floor().min(50.0) as u32;
             menu_clock -= ticks as f64 / 100.0;
             let mut next = None;
+            let mut depart = None;
             match &mut screen {
                 Screen::Hangar(h) => {
                     let fit = hangar::logic::fit((screen_width(), screen_height()));
@@ -353,9 +369,7 @@ async fn main() {
                         },
                     };
                     match h.update(&input, &mut menu.state) {
-                        Some(hangar::HangarEvent::Depart(kind, _zone)) => {
-                            next = Some(Screen::Joining(join::Join::local(kind)));
-                        }
+                        Some(hangar::HangarEvent::Depart(kind, _zone)) => depart = Some(kind),
                         Some(hangar::HangarEvent::OpenSettings) => settings.show(),
                         Some(hangar::HangarEvent::Quit) => break,
                         None => {}
@@ -366,8 +380,15 @@ async fn main() {
                     h.draw_ui(&menu.font);
                     menu.draw(settings.open);
                 }
-                Screen::Joining(j) => {
+                Screen::Joining(j, behind) => {
                     sounds.hold(sound::Sfx::Thrust, true);
+                    // The loading screen fades in over the hangar.
+                    if let Some(h) = behind.as_ref().filter(|_| j.fade() < 1.0) {
+                        h.draw_scene();
+                    } else {
+                        *behind = None;
+                        clear_background(BLACK);
+                    }
                     if j.update(ticks) {
                         let map = TileMap::from_lvl(MAP_BYTES).expect("built-in map is valid");
                         game = new_game(map, j.ship(), None);
@@ -380,6 +401,11 @@ async fn main() {
                     j.draw(&art, &ships_tex, &nightwasp_tex, &effect_tex, &menu.font);
                 }
                 Screen::Playing => {}
+            }
+            if let Some(kind) = depart {
+                if let Screen::Hangar(h) = std::mem::replace(&mut screen, Screen::Playing) {
+                    next = Some(Screen::Joining(join::Join::local(kind), Some(h)));
+                }
             }
             if let Some(n) = next {
                 screen = n;
@@ -431,7 +457,7 @@ async fn main() {
             // Choosing a zone in a game: rejoin it with the same ship.
             Some(ui::Action::EnterZone(_)) => {
                 sounds.hold(sound::Sfx::Thrust, false);
-                screen = Screen::Joining(join::Join::local(game.kind()));
+                screen = Screen::Joining(join::Join::local(game.kind()), None);
             }
             Some(ui::Action::OpenLocalVs) => {}
             None => {}
