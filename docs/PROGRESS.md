@@ -574,3 +574,29 @@ time (owner picks the order). The server milestone waits for the owner.
   owner: "this looks great". Owner taking a break.
 - Next: wait for the owner's next request (the server milestone waits until
   they say so). Open: real rosters arrive with the server milestone.
+
+### Session 5 end: reference re-scan; owner switches next milestone to BOTS
+
+- Reference folder re-scanned; inventory and first facts in DESIGN
+  ("Reference folder inventory"). New: sharvil-subspace-tools, official
+  SubGame 1.34.13 server + 1998 SUBSPACE.EXE, MERVBot build 46 source
+  (+ basewars/flag/rampage plugin DLLs, no source for those), 322 `.lvl` maps.
+- **Owner decision: next milestone = bots (in a new chat), before the
+  server.** Full brief in DESIGN under "Milestones".
+
+**Handoff for the new chat (start here):**
+
+1. Read DESIGN (Milestones: the bot brief; Reference folder inventory).
+2. Use superpowers:brainstorming with the owner before building: start from
+   his brief, ask one question at a time (e.g. which mode to make work
+   first; how he wants to mark bot sectors on a map; the menu for deploying
+   bots).
+3. Recon to do first: zero (`/home/claude/ref/zero/zero`: `behavior/`
+   behaviour trees, `path/` pathfinding, `RegionRegistry`, `InfluenceMap`,
+   `Steering.h`, `zones/*`), MERVBot source in `Continuum.zip`
+   (`mervbot/src`), ASSS `funky/autoturret.c`, sharvil `starlight` for chat
+   commands. Map the logic to our `sim` (bots must drive ships through the
+   same inputs a player uses, so physics stays identical and deterministic).
+4. Existing game: `sim` has ships, weapons, prizes/greens, flags
+   (`flaggame.rs`), spawns; the client roster (F2) will list bots once they
+   exist (it already lists every `world.players` entry).

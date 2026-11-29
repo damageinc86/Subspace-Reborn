@@ -808,6 +808,34 @@ the developer option `SSR_DEBUG_HUD=1`.
 
 ## Milestones
 
+**Changed by the owner (2026-11-29): the next milestone is BOTS, before the
+server.** Goal: the game is a full single-player test bench (ship settings,
+maps, game modes) with built-in bots to play with and against. No legacy
+bot injection (MERVBot DLLs, ZeroBot, scripts outside the game): all bot
+logic lives inside the game, chosen and configured from menus.
+
+What the owner asked for (his words, summarised):
+
+- Synthesise **all available bot code and logic** (zero/ZeroBot per-zone
+  behaviours: trenchwars basing/turret/team/solo, devastation, hyperspace,
+  svs, extremegames, nexus, hockey; MERVBot and its plugins: basewars, flag,
+  rampage; ASSS `funky/autoturret.c`; nullspace), re-frame and re-write it
+  as part of this game. Licences as always: MIT code may be adapted;
+  GPL/no-licence code is read for facts and rewritten in our own words.
+- Bots are **deployed by the user** from options menus with behaviour
+  choices: which frequency, how many, which role, which ship.
+- **Map awareness:** maps with marked sectors/regions for bots to seek (base,
+  centre safe zone, flag rooms, entrances).
+- **Situational behaviour:** different behaviour around the central safe
+  zone; behaviour triggered on warping into a base.
+- **Turf flag rounds inside a base** (Trench Wars / zero bots), with bots
+  playing every role.
+- **Warzone flagging (new, never built in any legacy server):** bots that
+  fight the player to capture and carry flags to a base and try to get all
+  of them; flag timers while carrying, and so on. zero's behaviours are
+  inspiration only; this mode is designed fresh.
+- **Game modes** that need opponents become testable by one player.
+
 **Order decided by the owner (2026-11-29):** next comes **Flags**
 (carried flags, SVS style), then the **Hangar** ("Hangar 18": the home
 screen, its menu bar and a map we draw together from scratch as DOS-era
