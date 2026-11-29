@@ -17,6 +17,7 @@ overrides any of them (ship packs, custom tilesets).
 | `goal.bm2` | goal (172) | 9 x 2, 16 px (row 0 own team, row 1 enemy) | 9 frames / 50 ticks |
 | `tallfont.bm2` | text font (menus, lists) | 48 x 16 characters of 8 x 12 px; chars 32-127, 2 rows per colour, 8 colours: white, green, blue, red, yellow, purple, orange, pink | - |
 | `nightwasp.png` | the Nightwasp, a 9th ship removed from early SubSpace | 10 x 4, 36 px (one ship) | - |
+| `wbroll`, `jvroll`, `sproll`, `lvroll`, `teroll`, `weroll`, `nwroll` (Lancaster), `shroll` `.bm2` | each classic ship turning through 400 angles (original Continuum files from the owner's `Graphics.zip`; used for the angled ships in the hangar) | 10 x 40, 36 px | - |
 | `flag.bm2` | flag (170) | 10 x 2, 16 px | 10 frames / 100 ticks |
 
 Pure black is see-through. Timings follow the nullspace-rs reference client.
