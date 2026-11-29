@@ -522,10 +522,15 @@ The owner may revisit the numbering scheme later. Before each release,
 set `version` in the workspace `Cargo.toml` to the number the owner will
 publish.
 
-**Test builds are now sent directly (owner, 2026-11-28):** every push to
-`main` builds the Windows, macOS and Linux zips in CI (`ci.yml`, kept 30
-days); Claude downloads them (`gh run download`) and sends them to the owner
-in the chat. Publishing a GitHub release is optional (for sharing).
+**Test builds without a release (2026-11-28):** every push to `main`
+builds the Windows, macOS and Linux zips in CI (`ci.yml`, kept 30 days);
+the owner can download them from the run's page (Actions -> latest CI run ->
+Artifacts). The owner asked for Claude to send zips directly, but Claude's
+workspace cannot reach GitHub's file storage (artifact and release
+downloads are blocked by its network policy) nor the Rust Windows toolchain
+download, so it cannot fetch or build Windows/macOS zips itself. If the
+chat is linked to the owner's computer through the desktop app (with a
+command line there), Claude could download the zips onto it instead.
 
 GitHub Actions also builds Windows, macOS and Linux binaries when a release is
 published on GitHub (the owner creates it on the website; Claude's
