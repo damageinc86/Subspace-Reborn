@@ -30,6 +30,8 @@ use sim::ship::Input;
 
 const MAP_BYTES: &[u8] = include_bytes!("../../../assets/maps/svs.lvl");
 const MENU_FONT: &[u8] = include_bytes!("../../../assets/fonts/SquarishSansCT-RegularSC.ttf");
+/// The thin font for the big radar's sector names.
+const THIN_FONT: &[u8] = include_bytes!("../../../assets/fonts/JuliusSansOne-Regular.ttf");
 
 /// Colours from the owner's menu mockup.
 const MENU_TEXT: Color = Color::new(103.0 / 255.0, 238.0 / 255.0, 88.0 / 255.0, 1.0);
@@ -110,6 +112,7 @@ async fn main() {
     let object_tex: Vec<Texture2D> = art.objects.iter().map(|s| texture(&s.image)).collect();
     let effect_tex: Vec<Texture2D> = art.effects.iter().map(|s| texture(&s.image)).collect();
     let mut radar = radar::Radar::new();
+    let thin_font = load_ttf_font_from_bytes(THIN_FONT).expect("built-in font is valid");
     // The player's settings (Options > Settings), saved next to the program.
     let mut options = options::Options::load();
     let mut settings = settings_screen::SettingsScreen::default();
@@ -386,6 +389,7 @@ async fn main() {
             game.ship().pixel_pos(),
             full_map,
             options.radar_fade as f32 / 100.0,
+            &thin_font,
             &clock,
             &marks,
         );

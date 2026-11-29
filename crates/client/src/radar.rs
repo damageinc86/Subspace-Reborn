@@ -170,6 +170,7 @@ impl Radar {
         ship_px: (i64, i64),
         full: bool,
         fade: f32,
+        labels: &Font,
         clock: &str,
         marks: &[((i64, i64), Color)],
     ) {
@@ -182,7 +183,13 @@ impl Radar {
             let Some((tex, dim)) = &self.full else { return };
             let (x0, y0) = (bx - *dim as f32, by - *dim as f32);
             draw_texture(tex, x0, y0, Color::new(1.0, 1.0, 1.0, 1.0 - fade));
-            draw_sectors(font, x0, y0, *dim as f32, map_square(ship_px.0, ship_px.1));
+            draw_sectors(
+                labels,
+                x0,
+                y0,
+                *dim as f32,
+                map_square(ship_px.0, ship_px.1),
+            );
             ((x0, y0), (0.0, 0.0, *dim as f32 / 16384.0))
         } else {
             let Some((tex, view, zoomed)) = &self.small else {
@@ -236,27 +243,35 @@ impl Radar {
 }
 
 /// The 20 x 20 map squares on the big radar (owner, 2026-11-29): each
-/// square's name ("N10") in its middle, the ship's own square brighter.
-/// (The crosses where squares meet were taken out again: too busy.)
-fn draw_sectors(font: &BitmapFont, x0: f32, y0: f32, dim: f32, here: String) {
+/// square's name ("N10") in its middle, in a thin font, barely visible;
+/// the ship's own square faintly lit in neon green. (The crosses where
+/// squares meet were taken out again: too busy.)
+fn draw_sectors(font: &Font, x0: f32, y0: f32, dim: f32, here: String) {
+    const SIZE: u16 = 13;
+    const FAINT: Color = Color::new(90.0 / 255.0, 160.0 / 255.0, 90.0 / 255.0, 0.18);
+    const LIT: Color = Color::new(80.0 / 255.0, 1.0, 80.0 / 255.0, 0.45);
     let cell = dim / 20.0;
-    // Names only when they fit in a square with room to spare (the big
-    // radar is wide enough from about a 1350-pixel-wide window, or with a
-    // smaller HUD size).
-    if cell < BitmapFont::W * 3.0 + 6.0 {
+    // Names only when they fit in a square with room to spare.
+    if cell < 30.0 {
         return;
     }
     for j in 0..20 {
         for i in 0..20 {
             let name = format!("{}{}", (b'A' + i as u8) as char, j + 1);
-            let w = name.len() as f32 * BitmapFont::W;
-            let x = (x0 + (i as f32 + 0.5) * cell - w / 2.0).round();
-            let y = (y0 + (j as f32 + 0.5) * cell - BitmapFont::H / 2.0).round();
-            if name == here {
-                font.draw(&name, x, y, TextColour::White);
-            } else {
-                font.draw_faded(&name, x, y, TextColour::Green, 0.35);
-            }
+            let d = measure_text(&name, Some(font), SIZE, 1.0);
+            let x = (x0 + (i as f32 + 0.5) * cell - d.width / 2.0).round();
+            let y = (y0 + (j as f32 + 0.5) * cell - d.height / 2.0 + d.offset_y).round();
+            draw_text_ex(
+                &name,
+                x,
+                y,
+                TextParams {
+                    font: Some(font),
+                    font_size: SIZE,
+                    color: if name == here { LIT } else { FAINT },
+                    ..Default::default()
+                },
+            );
         }
     }
 }

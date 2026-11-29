@@ -451,3 +451,4 @@ Open questions:
 - v0.0.14: big radar fade setting, sector grid and names on the big radar,
   arrowing onto Options opens Settings (DESIGN "Look and menus").
 - v0.0.15: crosses removed from the big radar (owner: too busy); names stay.
+- v0.0.16: big radar sector names much fainter, thin Julius Sans One font (OFL), own square faint neon green.

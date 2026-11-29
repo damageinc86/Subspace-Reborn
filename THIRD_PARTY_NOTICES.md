@@ -53,6 +53,17 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Fonts built into the game (SIL Open Font License 1.1)
+
+- *Squarish Sans CT* by Tim Larson (menu labels).
+- *Julius Sans One*, Copyright (c) 2012 LatinoType (luciano@latinotype.com),
+  with Reserved Font Name "Julius" (big radar sector names).
+
+Both are licensed under the SIL Open Font License, Version 1.1
+(https://openfontlicense.org); the full licence texts are in the source
+under `assets/fonts/`. The fonts may be used, shared and changed freely,
+but not sold on their own.
+
 ## Read for facts only (no code taken)
 
 - nullspace-rs (Rust) by plushmonkey, https://github.com/plushmonkey/nullspace-rs:

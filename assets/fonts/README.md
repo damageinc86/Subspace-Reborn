@@ -11,3 +11,8 @@
   author's notes in `SquarishSansCT-README.txt`); the fonts stay under the
   OFL when bundled with the game. Used for menu labels (owner approved it
   over the commercial Bitstream Bank Gothic, which must not be added here).
+- `JuliusSansOne-Regular.ttf`: *Julius Sans One* by Luciano Vergara, a
+  thin sans-serif, from Google Fonts (https://github.com/google/fonts,
+  `ofl/juliussansone`). SIL Open Font License 1.1
+  (`JuliusSansOne-OFL.txt`). Used for the faint sector names on the big
+  radar (owner, 2026-11-29: "a very thin font").
