@@ -573,9 +573,9 @@ Mockups in `docs/mockups/` (made by the owner in Photoshop):
   saved." after Ctrl+S.
 - **Big radar (owner, 2026-11-29, v0.0.14):** Settings > Video > Big
   radar fade (0-90%, default 0 = solid) makes the Alt map see-through. The
-  big radar shows the 20 x 20 map squares: a small cross where squares
-  meet (so each square's corners show) and each square's name ("N10") in
-  its middle, faint green, the ship's own square in white. Names are left
+  big radar shows each of the 20 x 20 map squares' name ("N10") in its
+  middle, faint green (the crosses where squares met were removed in
+  v0.0.15: too busy, owner), the ship's own square in white. Names are left
   out when a square is under 30 pixels (small windows / large HUD size).
   Arrowing onto Options on the menu bar now opens the Settings window, as
   the other menus open.

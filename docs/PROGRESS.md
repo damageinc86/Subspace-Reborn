@@ -450,3 +450,4 @@ Open questions:
   had smoothed them away); new specks fill in where the sample text was.
 - v0.0.14: big radar fade setting, sector grid and names on the big radar,
   arrowing onto Options opens Settings (DESIGN "Look and menus").
+- v0.0.15: crosses removed from the big radar (owner: too busy); names stay.

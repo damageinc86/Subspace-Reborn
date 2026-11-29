@@ -235,32 +235,11 @@ impl Radar {
     }
 }
 
-/// The 20 x 20 map squares on the big radar (owner, 2026-11-29): a small
-/// cross where squares meet, so their corners show, and each square's name
-/// ("N10") in its middle; the ship's own square brighter.
+/// The 20 x 20 map squares on the big radar (owner, 2026-11-29): each
+/// square's name ("N10") in its middle, the ship's own square brighter.
+/// (The crosses where squares meet were taken out again: too busy.)
 fn draw_sectors(font: &BitmapFont, x0: f32, y0: f32, dim: f32, here: String) {
     let cell = dim / 20.0;
-    let arm = (cell / 6.0).clamp(2.0, 5.0).round();
-    let line = Color::new(0.55, 0.75, 0.55, 0.55);
-    for j in 0..=20 {
-        for i in 0..=20 {
-            let (x, y) = (
-                (x0 + i as f32 * cell).round(),
-                (y0 + j as f32 * cell).round(),
-            );
-            // Arms only inside the radar.
-            let (l, r) = (
-                if i > 0 { arm } else { 0.0 },
-                if i < 20 { arm } else { 0.0 },
-            );
-            let (u, d) = (
-                if j > 0 { arm } else { 0.0 },
-                if j < 20 { arm } else { 0.0 },
-            );
-            draw_rectangle(x - l, y, l + r + 1.0, 1.0, line);
-            draw_rectangle(x, y - u, 1.0, u + d + 1.0, line);
-        }
-    }
     // Names only when they fit in a square with room to spare (the big
     // radar is wide enough from about a 1350-pixel-wide window, or with a
     // smaller HUD size).
