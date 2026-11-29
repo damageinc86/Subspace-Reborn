@@ -708,6 +708,17 @@ pub enum Names {
 }
 
 impl Names {
+    /// The tag under a ship: "Name(bounty)", or "Name(bounty:flags)" while
+    /// it carries flags, as in Continuum.
+    pub fn tag(self, name: &str, bounty: impl std::fmt::Display, flags: u16) -> Option<String> {
+        match self {
+            Names::Off => None,
+            Names::Name => Some(name.to_owned()),
+            Names::NameAndBounty if flags > 0 => Some(format!("{name}({bounty}:{flags})")),
+            Names::NameAndBounty => Some(format!("{name}({bounty})")),
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Names::Off => "Off",
@@ -1033,6 +1044,21 @@ impl Options {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn name_tags_as_in_continuum() {
+        assert_eq!(
+            Names::NameAndBounty.tag("You", 76, 0),
+            Some("You(76)".into())
+        );
+        // Carrying flags: bounty, a colon, the number of flags.
+        assert_eq!(
+            Names::NameAndBounty.tag("masterofpuppetz", 76, 1),
+            Some("masterofpuppetz(76:1)".into())
+        );
+        assert_eq!(Names::Name.tag("You", 76, 3), Some("You".into()));
+        assert_eq!(Names::Off.tag("You", 76, 3), None);
+    }
 
     #[test]
     fn default_keys_read_as_in_the_mockup() {

@@ -555,3 +555,4 @@ time (owner picks the order). The server milestone waits for the owner.
 - Arrowing along the menu bar onto Options (hangar and game) opens Settings
   "peeking": Left/Right keep moving along the bar; Up/Down, Enter, Tab,
   gamepad A/d-pad up-down or a click start using the window.
+- Name tag under the ship: Continuum's font (tallfont, yellow) and "Name(bounty:flags)" while carrying flags (owner).

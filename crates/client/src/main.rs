@@ -38,7 +38,6 @@ const THIN_FONT: &[u8] = include_bytes!("../../../assets/fonts/JuliusSansOne-Reg
 
 /// Colours from the owner's menu mockup.
 const MENU_TEXT: Color = Color::new(103.0 / 255.0, 238.0 / 255.0, 88.0 / 255.0, 1.0);
-const NAME_YELLOW: Color = Color::new(1.0, 0.85, 0.25, 1.0);
 
 fn window_conf() -> Conf {
     // Developer option SSR_WINDOW=1920x1080 (for screenshots).
@@ -577,7 +576,7 @@ async fn main() {
             &ships_tex,
             &nightwasp_tex,
             &effect_tex,
-            &font,
+            &menu.font,
             shake,
             options.names,
         );
@@ -1079,7 +1078,7 @@ fn draw_ship(
     ships: &Texture2D,
     nightwasp: &Texture2D,
     effects: &[Texture2D],
-    font: &Font,
+    font: &ui::BitmapFont,
     shake: (f32, f32),
     names: options::Names,
 ) {
@@ -1124,19 +1123,16 @@ fn draw_ship(
         let f = one_shot_frame(sheet, sim::player::FLASH_TICKS, p.flash_ticks);
         draw_effect(art, effects, Effect::Flash, f, cx, cy);
     }
-    // Settings > HUD > Names on ships: "Name(bounty)" as in Continuum.
-    let label = match names {
-        options::Names::Off => return,
-        options::Names::Name => "You".to_owned(),
-        options::Names::NameAndBounty => format!("You({})", p.ship.bounty),
+    // Settings > HUD > Names on ships: "Name(bounty)", "Name(bounty:flags)"
+    // while carrying flags, in Continuum's own font (owner, 2026-11-29).
+    let Some(label) = names.tag("You", p.ship.bounty, p.ship.flags) else {
+        return;
     };
-    text(
-        font,
+    font.draw(
         &label,
-        cx + half - 4.0,
-        cy + half + 6.0,
-        16,
-        NAME_YELLOW,
+        (cx + half - 4.0).round(),
+        (cy + half - 2.0).round(),
+        ui::TextColour::Yellow,
     );
 }
 
