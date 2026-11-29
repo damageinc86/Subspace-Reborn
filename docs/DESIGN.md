@@ -232,6 +232,11 @@ start-up prizes), `trig.rs` (exact any-angle trigonometry). In `client`:
   (ships); toggles their own sound on, `off` off, `multion`/`multioff`;
   `warp`, `warppnt` (portal placed), `rocket1` then `rocket2` looping,
   `wall` (bricks). Other ships' sounds are quieter with distance.
+- **Graphics follow the level (owner, 2026-11-28):** a weapon's level and
+  type choose the row of its picture sheet (see `assets/graphics/README.md`)
+  and its sound, so prize upgrades show and sound right. Engine exhaust and
+  rocket flames as nullspace-rs `exhaust.rs` (a puff every 8 ticks while
+  thrusting, two side by side, three for a rocket; client-only visuals).
 - **Test commands** until the server and prize pickups exist: `?prize`
   (one random prize), `?prize all` (every weapon and item the ship may
   have), `?kill`, `?shutdown`, `?sound`. Developer option
@@ -239,7 +244,7 @@ start-up prizes), `trig.rs` (exact any-angle trigonometry). In `client`:
 - **Not yet:** ship gravity near wormholes (bombs have it), green prizes
   on the map (phase 5), bounty and kill rewards (server), turrets/attach,
   flags, powerball, weapons on the radar, camera shake from bombs, the
-  antiwarp radar-visibility check (any enemy in range counts), exhaust.
+  antiwarp radar-visibility check (any enemy in range counts).
   Screenshots: `docs/screenshots/m4-*.png`.
 
 ### Code from other projects (licences, 2026-11-28)

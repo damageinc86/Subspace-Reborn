@@ -140,13 +140,24 @@ async fn main() {
 
     loop {
         // Controls: keys held, and keys pressed this frame (act once).
-        let (mut input, pressed) = combat::read_keys();
+        let (mut input, mut pressed) = combat::read_keys();
         if dev.autopilot {
             input = autopilot(game.tick);
-            // SSR_AUTOPILOT=bombs: bombs only (screenshots of bombs).
-            if std::env::var("SSR_AUTOPILOT").as_deref() == Ok("bombs") {
-                input.bomb = input.bullet;
-                input.bullet = false;
+            // SSR_AUTOPILOT=bombs: bombs only; =rocket / =burst: fire a
+            // rocket or a burst every 2 seconds (screenshots).
+            match std::env::var("SSR_AUTOPILOT").as_deref() {
+                Ok("bombs") => {
+                    input.bomb = input.bullet;
+                    input.bullet = false;
+                }
+                Ok(mode @ ("rocket" | "burst")) => {
+                    input.bullet = false;
+                    if game.tick % 200 < 2 && game.tick > 20 {
+                        pressed.rocket = mode == "rocket";
+                        pressed.burst = mode == "burst";
+                    }
+                }
+                _ => {}
             }
         }
         // Keys that belong to the menus this frame (including the one that
@@ -175,6 +186,7 @@ async fn main() {
         let ticks = game.advance(dt, input, pressed);
         play_sounds(&mut game, &sounds);
         effects.on_events(&mut game, &mut sounds, &mut chat);
+        effects.exhaust(&game, input, ticks);
         // Engine and low-energy alarm (zubspace's rules).
         let p = game.player();
         let alive = p.in_game && !p.is_dead();
@@ -197,6 +209,7 @@ async fn main() {
         draw_tiles(game.map(), &tiles_tex, cam, TileLayer::UnderShips);
         draw_objects(&game, &art, &object_tex, cam);
         combat::draw_bricks(&game, &art, &effect_tex, cam);
+        effects.draw_exhaust(&art, &effect_tex, cam);
         effects.draw(&game, &art, &effect_tex, cam, false);
         combat::draw_weapons(&game, &art, &effect_tex, &ships_tex, &nightwasp_tex, cam);
         draw_ship(&game, &art, &ships_tex, &nightwasp_tex, &effect_tex, &font);

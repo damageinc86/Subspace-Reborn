@@ -244,10 +244,14 @@ pub enum Effect {
     IconFont,
     Super,
     Shield,
+    /// `exhaust.bm2`: engine exhaust puff, 19 frames (row 0 used).
+    Exhaust,
+    /// `rocket.bm2`: rocket flame, 26 frames.
+    Rocket,
 }
 
 impl Effect {
-    pub const ALL: [Effect; 21] = [
+    pub const ALL: [Effect; 23] = [
         Effect::EnergyFont,
         Effect::HealthBar,
         Effect::Gradient,
@@ -269,6 +273,8 @@ impl Effect {
         Effect::IconFont,
         Effect::Super,
         Effect::Shield,
+        Effect::Exhaust,
+        Effect::Rocket,
     ];
 
     /// File name, built-in bytes and frame grid.
@@ -399,6 +405,18 @@ impl Effect {
                 include_bytes!("../../../assets/graphics/shield.bm2"),
                 10,
                 1,
+            ),
+            Effect::Exhaust => (
+                "exhaust.bm2",
+                include_bytes!("../../../assets/graphics/exhaust.bm2"),
+                19,
+                2,
+            ),
+            Effect::Rocket => (
+                "rocket.bm2",
+                include_bytes!("../../../assets/graphics/rocket.bm2"),
+                13,
+                2,
             ),
         }
     }
@@ -679,6 +697,44 @@ fn in_triangle(p: (f32, f32), a: (f32, f32), b: (f32, f32), c: (f32, f32)) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every built-in HUD/weapon picture is a real bitmap that splits into
+    /// its frame grid, and weapon pictures have a see-through (black)
+    /// background in every frame: a stray picture (as a PNG of another
+    /// size once was for `bullets.bm2`) fails here.
+    #[test]
+    fn built_in_effect_sheets_are_sound() {
+        for e in Effect::ALL {
+            let (name, bytes, cols, rows) = e.spec();
+            if e != Effect::Gradient && e != Effect::HealthBar && e != Effect::EnergyFont {
+                assert_eq!(&bytes[..2], b"BM", "{name} is not a bitmap");
+            }
+            let img = decode(bytes).unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(img.width % cols, 0, "{name} width");
+            assert_eq!(img.height % rows, 0, "{name} height");
+            let weapon = matches!(
+                e,
+                Effect::Bullets | Effect::Bombs | Effect::Mines | Effect::Shrapnel
+            );
+            if weapon {
+                let sheet = Sheet {
+                    image: img,
+                    columns: cols,
+                    rows,
+                };
+                for f in 0..sheet.frames() {
+                    let (x, y, w, h) = sheet.frame_rect(f);
+                    let black = (0..h).any(|dy| {
+                        (0..w).any(|dx| sheet.image.get(x + dx, y + dy)[..3] == [0, 0, 0])
+                    });
+                    assert!(black, "{name} frame {f} has no background");
+                }
+            }
+        }
+        // The Continuum bullet sheet: 5 x 5 px bullets.
+        let b = decode(Effect::Bullets.spec().1).unwrap();
+        assert_eq!((b.width, b.height), (20, 50));
+    }
 
     #[test]
     fn tile_rects_follow_original_layout() {

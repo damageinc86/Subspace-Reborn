@@ -81,10 +81,37 @@ struct Anim {
     over: bool,
 }
 
+/// One puff of engine exhaust or rocket flame (nullspace-rs `exhaust.rs`).
+struct Puff {
+    /// Centre, world pixels.
+    x: f32,
+    y: f32,
+    /// Velocity, pixels per tick (slows to a stop in the first 10 ticks).
+    vx: f32,
+    vy: f32,
+    /// Ship heading when dropped (unit vector).
+    hx: f32,
+    hy: f32,
+    /// The push away from the ship, pixels per tick.
+    tx: f32,
+    ty: f32,
+    rocket: bool,
+    remaining: u32,
+}
+
+/// Exhaust timings: 19 frames, 2 ticks each; puffs move for 10 ticks.
+const PUFF_TICKS_PER_FRAME: u32 = 2;
+const PUFF_DURATION: u32 = 19 * PUFF_TICKS_PER_FRAME;
+const PUFF_MOVE: u32 = PUFF_TICKS_PER_FRAME * 5;
+/// A new puff at most every 8 ticks.
+const PUFF_COOLDOWN: u32 = 8;
+
 /// Explosions, trails and short effects, plus what events sound like.
 #[derive(Default)]
 pub struct Effects {
     anims: Vec<Anim>,
+    puffs: Vec<Puff>,
+    puff_cooldown: u32,
     last_tick: u64,
     /// Tick our last bomb was fired (bomb flash).
     bomb_flash: Option<u64>,
@@ -203,6 +230,84 @@ impl Effects {
             self.rocket_start = None;
         }
         self.add_trails(game);
+    }
+
+    /// Engine exhaust and rocket flames for the ticks run this frame:
+    /// while thrusting (or riding a rocket) a puff drops behind the ship
+    /// every 8 ticks, drifts back and spreads into two (three for a
+    /// rocket) as it fades.
+    pub fn exhaust(&mut self, game: &Game, held: Input, ticks: u32) {
+        let p = game.player();
+        let s = game.ship();
+        let alive = p.in_game && !p.is_dead();
+        let rocket = s.rocket_ticks > 0;
+        for _ in 0..ticks {
+            self.puff_cooldown = self.puff_cooldown.saturating_sub(1);
+            for puff in &mut self.puffs {
+                puff.remaining = puff.remaining.saturating_sub(1);
+                let elapsed = PUFF_DURATION - puff.remaining;
+                if elapsed < PUFF_MOVE && puff.remaining % PUFF_TICKS_PER_FRAME == 0 {
+                    puff.x += puff.vx * PUFF_TICKS_PER_FRAME as f32;
+                    puff.y += puff.vy * PUFF_TICKS_PER_FRAME as f32;
+                    puff.vx /= 2.0;
+                    puff.vy /= 2.0;
+                }
+            }
+            self.puffs.retain(|p| p.remaining > 0);
+            if !alive || self.puff_cooldown > 0 {
+                continue;
+            }
+            let forward = rocket || held.forward;
+            let backward = !rocket && held.backward;
+            if !forward && !backward {
+                continue;
+            }
+            self.puff_cooldown = PUFF_COOLDOWN;
+            let angle = (s.direction() as f32 * 9.0).to_radians();
+            let (hx, hy) = (angle.sin(), -angle.cos());
+            let r = (game.settings().radius_pixels() + 1) as f32;
+            let (cx, cy) = ((s.x / 1000) as f32 - hx * r, (s.y / 1000) as f32 - hy * r);
+            // Pushed back from the ship (forward for reverse thrust), at
+            // 1.6 pixels per tick per frame step, plus the ship's speed.
+            let sign = if backward && !forward { 1.0 } else { -1.0 };
+            let (tx, ty) = (hx * 3.2 * sign, hy * 3.2 * sign);
+            self.puffs.push(Puff {
+                x: cx,
+                y: cy,
+                vx: tx + s.vx as f32 / 1000.0,
+                vy: ty + s.vy as f32 / 1000.0,
+                hx,
+                hy,
+                tx,
+                ty,
+                rocket: rocket && forward,
+                remaining: PUFF_DURATION,
+            });
+        }
+    }
+
+    /// Draw exhaust and rocket puffs (under the ships).
+    pub fn draw_exhaust(&self, art: &Art, tex: &[Texture2D], cam: (f32, f32)) {
+        for p in &self.puffs {
+            let elapsed = PUFF_DURATION - p.remaining;
+            let moved = elapsed.min(PUFF_MOVE) as f32 / PUFF_MOVE as f32;
+            let spread = 3.0 + moved * if p.rocket { 9.0 } else { 4.0 };
+            // Sideways: perpendicular to the heading.
+            let (sx, sy) = (-p.hy * spread, p.hx * spread);
+            let (effect, frame) = if p.rocket {
+                (Effect::Rocket, (elapsed / PUFF_TICKS_PER_FRAME).min(25))
+            } else {
+                (Effect::Exhaust, (elapsed / PUFF_TICKS_PER_FRAME).min(18))
+            };
+            let mut spots = vec![(p.x - sx, p.y - sy), (p.x + sx, p.y + sy)];
+            if p.rocket {
+                spots.push((p.x + p.tx * 0.75, p.y + p.ty * 0.75));
+            }
+            for (x, y) in spots {
+                let (px, py) = to_screen(cam, x.trunc(), y.trunc());
+                draw_effect(art, tex, effect, frame, px, py);
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]

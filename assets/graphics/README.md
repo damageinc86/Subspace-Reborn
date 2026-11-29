@@ -21,8 +21,21 @@ overrides any of them (ship packs, custom tilesets).
 
 Pure black is see-through. Timings follow the nullspace-rs reference client.
 
-Also stored for Milestone 4 (weapons, prizes, HUD), layouts to be confirmed
-when they are wired in: `bullets`, `bombs`, `mines`, `shrapnel`,
+**Weapons and HUD (wired in Milestone 4, layouts as nullspace-rs):**
+`bullets` 4 x 10 frames of 5 px (rows 0-3 bullet L1-L4, 4 inactive burst,
+5-8 bouncing L1-L4, 9 active burst); `bombs` 10 x 13 of 16 px (rows 0-3
+L1-L4, 4-7 EMP, 8-11 bouncing, 12 thor); `mines` 10 x 8 (0-3 L1-L4, 4-7
+EMP); `shrapnel` 10 x 6 of 8 px (0-2 L1-L3, 3-5 bouncing); `exhaust` 19 x 2
+(row 0); `rocket` 13 x 2 (26 frames); `Icons` 9 x 6; `icondoor` 12 x 2.
+So a weapon's level and type (from prizes) choose its row: picture and
+sound both follow the level.
+
+`bullets.bm2` was replaced on 2026-11-28 with the Continuum default (from
+zubspace's `assets/graphics`): the earlier file was a PNG from a custom
+pack (24 x 60, solid colour rows). All other `.bm2` files here are
+identical to that Continuum set. A test checks every built-in sheet.
+
+Also stored, layouts to be confirmed when they are wired in: `bullets`, `bombs`, `mines`, `shrapnel`,
 `explode0/1/2`, `empburst`, `repel`, `rocket`, `prizes`, `exhaust`, `warp`,
 `spark`, `trail`, `wall` (bricks), `turret`, `turret2`, `shield`, `super`,
 `bombflsh`, `warppnt`, `powerb`, `colors`, `engyfont`, `hlthbar`,

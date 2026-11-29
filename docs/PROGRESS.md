@@ -299,3 +299,15 @@ Next:
 Open questions:
 - Owner's answer on OSS/GPL (default: stay on the current licence).
 - `ALARM` is used as the low-energy beep (zubspace); `HUM` still unknown.
+
+### Session 3, continued: graphics fixes after the owner tried v0.0.4 (v0.0.5)
+
+- Owner: rocket, engine and burst graphics missing.
+- Burst (and all bullets) were wrong because the built-in `bullets.bm2`
+  was a PNG from a custom pack; replaced with the Continuum default. New
+  test checks every built-in weapon/HUD sheet (real bitmap, grid fits,
+  background in every frame). All other graphics match Continuum's.
+- Engine exhaust and rocket flame trails added (nullspace-rs rules).
+- Checked every sheet's rows: level and type (from prizes) choose both
+  the picture and the sound. Screenshots `m4-exhaust.png`, `m4-rocket.png`,
+  `m4-burst.png`. Developer options `SSR_AUTOPILOT=rocket` / `=burst`.
