@@ -423,18 +423,20 @@ impl Sounds {
 
 /// Which engine loop should be playing (owner, 2026-11-28, from playing
 /// Continuum): while thrusting in either direction the engine sound `rev`
-/// loops; while the afterburner is on, `thrust` loops instead. Both stop
-/// the moment the key is let go, and nothing plays with the engines shut
-/// down or the ship dead.
+/// loops; while the afterburner key is held, `thrust` loops instead (even
+/// when there is too little energy for it to run, so the loop never
+/// restarts while the keys stay down: owner, 2026-11-28). Both stop the
+/// moment the key is let go, and nothing plays with the engines shut down
+/// or the ship dead.
 pub fn engine_loop(
     alive: bool,
     thrusting: bool,
-    afterburner: bool,
+    afterburner_key: bool,
     engines_off: bool,
 ) -> Option<Sfx> {
     if !alive || !thrusting || engines_off {
         None
-    } else if afterburner {
+    } else if afterburner_key {
         Some(Sfx::Thrust)
     } else {
         Some(Sfx::Reverse)

@@ -388,3 +388,11 @@ Next:
   re-sent this session; ask again in a new session if needed.
 - Then Milestone 3 or the small items (wormhole gravity, weapons on the
   radar, death prizes, camera shake).
+
+### Session 4, continued: steady afterburner sound (v0.0.9)
+
+- Owner tried v0.0.8: greens and upgrades work, beep gone. The afterburner
+  sound restarted rapidly when out of energy (the afterburner flickers on
+  and off as energy trickles back). The `thrust` loop now follows the
+  Shift key while thrusting, not the afterburner's state; physics
+  unchanged. Version 0.0.9.

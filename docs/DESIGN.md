@@ -366,8 +366,11 @@ Cross-check with plushmonkey's C nullspace (MIT) and oss-client (GPL, facts
 only); nullspace-rs and zero have no sound. Built so far:
 - engine (**owner, from playing Continuum, overrides zubspace**): while
   thrusting in either direction `rev` loops (the engine sound); while the
-  afterburner is on `thrust` loops instead; both stop the moment the key is
-  let go; nothing while the engines are shut down or the ship is dead;
+  afterburner key (Shift) is held `thrust` loops instead, **even with too
+  little energy for the afterburner to run** (owner, 2026-11-28: it used to
+  restart rapidly as energy trickled back, which was jarring; the sound
+  follows the keys, the physics is unchanged); both stop the moment the key
+  is let go; nothing while the engines are shut down or the ship is dead;
 - low energy: **no sound** (owner, 2026-11-28: the rapid `alarm` beep that
   zubspace plays below 25% energy is too annoying; removed). The `alarm`
   file stays built in (`?sound alarm`);

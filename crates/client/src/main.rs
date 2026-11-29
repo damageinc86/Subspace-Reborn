@@ -208,7 +208,10 @@ async fn main() {
         let engine = sound::engine_loop(
             alive,
             input.forward || input.backward,
-            p.ship.afterburner,
+            // The key, not whether the afterburner ran this tick: with no
+            // energy left it flickers on and off as energy trickles back,
+            // and the loop must not restart (owner, 2026-11-28).
+            input.afterburner,
             p.ship.shutdown_ticks > 0,
         );
         sounds.hold(sound::Sfx::Reverse, engine == Some(sound::Sfx::Reverse));
