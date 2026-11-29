@@ -447,14 +447,38 @@ const BUILT_IN_NIGHTWASP: &[u8] = include_bytes!("../../../assets/graphics/night
 /// used for the angled ships in the hangar. In `ShipKind::ALL` order;
 /// `nw` is the Lancaster.
 const BUILT_IN_ROLLS: [(&str, &[u8]); 8] = [
-    ("wbroll.bm2", include_bytes!("../../../assets/graphics/wbroll.bm2")),
-    ("jvroll.bm2", include_bytes!("../../../assets/graphics/jvroll.bm2")),
-    ("sproll.bm2", include_bytes!("../../../assets/graphics/sproll.bm2")),
-    ("lvroll.bm2", include_bytes!("../../../assets/graphics/lvroll.bm2")),
-    ("teroll.bm2", include_bytes!("../../../assets/graphics/teroll.bm2")),
-    ("weroll.bm2", include_bytes!("../../../assets/graphics/weroll.bm2")),
-    ("nwroll.bm2", include_bytes!("../../../assets/graphics/nwroll.bm2")),
-    ("shroll.bm2", include_bytes!("../../../assets/graphics/shroll.bm2")),
+    (
+        "wbroll.bm2",
+        include_bytes!("../../../assets/graphics/wbroll.bm2"),
+    ),
+    (
+        "jvroll.bm2",
+        include_bytes!("../../../assets/graphics/jvroll.bm2"),
+    ),
+    (
+        "sproll.bm2",
+        include_bytes!("../../../assets/graphics/sproll.bm2"),
+    ),
+    (
+        "lvroll.bm2",
+        include_bytes!("../../../assets/graphics/lvroll.bm2"),
+    ),
+    (
+        "teroll.bm2",
+        include_bytes!("../../../assets/graphics/teroll.bm2"),
+    ),
+    (
+        "weroll.bm2",
+        include_bytes!("../../../assets/graphics/weroll.bm2"),
+    ),
+    (
+        "nwroll.bm2",
+        include_bytes!("../../../assets/graphics/nwroll.bm2"),
+    ),
+    (
+        "shroll.bm2",
+        include_bytes!("../../../assets/graphics/shroll.bm2"),
+    ),
 ];
 /// Frames in a roll picture: 10 per row, 40 rows of 36 x 36.
 pub const ROLL_FRAMES: u32 = 400;

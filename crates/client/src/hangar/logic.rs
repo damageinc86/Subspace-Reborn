@@ -87,7 +87,7 @@ pub fn spot_at(l: &Layout, p: (i32, i32)) -> Option<usize> {
 /// The picked ship's outline: three slow flashes (40 ticks on, 40 off),
 /// then on for good.
 pub fn outline_visible(ticks_since_pick: u32) -> bool {
-    ticks_since_pick >= 240 || (ticks_since_pick / 40) % 2 == 0
+    ticks_since_pick >= 240 || (ticks_since_pick / 40).is_multiple_of(2)
 }
 
 /// The point a fraction `t` (0 to 1) of the way along a path, by length.
@@ -95,9 +95,7 @@ pub fn path_pos(points: &[(i32, i32)], t: f32) -> (f32, f32) {
     let Some(&first) = points.first() else {
         return (0.0, 0.0);
     };
-    let seg = |a: (i32, i32), b: (i32, i32)| {
-        ((b.0 - a.0) as f32).hypot((b.1 - a.1) as f32)
-    };
+    let seg = |a: (i32, i32), b: (i32, i32)| ((b.0 - a.0) as f32).hypot((b.1 - a.1) as f32);
     let total: f32 = points.windows(2).map(|w| seg(w[0], w[1])).sum();
     if total <= 0.0 {
         return (first.0 as f32, first.1 as f32);

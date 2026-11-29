@@ -71,6 +71,34 @@ fn texture(img: &art::Rgba) -> Texture2D {
     t
 }
 
+/// A new local game (the local test zone) in this ship.
+fn new_game(map: TileMap, kind: ShipKind, start: Option<(i64, i64)>) -> Game {
+    let mut game = Game::with(map, kind, start);
+    // Greens: the server will send the seeds. Until then a local stand-in
+    // starts from the clock and changes the seed every minute, as a server
+    // does. Developer option SSR_SEED=n: one fixed seed (screenshots).
+    match std::env::var("SSR_SEED").ok().and_then(|v| v.parse().ok()) {
+        Some(seed) => game.world.greens.set_seed(seed),
+        None => {
+            let start = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(1, |d| d.as_millis() as i32);
+            game.world.seed_source = Some(sim::greens::SeedSource::new(
+                start,
+                sim::greens::SeedSource::INTERVAL_TICKS,
+            ));
+        }
+    }
+    game
+}
+
+/// Which screen is showing: the hangar, the join screen, or the game.
+enum Screen {
+    Hangar(Box<hangar::Hangar>),
+    Joining(join::Join),
+    Playing,
+}
+
 /// Developer options read from environment variables (used for automated
 /// screenshots; players never need them).
 struct DevOptions {
@@ -139,22 +167,7 @@ async fn main() {
         .and_then(|v| v.parse::<usize>().ok())
         .filter(|i| (1..=ShipKind::ALL.len()).contains(i))
         .map_or(ShipKind::Warbird, |i| ShipKind::ALL[i - 1]);
-    let mut game = Game::with(map, kind, dev.start);
-    // Greens: the server will send the seeds. Until then a local stand-in
-    // starts from the clock and changes the seed every minute, as a server
-    // does. Developer option SSR_SEED=n: one fixed seed (screenshots).
-    match std::env::var("SSR_SEED").ok().and_then(|v| v.parse().ok()) {
-        Some(seed) => game.world.greens.set_seed(seed),
-        None => {
-            let start = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(1, |d| d.as_millis() as i32);
-            game.world.seed_source = Some(sim::greens::SeedSource::new(
-                start,
-                sim::greens::SeedSource::INTERVAL_TICKS,
-            ));
-        }
-    }
+    let mut game = new_game(map, kind, dev.start);
     let mut menu = ui::MenuBar::new(
         ui::BitmapFont::new(&ui::tallfont()),
         ttf_font(MENU_FONT, &[14]),
@@ -178,6 +191,38 @@ async fn main() {
         chat.send("You");
     }
     chat.input = std::env::var("SSR_TYPING").unwrap_or_default();
+    // The program opens in the hangar. Developer option SSR_SCREEN=game
+    // (or any of SSR_START, SSR_SHIP, SSR_CHAT, SSR_AUTOPILOT, SSR_MENU)
+    // starts in the game; SSR_SCREEN=join on the join screen;
+    // SSR_HANGAR_FOCUS=n arrows onto station n; SSR_HANGAR_LANDING=1 shows
+    // a landing.
+    let screen_var = std::env::var("SSR_SCREEN").unwrap_or_default();
+    let dev_game = [
+        "SSR_START",
+        "SSR_SHIP",
+        "SSR_CHAT",
+        "SSR_AUTOPILOT",
+        "SSR_MENU",
+    ]
+    .iter()
+    .any(|v| std::env::var(v).is_ok());
+    let mut screen = match screen_var.as_str() {
+        "game" => Screen::Playing,
+        "join" => Screen::Joining(join::Join::local(kind)),
+        _ if dev_game => Screen::Playing,
+        _ => {
+            let mut h =
+                hangar::Hangar::new(&art, kind, std::env::var("SSR_HANGAR_LANDING").is_ok());
+            if let Some(i) = std::env::var("SSR_HANGAR_FOCUS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+            {
+                h.focus = Some(hangar::logic::Focus::Station(i));
+            }
+            menu.set_mode(ui::BarMode::Hangar);
+            Screen::Hangar(Box::new(h))
+        }
+    };
     menu.open = dev.menu;
     let mut frame = 0u32;
 
@@ -265,6 +310,86 @@ async fn main() {
             enter: key(KeyCode::Enter) || key(KeyCode::KpEnter) || pad(options::PadButton::South),
             back: pad(options::PadButton::East),
         };
+        if !matches!(screen, Screen::Playing) {
+            sounds.hold(sound::Sfx::Reverse, false);
+            let mut next = None;
+            match &mut screen {
+                Screen::Hangar(h) => {
+                    let fit = hangar::logic::fit((screen_width(), screen_height()));
+                    let (mx, my) = mouse_position();
+                    let p = hangar::logic::to_picture((mx, my), fit);
+                    let inside = (0..640).contains(&p.0) && (0..360).contains(&p.1);
+                    let click = !settings_was_open && is_mouse_button_pressed(MouseButton::Left);
+                    let input = hangar::HangarInput {
+                        keys: if settings_was_open {
+                            ui::MenuKeys::default()
+                        } else {
+                            menu_keys
+                        },
+                        mouse: inside.then_some(p),
+                        click,
+                        bar_mouse: if settings_was_open {
+                            None
+                        } else {
+                            menu.mouse()
+                        },
+                        panel_line: if click {
+                            h.panel_line_at(view::ui_mouse())
+                        } else {
+                            None
+                        },
+                    };
+                    match h.update(&input, &mut menu.state) {
+                        Some(hangar::HangarEvent::Depart(kind, _zone)) => {
+                            next = Some(Screen::Joining(join::Join::local(kind)));
+                        }
+                        Some(hangar::HangarEvent::OpenSettings) => settings.show(),
+                        Some(hangar::HangarEvent::Quit) => break,
+                        None => {}
+                    }
+                    sounds.hold(sound::Sfx::Thrust, h.engine_on());
+                    h.draw_scene();
+                    view::ui_layer();
+                    h.draw_ui(&menu.font);
+                    menu.draw(settings.open);
+                }
+                Screen::Joining(j) => {
+                    sounds.hold(sound::Sfx::Thrust, true);
+                    if j.update() {
+                        let map = TileMap::from_lvl(MAP_BYTES).expect("built-in map is valid");
+                        game = new_game(map, j.ship(), None);
+                        effects = combat::Effects::default();
+                        menu.set_mode(ui::BarMode::Game);
+                        next = Some(Screen::Playing);
+                        sounds.hold(sound::Sfx::Thrust, false);
+                    }
+                    view::ui_layer();
+                    j.draw(&art, &ships_tex, &nightwasp_tex, &effect_tex, &menu.font);
+                }
+                Screen::Playing => {}
+            }
+            if let Some(n) = next {
+                screen = n;
+            }
+            settings.draw(
+                &options,
+                &menu.font,
+                (screen_width() / 16.0, screen_height() / 16.0),
+            );
+            set_default_camera();
+            if screenshot {
+                save_screenshot(&mut chat);
+            }
+            frame += 1;
+            if let Some((path, at)) = &dev.screenshot {
+                if frame >= *at {
+                    get_screen_data().export_png(path);
+                    break;
+                }
+            }
+            next_frame().await;
+            continue;
+        }
         let chosen = if settings_was_open {
             None
         } else {
@@ -284,13 +409,18 @@ async fn main() {
                 "Spectating comes with the server (Milestone 3).",
             ),
             Some(ui::Action::ChangeShip(kind)) => game.change_ship(kind),
-            Some(ui::Action::ReturnToHangar) => chat.add(
-                chat::Kind::Arena,
-                "",
-                "The Hangar (Hangar 18) is coming in a later milestone.",
-            ),
-            // Wired with the hangar's screen flow.
-            Some(ui::Action::EnterZone(_) | ui::Action::OpenLocalVs) => {}
+            Some(ui::Action::ReturnToHangar) => {
+                // Going to the hangar ends this game; the ship flies home.
+                menu.set_mode(ui::BarMode::Hangar);
+                sounds.hold(sound::Sfx::Thrust, false);
+                screen = Screen::Hangar(Box::new(hangar::Hangar::new(&art, game.kind(), true)));
+            }
+            // Choosing a zone in a game: rejoin it with the same ship.
+            Some(ui::Action::EnterZone(_)) => {
+                sounds.hold(sound::Sfx::Thrust, false);
+                screen = Screen::Joining(join::Join::local(game.kind()));
+            }
+            Some(ui::Action::OpenLocalVs) => {}
             None => {}
         }
         chat.update(

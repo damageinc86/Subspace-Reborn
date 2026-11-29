@@ -16,16 +16,46 @@ use sim::settings::ShipKind;
 /// `hangar` folder next to the program overrides any of them (the owner
 /// can repaint them).
 const BUILT_IN: [(&str, &[u8]); 10] = [
-    ("back.png", include_bytes!("../../../../assets/hangar/back.png")),
-    ("front.png", include_bytes!("../../../../assets/hangar/front.png")),
-    ("door_light.png", include_bytes!("../../../../assets/hangar/anims/door_light.png")),
-    ("sparks.png", include_bytes!("../../../../assets/hangar/anims/sparks.png")),
-    ("mechanic.png", include_bytes!("../../../../assets/hangar/anims/mechanic.png")),
-    ("welder.png", include_bytes!("../../../../assets/hangar/anims/welder.png")),
-    ("cart.png", include_bytes!("../../../../assets/hangar/anims/cart.png")),
-    ("drone.png", include_bytes!("../../../../assets/hangar/anims/drone.png")),
-    ("screen.png", include_bytes!("../../../../assets/hangar/anims/screen.png")),
-    ("pilot.png", include_bytes!("../../../../assets/hangar/anims/pilot.png")),
+    (
+        "back.png",
+        include_bytes!("../../../../assets/hangar/back.png"),
+    ),
+    (
+        "front.png",
+        include_bytes!("../../../../assets/hangar/front.png"),
+    ),
+    (
+        "door_light.png",
+        include_bytes!("../../../../assets/hangar/anims/door_light.png"),
+    ),
+    (
+        "sparks.png",
+        include_bytes!("../../../../assets/hangar/anims/sparks.png"),
+    ),
+    (
+        "mechanic.png",
+        include_bytes!("../../../../assets/hangar/anims/mechanic.png"),
+    ),
+    (
+        "welder.png",
+        include_bytes!("../../../../assets/hangar/anims/welder.png"),
+    ),
+    (
+        "cart.png",
+        include_bytes!("../../../../assets/hangar/anims/cart.png"),
+    ),
+    (
+        "drone.png",
+        include_bytes!("../../../../assets/hangar/anims/drone.png"),
+    ),
+    (
+        "screen.png",
+        include_bytes!("../../../../assets/hangar/anims/screen.png"),
+    ),
+    (
+        "pilot.png",
+        include_bytes!("../../../../assets/hangar/anims/pilot.png"),
+    ),
 ];
 const BUILT_IN_LAYOUT: &str = include_str!("../../../../assets/hangar/layout.txt");
 
@@ -133,7 +163,10 @@ impl Hangar {
 
     /// Without pictures (tests).
     pub fn for_test(layout: layout::Layout, last_ship: ShipKind, landing: bool) -> Self {
-        let ship = ShipKind::ALL.iter().position(|k| *k == last_ship).unwrap_or(0);
+        let ship = ShipKind::ALL
+            .iter()
+            .position(|k| *k == last_ship)
+            .unwrap_or(0);
         Self {
             layout,
             tex: None,
@@ -148,12 +181,16 @@ impl Hangar {
         }
     }
 
+    #[cfg(test)]
     pub fn picked(&self) -> ShipKind {
         self.picked
     }
 
     fn picked_index(&self) -> usize {
-        ShipKind::ALL.iter().position(|k| *k == self.picked).unwrap_or(0)
+        ShipKind::ALL
+            .iter()
+            .position(|k| *k == self.picked)
+            .unwrap_or(0)
     }
 
     /// Whether a ship is standing in its spot (not landing or leaving).
@@ -339,12 +376,31 @@ impl Hangar {
             if !self.ship_in_spot(sp.ship) {
                 continue;
             }
-            self.draw_ship(t, sp.ship, sp.frame, (sp.x as f32, sp.y as f32), sp.scale as f32, s, (ox, oy));
+            self.draw_ship(
+                t,
+                sp.ship,
+                sp.frame,
+                (sp.x as f32, sp.y as f32),
+                sp.scale as f32,
+                s,
+                (ox, oy),
+            );
             let picked = sp.ship == self.picked_index();
-            if picked && self.picked_at.is_some_and(|p| logic::outline_visible(self.tick - p)) {
+            if picked
+                && self
+                    .picked_at
+                    .is_some_and(|p| logic::outline_visible(self.tick - p))
+            {
                 let half = 18.0 * sp.scale as f32;
                 let (x, y) = at(sp.x as f32 - half, sp.y as f32 - half);
-                draw_rectangle_lines(x, y, 2.0 * half * s, 2.0 * half * s, s, Color::new(0.4, 1.0, 0.45, 0.8));
+                draw_rectangle_lines(
+                    x,
+                    y,
+                    2.0 * half * s,
+                    2.0 * half * s,
+                    s,
+                    Color::new(0.4, 1.0, 0.45, 0.8),
+                );
             }
         }
         // A ship in the air: nose toward the viewer when landing, toward
@@ -393,7 +449,12 @@ impl Hangar {
     ) {
         let (tex, src, w, h) = if let Some(roll) = t.rolls.get(ship) {
             let (rx, ry, rw, rh) = art::roll_rect(frame % art::ROLL_FRAMES);
-            (roll, Rect::new(rx as f32, ry as f32, rw as f32, rh as f32), 36.0, 36.0)
+            (
+                roll,
+                Rect::new(rx as f32, ry as f32, rw as f32, rh as f32),
+                36.0,
+                36.0,
+            )
         } else {
             // The Nightwasp: its own top-down picture, squashed for
             // perspective (angle and perspective only).
@@ -444,8 +505,21 @@ impl Hangar {
                 let lx = (cx - tw / 2.0)
                     .clamp(4.0, crate::view::ui_w() - tw - 4.0)
                     .round();
-                draw_rectangle(lx - 4.0, cy - 3.0, tw + 8.0, BitmapFont::H + 6.0, Color::new(0.0, 0.05, 0.0, 0.7));
-                draw_rectangle_lines(lx - 4.0, cy - 3.0, tw + 8.0, BitmapFont::H + 6.0, 1.0, Color::new(0.37, 0.86, 0.32, 0.5));
+                draw_rectangle(
+                    lx - 4.0,
+                    cy - 3.0,
+                    tw + 8.0,
+                    BitmapFont::H + 6.0,
+                    Color::new(0.0, 0.05, 0.0, 0.7),
+                );
+                draw_rectangle_lines(
+                    lx - 4.0,
+                    cy - 3.0,
+                    tw + 8.0,
+                    BitmapFont::H + 6.0,
+                    1.0,
+                    Color::new(0.37, 0.86, 0.32, 0.5),
+                );
                 font.draw(name, lx, cy, TextColour::Green);
             }
         }
@@ -517,7 +591,7 @@ fn anim_pos(path: &[(i32, i32)], tick: u32) -> (f32, f32, bool) {
 mod tests {
     use super::logic::{DEPARTURE_TICKS, LANDING_TICKS};
     use super::*;
-    use crate::ui::{BarMode, BarState, MenuKeys, Menu};
+    use crate::ui::{BarMode, BarState, Menu, MenuKeys};
     use sim::settings::ShipKind;
 
     fn hangar(landing: bool) -> Hangar {

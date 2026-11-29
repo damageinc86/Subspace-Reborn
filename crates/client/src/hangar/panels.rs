@@ -39,9 +39,15 @@ pub fn station_entries(station: usize) -> &'static [&'static str] {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Panel {
     /// A station's menu; `soon` shows "Coming soon." under the line.
-    Station { index: usize, line: usize, soon: bool },
+    Station {
+        index: usize,
+        line: usize,
+        soon: bool,
+    },
     LocalVs,
-    Quit { yes: bool },
+    Quit {
+        yes: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,7 +178,12 @@ impl Panel {
             Panel::Quit { yes } => {
                 let (on, off) = (TextColour::Green, TextColour::White);
                 font.draw("Yes", x, row(2), if *yes { on } else { off });
-                font.draw("No", x + 6.0 * BitmapFont::W, row(2), if *yes { off } else { on });
+                font.draw(
+                    "No",
+                    x + 6.0 * BitmapFont::W,
+                    row(2),
+                    if *yes { off } else { on },
+                );
             }
         }
     }

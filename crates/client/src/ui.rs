@@ -451,16 +451,29 @@ impl MenuBar {
         if slot.menu == Menu::Zones {
             // The art's left edge sits 105 px left of the Zones button.
             let x = b.x + ZONES_ART_LEFT - SLOTS[2].left;
-            return Rect::new(x, view::ui_h() - slot.popup_height, 382.0, slot.popup_height);
+            return Rect::new(
+                x,
+                view::ui_h() - slot.popup_height,
+                382.0,
+                slot.popup_height,
+            );
         }
         Rect::new(b.x, b.y + b.h - slot.popup_height, b.w, slot.popup_height)
     }
 
     /// Where zone line `i` sits in the open Zones list.
     fn zone_line_rect(&self, i: usize) -> Rect {
-        let slot = slots(self.mode).iter().find(|s| s.menu == Menu::Zones).unwrap();
+        let slot = slots(self.mode)
+            .iter()
+            .find(|s| s.menu == Menu::Zones)
+            .unwrap();
         let r = self.popup_rect(slot);
-        Rect::new(r.x + 8.0, r.y + 44.0 + i as f32 * BitmapFont::H, 360.0, BitmapFont::H)
+        Rect::new(
+            r.x + 8.0,
+            r.y + 44.0 + i as f32 * BitmapFont::H,
+            360.0,
+            BitmapFont::H,
+        )
     }
 
     /// Keyboard, gamepad and mouse handling. Returns what the player chose.
@@ -551,7 +564,10 @@ impl MenuBar {
                         self.last_zone_click = Some((now, i));
                     }
                 } else {
-                    let slot = slots(self.mode).iter().find(|s| s.menu == Menu::Zones).unwrap();
+                    let slot = slots(self.mode)
+                        .iter()
+                        .find(|s| s.menu == Menu::Zones)
+                        .unwrap();
                     if !self.popup_rect(slot).contains(p) {
                         self.open = None;
                     }
@@ -791,8 +807,14 @@ mod tests {
     #[test]
     fn local_vs_gives_action() {
         let mut b = BarState::new(BarMode::Hangar);
-        assert!(matches!(b.activate(Menu::LocalVs), Some(Action::OpenLocalVs)));
-        assert!(matches!(b.activate(Menu::Options), Some(Action::OpenSettings)));
+        assert!(matches!(
+            b.activate(Menu::LocalVs),
+            Some(Action::OpenLocalVs)
+        ));
+        assert!(matches!(
+            b.activate(Menu::Options),
+            Some(Action::OpenSettings)
+        ));
         assert!(b.activate(Menu::Zones).is_none());
         assert_eq!(b.open, Some(Menu::Zones));
     }

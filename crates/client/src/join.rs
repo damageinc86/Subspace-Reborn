@@ -74,15 +74,36 @@ impl Join {
             let trail = 6.0 + speed * 2.4;
             for k in 0..trail as u32 {
                 let a = b * (1.0 - k as f32 / trail) * 0.5;
-                draw_rectangle(x.round(), (y - k as f32).round(), 1.0, 1.0, Color::new(0.6, 0.7, 1.0, a));
+                draw_rectangle(
+                    x.round(),
+                    (y - k as f32).round(),
+                    1.0,
+                    1.0,
+                    Color::new(0.6, 0.7, 1.0, a),
+                );
             }
-            draw_rectangle(x.round() - 1.0, y.round() - 1.0, 3.0, 3.0, Color::new(0.5, 0.6, 1.0, b * 0.18));
-            draw_rectangle(x.round(), y.round(), 1.0, 1.0, Color::new(b, b, b + 0.1, 1.0));
+            draw_rectangle(
+                x.round() - 1.0,
+                y.round() - 1.0,
+                3.0,
+                3.0,
+                Color::new(0.5, 0.6, 1.0, b * 0.18),
+            );
+            draw_rectangle(
+                x.round(),
+                y.round(),
+                1.0,
+                1.0,
+                Color::new(b, b, b + 0.1, 1.0),
+            );
         }
         // The ship in the middle, facing up, with exhaust puffs behind.
         let (cx, cy) = ((w / 2.0).round(), (h / 2.0).round());
         let ex = art.effect(Effect::Exhaust);
-        let ei = Effect::ALL.iter().position(|e| *e == Effect::Exhaust).unwrap();
+        let ei = Effect::ALL
+            .iter()
+            .position(|e| *e == Effect::Exhaust)
+            .unwrap();
         for age in (0..38u32).step_by(4) {
             let a = age + self.tick % 4;
             let (sx, sy, sw, sh) = ex.frame_rect(a / 2);
@@ -97,7 +118,10 @@ impl Join {
                 },
             );
         }
-        let index = ShipKind::ALL.iter().position(|k| *k == self.ship).unwrap_or(0) as u32;
+        let index = ShipKind::ALL
+            .iter()
+            .position(|k| *k == self.ship)
+            .unwrap_or(0) as u32;
         let (tex, (sx, sy, sw, sh)) = if self.ship == ShipKind::Nightwasp {
             (nightwasp_tex, (0, 0, 36, 36))
         } else {

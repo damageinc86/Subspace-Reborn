@@ -89,16 +89,25 @@ pub fn parse(text: &str) -> Result<Layout, String> {
                 sign: (num(5)?, num(6)?),
             }),
             Some("anim") => l.anims.push(Anim {
-                sheet: words.get(1).ok_or_else(|| err("anim needs a sheet"))?.to_string(),
+                sheet: words
+                    .get(1)
+                    .ok_or_else(|| err("anim needs a sheet"))?
+                    .to_string(),
                 frame_w: num(2)? as u32,
                 frame_h: num(3)? as u32,
                 frames: num(4)?.max(1) as u32,
                 ticks_per_frame: num(5)?.max(1) as u32,
-                path: words[6..].iter().map(|w| point(w)).collect::<Result<_, _>>()?,
+                path: words[6..]
+                    .iter()
+                    .map(|w| point(w))
+                    .collect::<Result<_, _>>()?,
             }),
             Some("door") => l.door = (num(1)?, num(2)?),
             Some("runway") => {
-                l.runway = words[1..].iter().map(|w| point(w)).collect::<Result<_, _>>()?
+                l.runway = words[1..]
+                    .iter()
+                    .map(|w| point(w))
+                    .collect::<Result<_, _>>()?
             }
             _ => return Err(err("unknown item")),
         }
@@ -137,7 +146,13 @@ runway 320,90 320,300
         assert_eq!(l.stations[0].sign, (15, 18));
         let a = &l.anims[0];
         assert_eq!(
-            (a.sheet.as_str(), a.frame_w, a.frame_h, a.frames, a.ticks_per_frame),
+            (
+                a.sheet.as_str(),
+                a.frame_w,
+                a.frame_h,
+                a.frames,
+                a.ticks_per_frame
+            ),
             ("sparks.png", 8, 8, 4, 5)
         );
         assert_eq!(a.path, vec![(100, 100), (120, 100)]);
