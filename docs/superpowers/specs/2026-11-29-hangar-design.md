@@ -40,7 +40,7 @@ behind the menu entries come in later milestones.
 
 - The tools behind the stations (editors, importers, records, crates,
   beacons, deployment). Each is its own future project.
-- Networking: Local VS. shows a "coming with online play" notice.
+- Networking: Local VS. shows the note "Will be for LAN play."
 - Other players' ships in the hangar.
 
 ## Anti-goals (a failure even if it works)
@@ -141,8 +141,7 @@ behind the menu entries come in later milestones.
 
 - **Zones**: the existing zone list; choosing the zone starts the game
   as today (the ship you last flew, Warbird the first time).
-- **Local VS.**: a small panel "Local VS. (LAN games) comes with online
-  play."
+- **Local VS.**: a small panel with the note "Will be for LAN play."
 - **Options**: opens the existing Settings window.
 
 ### The six stations and their menus
