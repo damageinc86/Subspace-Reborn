@@ -1,8 +1,18 @@
-# Sounds
+# Sounds (built in)
 
-Original SubSpace sounds (`.WA2`, the game's WAV files), supplied by the
-owner (2026-11-28, `originals_snd` in their archive). For Milestone 4:
-guns (`GUN1-3`), bombs (`BOMB1-3`, `EBOMB1-3`, `EBOMBEX`), explosions
-(`EXPLODE0-2`), `BOUNCE`, `BURST`, `REPEL`, `DECOY`, `ROCKET1-2`, `WALL`
-(brick), `WARP`, `WARPPNT`, `PRIZE`, `THRUST`, `HUM`, `ALARM`, toggles
-(`CLOAK`, `STEALTH`, `XRADAR`, `ANTIWARP`, `MULTION`, `MULTIOFF`, `OFF`).
+The Continuum sound set: 76 files (`.wa2` = plain 8-bit mono WAV, mostly
+22 050 Hz; `arena-enter.wav`). Taken from zubspace
+(https://github.com/pkieltyka/zubspace, `assets/sound`), which ships the
+complete Continuum `sound` folder. Chosen by the owner on 2026-11-28 over
+the 33-file `originals_snd` set (now in `../sound-packs/originals`).
+
+What each is for (from zubspace and plushmonkey's C nullspace):
+engine `thrust`, reverse thrust `rev`; low-energy `alarm`; ship hits wall
+`bounce`; guns `gun1-4`; bombs `bomb1-4`, EMP bombs `ebomb1-4`, mines
+`mine1-4`; explosions `explode0` (bullet), `explode1` (ship), `explode2`
+(bomb), `ebombex` (EMP bomb); `repel`, `decoy`, `burst`, `thor`; rocket
+`rocket1` (start) and `rocket2` (sustain); brick `wall`; `warp` (warp item,
+portal), `warppnt` (portal placed); toggles `multion`, `multioff`,
+`stealth`, `cloak`, `xradar`, `antiwarp`, `off`; `prize`; `flag`; powerball
+`goal`, `ballbnc`, `catch`, `throw`; chat sounds `bong1-26`; `victory`,
+`victoryl` (music); `hum` (not used by either reference); `arena-enter`.

@@ -219,38 +219,41 @@ applied that needs checking before bombs are built.
 
 ### Sound (built 2026-11-28)
 
-The 33 original `.WA2` sounds (plain 8-bit WAV; 22 050 Hz except GUN3 and
-HUM at 11 025 Hz and WARPPNT at 8000 Hz) are built into the client
-(`client/src/sound.rs`). A `sound` or `sounds` folder next to the program
-replaces single sounds (`.wa2` or `.wav`), like ship packs for pictures.
-Every file is checked and converted to 16-bit stereo 44 100 Hz before the
-audio library sees it (each output sample repeats the nearest original one,
-keeping the original sound); a damaged or unsupported file is ignored and
-the built-in sound used. With no sound device the game runs silently.
-Linux builds need the ALSA headers (`libasound2-dev`, added to the GitHub
-workflows); Windows and macOS need nothing.
+**Sound set (owner's choice):** the complete 76-file Continuum set,
+taken from zubspace's `assets/sound`, is built into the client
+(`assets/sounds`, see its README for what each file is for). The owner's
+33-file `originals_snd` set (different recordings) is kept as an optional
+pack in `assets/sound-packs/originals`. A `sound` or `sounds` folder next
+to the program replaces single sounds (`.wa2` or `.wav`), like ship packs
+for pictures.
 
-Which sound plays when: **plushmonkey's C nullspace**
-(github.com/plushmonkey/nullspace, MIT; `Sound.h/.cpp`, `Game.cpp`,
-`PlayerManager.cpp`, `WeaponManager.cpp`, `ShipController.cpp`) is the
-reference; nullspace-rs and zero have no sound. Its rules:
-- ship explodes: `EXPLODE1`, quieter with distance (volume
-  `1 - distance / radius`, radius = half the screen's larger side in tiles);
-- wall bounce: `BOUNCE` when a ship bounces off a wall still moving at 3
-  tiles/s or more (= 480 in the original speed unit);
-- **flying is silent**, with or without the afterburner (nullspace has no
-  engine sound; the owner remembers it silent too). Two recent remakes
-  (zubspace, MIT; oss-client, GPL, facts only) loop `THRUST` and a
-  reverse-thrust `REV.WA2` (not in our set) while thrusting; not followed;
-- respawning after death is silent; `WARP` is for the warp item and
-  portals; guns `GUN1-4`, bombs `BOMB1-4`/`EBOMB1-4` (EMP), mines
-  `MINE1-4`, `REPEL`, `DECOY`, `BURST`, `THOR`, toggles (`MULTION`,
-  `MULTIOFF`, `STEALTH`, `CLOAK`, `XRADAR`, `ANTIWARP`, `OFF`), `PRIZE`,
-  `EXPLODE0` (bullet), `EXPLODE2` (bomb), `EBOMBEX`, `FLAG`, `WARPPNT`
-  (portal) for later phases. Files we lack: `GUN4`, `BOMB4`, `EBOMB4`,
-  `MINE1-4`, `THOR`, `FLAG` (ask the owner for the full `sound` folder);
-- `THRUST`, `HUM`, `ALARM`, `ROCKET1-2`, `WALL`: not used by nullspace;
-  zubspace uses `ALARM` as a low-energy alarm (unconfirmed).
+**Safety:** every file is checked and converted to 16-bit stereo
+44 100 Hz before the audio library sees it (each output sample repeats the
+nearest original one); a damaged or unsupported file is ignored and the
+built-in sound used. With no sound device the game runs silently. Linux
+builds need the ALSA headers (`libasound2-dev`, in the GitHub workflows).
+
+**When each sound plays: follow zubspace** (github.com/pkieltyka/zubspace,
+MIT; owner's decision: "go with the version that contained the sounds").
+The owner remembers all the sounds playing, including while flying.
+Cross-check with plushmonkey's C nullspace (MIT) and oss-client (GPL, facts
+only); nullspace-rs and zero have no sound. Built so far:
+- engine: `thrust` once when forward thrust starts, `rev` once when
+  reverse thrust starts or the direction changes, either again when the
+  afterburner comes on while thrusting; nothing repeats while held, and
+  nothing while the engines are shut down (zubspace
+  `thrust_sound_transition`; oss-client instead loops them);
+- low energy: `alarm` at once and every 1.2 s while the ship is alive with
+  energy below 25% of its maximum;
+- wall bounce: `bounce` when still moving at 3 tiles/s or more after the
+  bounce (480 in the original speed unit; both zubspace and nullspace);
+- ship explodes: `explode1` (all three references);
+- respawning after death: silent (owner).
+Later phases: guns, bombs, mines, items, toggles, prizes, flags, rockets,
+bricks and powerball, as listed in `assets/sounds/README.md`; read
+zubspace's rules (`src/game/audio.rs`, `src/game/actions/*`) for each.
+Positional volume for other ships' sounds: nullspace uses
+`1 - distance / radius` (radius = half the screen's larger side in tiles).
 - Chat test command `?sound` lists the sounds and `?sound NAME` plays one,
   so the owner can check them by ear.
 

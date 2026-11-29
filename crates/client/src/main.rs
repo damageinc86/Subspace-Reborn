@@ -99,7 +99,9 @@ async fn main() {
     let object_tex: Vec<Texture2D> = art.objects.iter().map(|s| texture(&s.image)).collect();
     let effect_tex: Vec<Texture2D> = art.effects.iter().map(|s| texture(&s.image)).collect();
     let mut radar = radar::Radar::new();
-    let mut sounds = sound::Sounds::load().await;
+    let sounds = sound::Sounds::load().await;
+    let mut engine_sound = sound::EngineSound::default();
+    let mut energy_alarm = sound::EnergyAlarm::default();
     let font = load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid");
     // Developer options SSR_SHIP=1..9 (start as that ship) and
     // SSR_START=x,y (start near that tile), for screenshots.
@@ -173,8 +175,22 @@ async fn main() {
         } else {
             get_frame_time() as f64
         };
-        game.advance(dt, input);
-        play_sounds(&mut game, &mut sounds, was_dead);
+        let ticks = game.advance(dt, input);
+        play_sounds(&mut game, &sounds, was_dead);
+        // Engine and low-energy alarm (zubspace's rules).
+        let p = &game.player;
+        let alive = p.in_game && !p.is_dead();
+        let thrust = if alive {
+            sound::Thrust::from_keys(input.forward, input.backward, p.ship.shutdown_ticks > 0)
+        } else {
+            sound::Thrust::None
+        };
+        if let Some(sfx) = engine_sound.update(thrust, p.ship.afterburner) {
+            sounds.play(sfx);
+        }
+        if energy_alarm.update(ticks, p.ship.energy, p.ship.max_energy, alive) {
+            sounds.play(sound::Sfx::Alarm);
+        }
 
         // Picture.
         clear_background(BLACK);
@@ -227,7 +243,7 @@ fn autopilot(tick: u64) -> Input {
 }
 
 /// Sounds for what happened during this frame's ticks.
-fn play_sounds(game: &mut Game, sounds: &mut sound::Sounds, was_dead: bool) {
+fn play_sounds(game: &mut Game, sounds: &sound::Sounds, was_dead: bool) {
     use sound::Sfx;
     let p = &game.player;
     // Ship explosion (owner confirmed EXPLODE1, 2026-11-28).
@@ -239,9 +255,7 @@ fn play_sounds(game: &mut Game, sounds: &mut sound::Sounds, was_dead: bool) {
         game.bounce_sound = false;
         sounds.play(Sfx::Bounce);
     }
-    // Flying, with or without the afterburner, is silent, and so is the
-    // ship appearing after death (owner's memory + nullspace C, which has
-    // no engine sound).
+    // The ship appearing after death is silent (owner).
 }
 
 /// Temporary test commands typed in chat, until weapons and prizes exist:
@@ -257,7 +271,7 @@ fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, 
             None => {
                 let names: Vec<String> = sound::Sfx::ALL
                     .iter()
-                    .map(|s| s.file_name().trim_end_matches(".WA2").to_lowercase())
+                    .map(|s| s.stem().to_string())
                     .collect();
                 chat.add(
                     chat::Kind::Arena,
@@ -265,11 +279,10 @@ fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, 
                     &format!("Sounds (type ?sound NAME): {}", names.join(" ")),
                 );
             }
-            Some(name) => match sound::Sfx::ALL.iter().find(|s| {
-                s.file_name()
-                    .trim_end_matches(".WA2")
-                    .eq_ignore_ascii_case(name)
-            }) {
+            Some(name) => match sound::Sfx::ALL
+                .iter()
+                .find(|s| s.stem().eq_ignore_ascii_case(name))
+            {
                 Some(&sfx) => {
                     sounds.play(sfx);
                     chat.add(

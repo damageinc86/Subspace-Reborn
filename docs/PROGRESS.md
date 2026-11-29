@@ -249,5 +249,16 @@ Open questions:
   `Ship.bounced` flag in sim.
 - New chat test command `?sound` / `?sound NAME` to hear any sound.
 - 78 tests. Next build: v0.0.3.
-- Ask owner: the complete Continuum `sound` folder (GUN4, BOMB4, EBOMB4,
-  MINE1-4, THOR, FLAG are missing from ours).
+- (Resolved below: the complete Continuum set came from zubspace.)
+
+### Session 3, continued: Continuum sound set and zubspace sound rules
+
+- Owner clarified: they remember all the sounds playing, so follow the
+  clients that have them (zubspace) for when sounds play.
+- Owner chose the complete Continuum sound set (76 files from zubspace)
+  as built-in; their `originals_snd` set moved to
+  `assets/sound-packs/originals` as an optional pack.
+- Engine sounds (`thrust`/`rev`, once per start, again when the
+  afterburner comes on) and the low-energy `alarm` added, following
+  zubspace; bounce and ship explosion as before. 80 tests.
+- Next build: v0.0.3 (`Cargo.toml` already 0.0.3).
