@@ -570,5 +570,7 @@ time (owner picks the order). The server milestone waits for the owner.
 - F2 stat box (Continuum roster): Names / Points / Point Sort / Team Sort /
   Full / Frequency / hidden; PgUp/PgDn move the tick. Lists just you in the
   local test zone. Wins/losses are 0 until the server milestone.
-- Next: owner publishes v0.0.21, then I deliver it (settings.cfg from
-  v0.0.20). Open: real rosters arrive with the server milestone.
+- v0.0.21 published and delivered (settings.cfg copied from v0.0.20);
+  owner: "this looks great". Owner taking a break.
+- Next: wait for the owner's next request (the server milestone waits until
+  they say so). Open: real rosters arrive with the server milestone.
