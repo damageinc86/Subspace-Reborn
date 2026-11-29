@@ -180,6 +180,86 @@ following nullspace-rs and cross-checked with zero:
 - Not yet: ship exhaust, EMP, and the rules that need weapons or prizes
   (bounty, self-damage, prize loss).
 
+### Phases 2-4 built (2026-11-28): the full weapons system
+
+The owner asked for bigger steps, so guns, bombs, mines and all items were
+built together. In `sim`: `weapon.rs` (weapons in flight), `world.rs` (an
+arena: players, firing, damage, warps, bricks), `prize.rs` (prize effects and
+start-up prizes), `trig.rs` (exact any-angle trigonometry). In `client`:
+`combat.rs` (keys, drawing, effects, indicators, sounds).
+
+- **Everything in the original's rules:** bullets L1-L3 (and L4 graphics),
+  bouncing bullets, multifire (`MultiFireAngle`), double barrel, bombs
+  L1-L3 with bounces, proximity (sensor arms, explodes when the target moves
+  away or after `BombExplodeDelay`), EMP (no recharge for a while), thor
+  (through walls), mines (`MaxMines`, `TeamMaxMines`, not on top of each
+  other), shrapnel (even or `Random`, bouncing, inactive first 1/4 s),
+  bomb recoil (`BombThrust`), repel (pushes enemy ships and weapons, turns
+  mines into bombs), burst (live after its first bounce), decoy, rocket,
+  brick walls, portal and warp (full energy needed; portal free), the four
+  toggles with energy drain (cloak drops when firing), fire delays and
+  energy costs, `DisableFastShooting`, Super and Shields, safe zones (no
+  firing: the ship stops instead), damage (random up to full unless
+  `ExactDamage`, bomb falloff, the shooter's own nearness halves it), **your
+  own bomb never kills you** (leaves 1 point), hits can knock a prize off
+  (`DamageFactor`), wormhole gravity on bombs (`GravityBombs`).
+- **Start-up prizes:** ships get `InitialBounty` random prizes from the
+  `[PrizeWeight]` table on every spawn. SVS gives 0, so an SVS Warbird
+  starts with L1 guns and no bombs or items, exactly as in SVS.
+- **Exact integer maths:** the references aim multifire, burst, shrapnel,
+  repel and gravity with floating point. `sim` computes the exact values
+  in integers instead (Taylor series in 10^18 fixed point, exact at 0, 30,
+  90 degrees; `isqrt` for scaling to a speed), so results are the same on
+  every computer. They agree with the 40-direction table everywhere and can
+  differ from a float client by 1 unit in rare borderline cases.
+- **Bricks** are placed by the server in the original. Until the server
+  exists, `World` lays them with the "lateral" rule of the C# ASSS port
+  (across the facing direction, `BrickSpan` long, stopping at walls).
+- **On screen:** weapons with their original pictures and animation
+  timings, bullet and bomb trails, bullet/bomb/EMP explosions, bomb flash,
+  repel, decoys drawn as the owner's ship, team/enemy bricks, the portal
+  marker; indicators down both edges as Continuum (right: gun and bomb
+  level/type, stealth, cloak, X-radar, antiwarp; left: burst, repel, decoy,
+  thor, brick, rocket, portal with counts; a stub when you don't have it);
+  portal/shield/super timers; notices in yellow in chat.
+- **Keys** (Continuum's, as nullspace-rs sets them up): Ctrl guns, Tab
+  bombs, Shift+Tab mines, Shift+Ctrl repel, Delete multifire, Shift+Delete
+  burst, Home stealth, Shift+Home cloak, End X-radar, Shift+End antiwarp,
+  Insert warp, Shift+Insert portal, F3 rocket, F4 brick, F5 decoy, F6 thor.
+- **Sounds:** see "Sound". Firing: `gun1-4`, `bomb1-4`, `ebomb1-4`,
+  `mine1-4` by level, `repel`, `decoy`, `burst`, `thor`; explosions
+  `explode0` (bullets), `explode2` (bombs), `ebombex` (EMP), `explode1`
+  (ships); toggles their own sound on, `off` off, `multion`/`multioff`;
+  `warp`, `warppnt` (portal placed), `rocket1` then `rocket2` looping,
+  `wall` (bricks). Other ships' sounds are quieter with distance.
+- **Test commands** until the server and prize pickups exist: `?prize`
+  (one random prize), `?prize all` (every weapon and item the ship may
+  have), `?kill`, `?shutdown`, `?sound`. Developer option
+  `SSR_AUTOPILOT=bombs` fires bombs for screenshots.
+- **Not yet:** ship gravity near wormholes (bombs have it), green prizes
+  on the map (phase 5), bounty and kill rewards (server), turrets/attach,
+  flags, powerball, weapons on the radar, camera shake from bombs, the
+  antiwarp radar-visibility check (any enemy in range counts), exhaust.
+  Screenshots: `docs/screenshots/m4-*.png`.
+
+### Code from other projects (licences, 2026-11-28)
+
+- **plushmonkey's nullspace (C++), MIT:** may be copied with its notice.
+  The weapon, damage and prize rules and the game's notice messages follow
+  it; its notice is in `THIRD_PARTY_NOTICES.md` (shipped in every release).
+- **zubspace, MIT:** the Continuum sound files came from its repository;
+  notice included too.
+- **nullspace-rs: no licence published.** That means all rights reserved,
+  so it is only read to cross-check rules, never copied. (Earlier notes
+  called it MIT by mistake; that was the C nullspace.)
+- **oss-client (OSS) and ASSS, GPL-2.0-or-later:** read for facts only.
+  The owner asked (2026-11-28) about building on OSS's code. GPL code can
+  only go into a GPL project with no extra restrictions, and this
+  project's licence forbids charging, which GPL does not allow. Using OSS
+  code would mean relicensing everything as GPL, which would allow selling
+  and would rule out the Stellar Frontier code. Explained to the owner;
+  the project stays on its licence unless the owner decides otherwise.
+
 ### Signed and unsigned settings (answers the open 16-bit question)
 
 The original settings packet stores every setting at a fixed place with a
@@ -238,20 +318,19 @@ MIT; owner's decision: "go with the version that contained the sounds").
 The owner remembers all the sounds playing, including while flying.
 Cross-check with plushmonkey's C nullspace (MIT) and oss-client (GPL, facts
 only); nullspace-rs and zero have no sound. Built so far:
-- engine: `thrust` once when forward thrust starts, `rev` once when
-  reverse thrust starts or the direction changes, either again when the
-  afterburner comes on while thrusting; nothing repeats while held, and
-  nothing while the engines are shut down (zubspace
-  `thrust_sound_transition`; oss-client instead loops them);
+- engine (**owner, from playing Continuum, overrides zubspace**): while
+  thrusting in either direction `rev` loops (the engine sound); while the
+  afterburner is on `thrust` loops instead; both stop the moment the key is
+  let go; nothing while the engines are shut down or the ship is dead;
 - low energy: `alarm` at once and every 1.2 s while the ship is alive with
   energy below 25% of its maximum;
 - wall bounce: `bounce` when still moving at 3 tiles/s or more after the
   bounce (480 in the original speed unit; both zubspace and nullspace);
 - ship explodes: `explode1` (all three references);
 - respawning after death: silent (owner).
-Later phases: guns, bombs, mines, items, toggles, prizes, flags, rockets,
-bricks and powerball, as listed in `assets/sounds/README.md`; read
-zubspace's rules (`src/game/audio.rs`, `src/game/actions/*`) for each.
+Weapons, items and toggles: see "Phases 2-4 built". Still to come: prize
+pickups (`prize`), flags (`flag`), powerball (`goal`, `ballbnc`, `catch`,
+`throw`), chat sounds (`bong1-26`), victory music.
 Positional volume for other ships' sounds: nullspace uses
 `1 - distance / radius` (radius = half the screen's larger side in tiles).
 - Chat test command `?sound` lists the sounds and `?sound NAME` plays one,

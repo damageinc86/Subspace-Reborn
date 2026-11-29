@@ -2,14 +2,10 @@
 
 use sim::map::TileMap;
 use sim::player::Player;
-use sim::settings::{ArenaSettings, ShipKind, ShipSettings};
+use sim::settings::{ShipKind, ShipSettings};
 use sim::ship::{Input, Ship};
+use sim::world::{Event, World};
 use sim::{UNITS_PER_PIXEL, UNITS_PER_TILE};
-
-/// Slowest speed after a wall bounce that still makes the bounce sound:
-/// 3 tiles per second (nullspace C client, `kBounceSoundThreshold`), which
-/// is 480 in the original speed unit (pixels per 10 s).
-pub const BOUNCE_SOUND_SPEED: i64 = 3 * 16 * 10;
 
 /// Seconds per simulation tick.
 pub const TICK_SECONDS: f64 = 0.01;
@@ -17,16 +13,26 @@ pub const TICK_SECONDS: f64 = 0.01;
 /// game catches up this far, then carries on, instead of freezing).
 const MAX_TICKS_PER_FRAME: u32 = 25;
 
+/// Slowest speed after a wall bounce that still makes the bounce sound:
+/// 3 tiles per second (nullspace C client, `kBounceSoundThreshold`), which
+/// is 480 in the original speed unit (pixels per 10 s).
+pub const BOUNCE_SOUND_SPEED: i64 = 3 * 16 * 10;
+
+/// The local game: one arena ([`World`]) with our player in it, stepped at
+/// exactly 100 ticks per second.
 pub struct Game {
-    pub map: TileMap,
-    pub arena: ArenaSettings,
-    /// Settings for every ship, in `ShipKind::ALL` order.
-    pub ships: [ShipSettings; 9],
-    pub player: Player,
+    pub world: World,
+    /// Our player's id.
+    pub me: u16,
+    /// Ticks run so far (for animations).
     pub tick: u64,
-    /// Set when the ship hit a wall hard enough for the bounce sound;
-    /// the caller plays it and clears this.
+    /// Set when our ship hit a wall hard enough for the bounce sound; the
+    /// caller plays it and clears this.
     pub bounce_sound: bool,
+    /// Events of the ticks run since the caller last took them.
+    pub events: Vec<Event>,
+    /// Key presses waiting for the next tick (each acts once).
+    pressed: Input,
     accumulator: f64,
 }
 
@@ -40,53 +46,64 @@ impl Game {
     /// Enter in ship `kind`; with `near`, at the open spot nearest to that
     /// tile instead of a start position (developer option for screenshots).
     pub fn with(map: TileMap, kind: ShipKind, near: Option<(i64, i64)>) -> Self {
-        let ships = ShipKind::ALL.map(ShipSettings::svs);
-        let player = Player::new(kind, 0, &ships[kind.index()]);
+        let mut world = World::new(map);
+        let me = world.add_player(kind, 0);
         let mut game = Self {
-            map,
-            arena: ArenaSettings::svs(),
-            ships,
-            player,
+            world,
+            me,
             tick: 0,
             bounce_sound: false,
+            events: Vec::new(),
+            pressed: Input::NONE,
             accumulator: 0.0,
         };
         // The ship appears on the first tick.
-        game.run_tick(Input::default());
+        game.run_tick(Input::NONE);
         if let Some(near) = near {
-            game.player.ship = spawn(&game.map, game.settings(), near);
+            let settings = *game.settings();
+            let at = spawn(&game.world.map, &settings, near);
+            let ship = &mut game.player_mut().ship;
+            ship.x = at.x;
+            ship.y = at.y;
         }
         game
     }
 
+    pub fn map(&self) -> &TileMap {
+        &self.world.map
+    }
+
+    pub fn player(&self) -> &Player {
+        &self.world.players[self.me as usize]
+    }
+
+    pub fn player_mut(&mut self) -> &mut Player {
+        &mut self.world.players[self.me as usize]
+    }
+
     /// The current ship's kind.
     pub fn kind(&self) -> ShipKind {
-        self.player.kind
+        self.player().kind
     }
 
     /// The current ship's settings.
     pub fn settings(&self) -> &ShipSettings {
-        &self.ships[self.player.kind.index()]
+        &self.world.ships[self.kind().index()]
     }
 
     /// The ship (also while dead: then it shows where it died).
     pub fn ship(&self) -> &Ship {
-        &self.player.ship
+        &self.player().ship
     }
 
-    /// Run exactly one tick.
+    /// Run exactly one tick with `input` (plus any waiting key presses).
     pub fn run_tick(&mut self, input: Input) {
-        let settings = self.ships[self.player.kind.index()];
-        self.player.tick(
-            input,
-            &settings,
-            &self.arena,
-            &self.map,
-            self.tick as u32,
-            1,
-        );
-        let ship = &self.player.ship;
-        if self.player.in_game && ship.bounced {
+        let input = merge_pressed(input, std::mem::replace(&mut self.pressed, Input::NONE));
+        self.world.step(&[input]);
+        self.events.extend(self.world.events.iter().cloned());
+        let p = self.player();
+        let ship = &p.ship;
+        if p.in_game && ship.bounced {
             let speed_sq = ship.vx * ship.vx + ship.vy * ship.vy;
             if speed_sq >= BOUNCE_SOUND_SPEED * BOUNCE_SOUND_SPEED {
                 self.bounce_sound = true;
@@ -95,13 +112,15 @@ impl Game {
         self.tick += 1;
     }
 
-    /// Advance by `seconds` of real time with the controls held this frame.
-    /// Returns how many ticks ran.
-    pub fn advance(&mut self, seconds: f64, input: Input) -> u32 {
+    /// Advance by `seconds` of real time with the keys held this frame
+    /// (`held`) and the keys pressed this frame (`pressed`, acted on once,
+    /// on the next tick). Returns how many ticks ran.
+    pub fn advance(&mut self, seconds: f64, held: Input, pressed: Input) -> u32 {
+        self.pressed = merge_pressed(self.pressed, pressed);
         self.accumulator += seconds;
         let mut ran = 0;
         while self.accumulator >= TICK_SECONDS && ran < MAX_TICKS_PER_FRAME {
-            self.run_tick(input);
+            self.run_tick(held);
             self.accumulator -= TICK_SECONDS;
             ran += 1;
         }
@@ -114,13 +133,33 @@ impl Game {
     /// Switch ship (Esc then 1-9): the new ship appears at a start
     /// position on the next tick, with full energy.
     pub fn change_ship(&mut self, kind: ShipKind) {
-        self.player.change_ship(kind);
+        self.world.change_ship(self.me, kind);
     }
 
     /// Current speed in the original unit (pixels per 10 seconds).
     pub fn speed(&self) -> i64 {
         let s = self.ship();
         sim::isqrt((s.vx * s.vx + s.vy * s.vy) as u128) as i64
+    }
+}
+
+/// Add the one-shot actions of `b` to `a`.
+fn merge_pressed(a: Input, b: Input) -> Input {
+    Input {
+        repel: a.repel || b.repel,
+        burst: a.burst || b.burst,
+        thor: a.thor || b.thor,
+        decoy: a.decoy || b.decoy,
+        brick: a.brick || b.brick,
+        rocket: a.rocket || b.rocket,
+        portal: a.portal || b.portal,
+        warp: a.warp || b.warp,
+        multifire: a.multifire || b.multifire,
+        stealth: a.stealth || b.stealth,
+        cloak: a.cloak || b.cloak,
+        xradar: a.xradar || b.xradar,
+        antiwarp: a.antiwarp || b.antiwarp,
+        ..a
     }
 }
 
@@ -161,7 +200,7 @@ mod tests {
             let mut g = svs_game();
             let frames = fps as u32 * 3;
             for _ in 0..frames {
-                g.advance(1.0 / fps, Input::default());
+                g.advance(1.0 / fps, Input::default(), Input::NONE);
             }
             assert!((299..=300).contains(&g.tick), "fps {fps}: {} ticks", g.tick);
         }
@@ -170,8 +209,11 @@ mod tests {
     #[test]
     fn long_pause_catches_up_a_little_then_carries_on() {
         let mut g = svs_game();
-        assert_eq!(g.advance(5.0, Input::default()), MAX_TICKS_PER_FRAME);
-        assert_eq!(g.advance(0.0, Input::default()), 0);
+        assert_eq!(
+            g.advance(5.0, Input::default(), Input::NONE),
+            MAX_TICKS_PER_FRAME
+        );
+        assert_eq!(g.advance(0.0, Input::default(), Input::NONE), 0);
     }
 
     #[test]
@@ -190,12 +232,12 @@ mod tests {
         assert!(g.bounce_sound, "never hit a wall");
         // A slow touch makes no sound.
         g.bounce_sound = false;
-        g.player.ship.vx = 0;
-        g.player.ship.vy = -100;
+        g.player_mut().ship.vx = 0;
+        g.player_mut().ship.vy = -100;
         let mut touched = false;
         for _ in 0..3000 {
             g.run_tick(Input::default());
-            if g.player.ship.bounced {
+            if g.player().ship.bounced {
                 touched = true;
                 break;
             }
@@ -207,16 +249,16 @@ mod tests {
     #[test]
     fn dies_and_comes_back_after_enter_delay() {
         let mut g = svs_game();
-        let arena = g.arena;
-        g.player.kill(&arena);
+        let arena = g.world.arena;
+        g.player_mut().kill(&arena);
         // EnterDelay 200 + the 72-tick explosion.
         let mut ticks = 0;
-        while g.player.is_dead() {
+        while g.player().is_dead() {
             g.run_tick(Input::default());
             ticks += 1;
         }
         assert_eq!(ticks, 272);
-        assert!(g.player.in_game && g.ship().is_max_energy());
+        assert!(g.player().in_game && g.ship().is_max_energy());
     }
 
     #[test]
@@ -228,7 +270,7 @@ mod tests {
             ..Input::default()
         };
         for _ in 0..50 {
-            g.advance(0.02, fwd);
+            g.advance(0.02, fwd, Input::NONE);
         }
         assert!(g.speed() > 0);
         assert_ne!(g.ship().pixel_pos(), start);

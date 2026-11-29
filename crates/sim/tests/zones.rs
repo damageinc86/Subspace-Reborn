@@ -164,6 +164,7 @@ fn fly(
                 left: r & 0x40 != 0,
                 right: r & 0x80 != 0,
                 afterburner: r & 0x300 == 0x300,
+                ..Input::NONE
             };
         }
         let before = ship.energy;

@@ -17,8 +17,12 @@ publish their source.
 ## Trying it
 
 Download the zip for your computer from **Releases**, unzip it, and run
-`subspace-reborn`. Arrow keys fly, Shift is the afterburner, Esc then 1-9
-changes ship, and typing chats.
+`subspace-reborn`. Continuum's keys: arrows fly, Shift afterburner, Ctrl
+guns, Tab bombs, Shift+Tab mines, Shift+Ctrl repel, Delete multifire,
+Shift+Delete burst, Home stealth, Shift+Home cloak, End X-radar, Shift+End
+antiwarp, Insert warp, Shift+Insert portal, F3 rocket, F4 brick, F5 decoy,
+F6 thor; Esc then 1-9 changes ship; typing chats. Until prizes can be
+picked up, type `?prize all` in chat to get every weapon and item.
 
 To see the original graphics, put the `graphics` folder from SubSpace /
 Continuum (with `tiles.bm2` and `ships.bm2`) next to the program.

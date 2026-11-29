@@ -28,6 +28,8 @@ pub enum Kind {
     Channel,
     /// Messages from the zone/arena (green, no name).
     Arena,
+    /// Game notices such as "Not enough energy to warp." (yellow, no name).
+    Notice,
 }
 
 impl Kind {
@@ -48,7 +50,7 @@ impl Kind {
     fn text_colour(self) -> TextColour {
         match self {
             Kind::Public => TextColour::Blue,
-            Kind::Team => TextColour::Yellow,
+            Kind::Team | Kind::Notice => TextColour::Yellow,
             Kind::Frequency | Kind::Private | Kind::Arena => TextColour::Green,
             Kind::Channel => TextColour::Red,
         }
@@ -89,10 +91,10 @@ pub struct Chat {
     backspace_held: f32,
 }
 
-/// Commands the game handles itself for now (testing until weapons and
-/// prizes exist): `?kill`, `?shutdown`, and `?sound` / `?sound NAME` to
-/// list or play the original sounds.
-pub const LOCAL_COMMANDS: [&str; 3] = ["?kill", "?shutdown", "?sound"];
+/// Commands the game handles itself for now (testing until the server and
+/// prize pickups exist): `?kill`, `?shutdown`, `?sound` / `?sound NAME`
+/// to list or play the original sounds, `?prize` / `?prize all`.
+pub const LOCAL_COMMANDS: [&str; 4] = ["?kill", "?shutdown", "?sound", "?prize"];
 
 /// Whether `line` is one of [`LOCAL_COMMANDS`] (with or without a word
 /// after it).
@@ -242,7 +244,7 @@ impl Chat {
             if shown >= max_lines {
                 break;
             }
-            if m.kind == Kind::Arena {
+            if m.kind == Kind::Arena || m.kind == Kind::Notice {
                 for line in wrap(&m.text, (width / fw) as usize).iter().rev() {
                     font.draw(line, left, y, m.kind.text_colour());
                     y -= fh;

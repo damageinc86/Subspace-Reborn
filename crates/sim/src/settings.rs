@@ -58,6 +58,181 @@ pub struct ShipSettings {
     pub afterburner_energy: u16,
     /// `Radius`: ship radius in pixels. 0 means the original default of 14.
     pub radius: u16,
+    /// Weapons, items and everything else a ship section holds.
+    pub weapons: ShipWeapons,
+}
+
+/// The rest of a ship's section: weapons, items, toggles and prizes. Names
+/// as in the `.cfg` (`Landmine*` keys are called mine here); types as in the
+/// original settings packet (nullspace-rs `arena_settings.rs`, ASSS
+/// `clientset.def`). Bit-field settings are cut to their bit width as the
+/// packet does (e.g. `InitialGuns` 2 bits, `ShrapnelMax` 5 bits).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct ShipWeapons {
+    /// `SuperTime`: longest Super (free shots), ticks.
+    pub super_time: u32,
+    /// `ShieldsTime`: how long Shields last, ticks.
+    pub shield_time: u32,
+    /// `Gravity`, `GravityTopSpeed`: wormhole pull (not built yet).
+    pub gravity: i16,
+    pub gravity_top_speed: i16,
+    /// Energy to fire: one L1 bullet, multifire L1 bullets, a bomb, extra
+    /// per bomb level, a mine, extra per mine level.
+    pub bullet_fire_energy: u16,
+    pub multi_fire_energy: u16,
+    pub bomb_fire_energy: u16,
+    pub bomb_fire_energy_upgrade: u16,
+    pub mine_fire_energy: u16,
+    pub mine_fire_energy_upgrade: u16,
+    /// `BulletSpeed`, `BombSpeed` (pixels per 10 s; signed).
+    pub bullet_speed: i16,
+    pub bomb_speed: i16,
+    /// `SeeBombLevel`: bombs shown on radar (0 none, 1 all, 2 L2+, ...).
+    pub see_bomb_level: u16,
+    /// `DisableFastShooting`: no guns, bombs or thors while afterburning.
+    pub disable_fast_shooting: bool,
+    /// `MultiFireAngle`: 111 = 1 degree.
+    pub multi_fire_angle: u16,
+    /// Energy per tick (thousandths) for Cloak, Stealth, AntiWarp, X-Radar.
+    pub cloak_energy: u16,
+    pub stealth_energy: u16,
+    pub antiwarp_energy: u16,
+    pub xradar_energy: u16,
+    /// `BombThrust`: recoil when firing a bomb.
+    pub bomb_thrust: u16,
+    /// `BurstSpeed`.
+    pub burst_speed: u16,
+    pub turret_thrust_penalty: i16,
+    pub turret_speed_penalty: i16,
+    /// Ticks before another weapon may be fired after a bullet, multifire,
+    /// bomb or mine.
+    pub bullet_fire_delay: u16,
+    pub multi_fire_delay: u16,
+    pub bomb_fire_delay: u16,
+    pub mine_fire_delay: u16,
+    /// `RocketTime`, ticks.
+    pub rocket_time: u16,
+    /// `InitialBounty`: random prizes given at the start.
+    pub initial_bounty: u16,
+    pub damage_factor: u16,
+    pub prize_share_limit: u16,
+    pub attach_bounty: u16,
+    pub turret_limit: u8,
+    /// `BurstShrapnel`: bullets in a Burst.
+    pub burst_shrapnel: u8,
+    /// `MaxMines` per ship.
+    pub max_mines: u8,
+    /// Item limits (`RepelMax`, `BurstMax`, ...).
+    pub max_repel: u8,
+    pub max_burst: u8,
+    pub max_decoy: u8,
+    pub max_thor: u8,
+    pub max_brick: u8,
+    pub max_rocket: u8,
+    pub max_portal: u8,
+    /// Items at the start (`InitialRepel`, ...).
+    pub initial_repel: u8,
+    pub initial_burst: u8,
+    pub initial_brick: u8,
+    pub initial_rocket: u8,
+    pub initial_thor: u8,
+    pub initial_decoy: u8,
+    pub initial_portal: u8,
+    /// `BombBounceCount`.
+    pub bomb_bounce_count: u8,
+    /// `ShrapnelMax`, `ShrapnelRate` (per Shrapnel prize).
+    pub shrapnel_max: u8,
+    pub shrapnel_rate: u8,
+    /// 0 = never, 1 = can be prized, 2 = start with it.
+    pub cloak_status: u8,
+    pub stealth_status: u8,
+    pub xradar_status: u8,
+    pub antiwarp_status: u8,
+    /// Gun and bomb levels (0-3).
+    pub initial_guns: u8,
+    pub max_guns: u8,
+    pub initial_bombs: u8,
+    pub max_bombs: u8,
+    pub double_barrel: bool,
+    pub emp_bomb: bool,
+    pub see_mines: bool,
+}
+
+impl ShipWeapons {
+    /// Read from a ship's section.
+    pub fn from_cfg(cfg: &Cfg, s: &str) -> Self {
+        let u = |k| cfg.u16(s, k);
+        let i = |k| cfg.i16(s, k);
+        // Bit fields and bytes: cut to their width, as the packet does.
+        let bits =
+            |k, width: u32| (cfg.number(s, k).unwrap_or(0) as u32 & ((1 << width) - 1)) as u8;
+        let byte = |k| cfg.number(s, k).unwrap_or(0) as u8;
+        Self {
+            super_time: cfg.number(s, "SuperTime").unwrap_or(0) as u32,
+            shield_time: cfg.number(s, "ShieldsTime").unwrap_or(0) as u32,
+            gravity: i("Gravity"),
+            gravity_top_speed: i("GravityTopSpeed"),
+            bullet_fire_energy: u("BulletFireEnergy"),
+            multi_fire_energy: u("MultiFireEnergy"),
+            bomb_fire_energy: u("BombFireEnergy"),
+            bomb_fire_energy_upgrade: u("BombFireEnergyUpgrade"),
+            mine_fire_energy: u("LandmineFireEnergy"),
+            mine_fire_energy_upgrade: u("LandmineFireEnergyUpgrade"),
+            bullet_speed: i("BulletSpeed"),
+            bomb_speed: i("BombSpeed"),
+            see_bomb_level: bits("SeeBombLevel", 2) as u16,
+            disable_fast_shooting: bits("DisableFastShooting", 1) != 0,
+            multi_fire_angle: u("MultiFireAngle"),
+            cloak_energy: u("CloakEnergy"),
+            stealth_energy: u("StealthEnergy"),
+            antiwarp_energy: u("AntiWarpEnergy"),
+            xradar_energy: u("XRadarEnergy"),
+            bomb_thrust: u("BombThrust"),
+            burst_speed: u("BurstSpeed"),
+            turret_thrust_penalty: i("TurretThrustPenalty"),
+            turret_speed_penalty: i("TurretSpeedPenalty"),
+            bullet_fire_delay: u("BulletFireDelay"),
+            multi_fire_delay: u("MultiFireDelay"),
+            bomb_fire_delay: u("BombFireDelay"),
+            mine_fire_delay: u("LandmineFireDelay"),
+            rocket_time: u("RocketTime"),
+            initial_bounty: u("InitialBounty"),
+            damage_factor: u("DamageFactor"),
+            prize_share_limit: u("PrizeShareLimit"),
+            attach_bounty: u("AttachBounty"),
+            turret_limit: byte("TurretLimit"),
+            burst_shrapnel: byte("BurstShrapnel"),
+            max_mines: byte("MaxMines"),
+            max_repel: byte("RepelMax"),
+            max_burst: byte("BurstMax"),
+            max_decoy: byte("DecoyMax"),
+            max_thor: byte("ThorMax"),
+            max_brick: byte("BrickMax"),
+            max_rocket: byte("RocketMax"),
+            max_portal: byte("PortalMax"),
+            initial_repel: byte("InitialRepel"),
+            initial_burst: byte("InitialBurst"),
+            initial_brick: byte("InitialBrick"),
+            initial_rocket: byte("InitialRocket"),
+            initial_thor: byte("InitialThor"),
+            initial_decoy: byte("InitialDecoy"),
+            initial_portal: byte("InitialPortal"),
+            bomb_bounce_count: byte("BombBounceCount"),
+            shrapnel_max: bits("ShrapnelMax", 5),
+            shrapnel_rate: bits("ShrapnelRate", 5),
+            cloak_status: bits("CloakStatus", 2),
+            stealth_status: bits("StealthStatus", 2),
+            xradar_status: bits("XRadarStatus", 2),
+            antiwarp_status: bits("AntiWarpStatus", 2),
+            initial_guns: bits("InitialGuns", 2),
+            max_guns: bits("MaxGuns", 2),
+            initial_bombs: bits("InitialBombs", 2),
+            max_bombs: bits("MaxBombs", 2),
+            double_barrel: bits("DoubleBarrel", 1) != 0,
+            emp_bomb: bits("EmpBomb", 1) != 0,
+            see_mines: bits("SeeMines", 1) != 0,
+        }
+    }
 }
 
 impl ShipSettings {
@@ -97,6 +272,7 @@ impl ShipSettings {
             upgrade_recharge: v("UpgradeRecharge"),
             afterburner_energy: v("AfterburnerEnergy"),
             radius: v("Radius"),
+            weapons: ShipWeapons::from_cfg(cfg, s),
         })
     }
 
@@ -236,6 +412,137 @@ pub struct ArenaSettings {
     pub radar_mode: u8,
     /// `[Spawn]` start areas for up to four teams.
     pub spawns: [SpawnArea; 4],
+    /// Weapons, items and prizes (arena-wide).
+    pub weapons: ArenaWeapons,
+}
+
+/// Arena-wide weapon, item and prize settings. Damage settings are stored
+/// x1000 (in thousandths of energy), as the original client receives them
+/// (ASSS `clientset.def`: `BulletDamageLevel`, `BombDamageLevel`,
+/// `BurstDamageLevel`, `BulletDamageUpgrade`, `InactiveShrapDamage`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct ArenaWeapons {
+    pub bullet_damage_level: i32,
+    pub bullet_damage_upgrade: i32,
+    pub bomb_damage_level: i32,
+    pub burst_damage_level: i32,
+    pub inactive_shrap_damage: i32,
+    /// Lifetimes in ticks.
+    pub bullet_alive_time: i32,
+    pub bomb_alive_time: i32,
+    pub mine_alive_time: i32,
+    pub decoy_alive_time: i32,
+    pub repel_speed: i32,
+    pub rocket_thrust: i32,
+    pub rocket_speed: i32,
+    pub shrapnel_speed: i32,
+    /// `Bullet:ExactDamage`: bullets always do full damage.
+    pub exact_damage: bool,
+    pub bomb_explode_delay: i16,
+    /// `BombExplodePixels`: L1 blast radius (L2 twice, L3 three times).
+    pub bomb_explode_pixels: i16,
+    pub jitter_time: i16,
+    pub proximity_distance: i16,
+    pub repel_time: i16,
+    pub repel_distance: i16,
+    pub multi_prize_count: i16,
+    pub brick_time: i16,
+    pub ebomb_shutdown_time: i16,
+    /// Percentages in 0.1% (1000 = 100%).
+    pub ebomb_damage_percent: i16,
+    pub bouncing_bomb_damage_percent: i16,
+    pub shrapnel_damage_percent: i16,
+    pub warp_point_delay: i16,
+    pub antiwarp_pixels: i16,
+    pub prize_negative_factor: i16,
+    /// `Shrapnel:Random`: random directions instead of an even circle.
+    pub shrapnel_random: bool,
+    pub team_max_mines: u8,
+    pub gravity_bombs: bool,
+    pub antiwarp_settle_delay: u8,
+    /// `Brick:BrickSpan` (server side): longest brick wall, tiles.
+    pub brick_span: i16,
+    /// `[PrizeWeight]` in prize order (Recharge = `QuickCharge` ... Portal).
+    pub prize_weights: [u8; 28],
+}
+
+/// `[PrizeWeight]` key names, in prize-id order (id = index + 1).
+pub const PRIZE_WEIGHT_KEYS: [&str; 28] = [
+    "QuickCharge",
+    "Energy",
+    "Rotation",
+    "Stealth",
+    "Cloak",
+    "XRadar",
+    "Warp",
+    "Gun",
+    "Bomb",
+    "BouncingBullets",
+    "Thruster",
+    "TopSpeed",
+    "Recharge",
+    "Glue",
+    "MultiFire",
+    "Proximity",
+    "AllWeapons",
+    "Shields",
+    "Shrapnel",
+    "AntiWarp",
+    "Repel",
+    "Burst",
+    "Decoy",
+    "Thor",
+    "MultiPrize",
+    "Brick",
+    "Rocket",
+    "Portal",
+];
+
+impl ArenaWeapons {
+    pub fn from_cfg(cfg: &Cfg) -> Self {
+        let int = |s, k| cfg.number(s, k).unwrap_or(0) as i32;
+        let dmg = |s, k| int(s, k).wrapping_mul(1000);
+        let i = |s, k| cfg.i16(s, k);
+        let flag = |s, k| cfg.number(s, k).unwrap_or(0) & 1 != 0;
+        let byte = |s, k| cfg.number(s, k).unwrap_or(0) as u8;
+        Self {
+            bullet_damage_level: dmg("Bullet", "BulletDamageLevel"),
+            bullet_damage_upgrade: dmg("Bullet", "BulletDamageUpgrade"),
+            bomb_damage_level: dmg("Bomb", "BombDamageLevel"),
+            burst_damage_level: dmg("Burst", "BurstDamageLevel"),
+            inactive_shrap_damage: dmg("Shrapnel", "InactiveShrapDamage"),
+            bullet_alive_time: int("Bullet", "BulletAliveTime"),
+            bomb_alive_time: int("Bomb", "BombAliveTime"),
+            mine_alive_time: int("Mine", "MineAliveTime"),
+            decoy_alive_time: int("Misc", "DecoyAliveTime"),
+            repel_speed: int("Repel", "RepelSpeed"),
+            rocket_thrust: int("Rocket", "RocketThrust"),
+            rocket_speed: int("Rocket", "RocketSpeed"),
+            shrapnel_speed: int("Shrapnel", "ShrapnelSpeed"),
+            exact_damage: flag("Bullet", "ExactDamage"),
+            bomb_explode_delay: i("Bomb", "BombExplodeDelay"),
+            bomb_explode_pixels: i("Bomb", "BombExplodePixels"),
+            jitter_time: i("Bomb", "JitterTime"),
+            proximity_distance: i("Bomb", "ProximityDistance"),
+            repel_time: i("Repel", "RepelTime"),
+            repel_distance: i("Repel", "RepelDistance"),
+            multi_prize_count: i("Prize", "MultiPrizeCount"),
+            brick_time: i("Brick", "BrickTime"),
+            ebomb_shutdown_time: i("Bomb", "EBombShutdownTime"),
+            ebomb_damage_percent: i("Bomb", "EBombDamagePercent"),
+            bouncing_bomb_damage_percent: i("Bomb", "BBombDamagePercent"),
+            shrapnel_damage_percent: i("Shrapnel", "ShrapnelDamagePercent"),
+            warp_point_delay: i("Misc", "WarpPointDelay"),
+            antiwarp_pixels: i("Toggle", "AntiWarpPixels"),
+            prize_negative_factor: i("Prize", "PrizeNegativeFactor"),
+            shrapnel_random: flag("Shrapnel", "Random"),
+            team_max_mines: byte("Mine", "TeamMaxMines"),
+            gravity_bombs: flag("Wormhole", "GravityBombs"),
+            antiwarp_settle_delay: byte("Misc", "AntiWarpSettleDelay"),
+            brick_span: i("Brick", "BrickSpan"),
+            prize_weights: PRIZE_WEIGHT_KEYS.map(|k| byte("PrizeWeight", k)),
+        }
+    }
 }
 
 impl ArenaSettings {
@@ -253,6 +560,7 @@ impl ArenaSettings {
             warp_radius_limit: cfg.i16("Misc", "WarpRadiusLimit"),
             radar_mode: cfg.u16("Radar", "RadarMode") as u8,
             spawns: [spawn(0), spawn(1), spawn(2), spawn(3)],
+            weapons: ArenaWeapons::from_cfg(cfg),
         }
     }
 
@@ -364,6 +672,58 @@ mod tests {
         assert_eq!((a.bounce_factor, a.enter_delay), (22, 200));
         assert_eq!((a.engine_shutdown_time, a.warp_radius_limit), (700, 1024));
         assert_eq!((a.radar_mode, a.spawns), (0, [SpawnArea::default(); 4]));
+    }
+
+    #[test]
+    fn svs_weapon_values() {
+        let w = ShipSettings::svs(ShipKind::Warbird).weapons;
+        assert_eq!((w.super_time, w.shield_time), (6000, 4000));
+        assert!(!w.emp_bomb && !w.double_barrel);
+        assert!(ShipSettings::svs(ShipKind::Terrier).weapons.double_barrel);
+        assert!(ShipSettings::svs(ShipKind::Weasel).weapons.emp_bomb);
+        let a = ArenaSettings::svs().weapons;
+        assert_eq!(
+            (a.bullet_damage_level, a.bullet_damage_upgrade),
+            (200_000, 100_000)
+        );
+        assert_eq!(
+            (a.bomb_damage_level, a.burst_damage_level),
+            (750_000, 515_000)
+        );
+        assert_eq!(a.inactive_shrap_damage, 3_000);
+        assert_eq!(
+            (a.bullet_alive_time, a.bomb_alive_time, a.mine_alive_time),
+            (550, 6000, 12000)
+        );
+        assert_eq!((a.bomb_explode_delay, a.bomb_explode_pixels), (150, 80));
+        assert_eq!(
+            (a.repel_speed, a.repel_time, a.repel_distance),
+            (5000, 225, 512)
+        );
+        assert_eq!(
+            (a.rocket_thrust, a.rocket_speed, a.shrapnel_speed),
+            (25, 5500, 3000)
+        );
+        assert!(a.shrapnel_random && a.gravity_bombs && !a.exact_damage);
+        assert_eq!(
+            (a.team_max_mines, a.brick_span, a.multi_prize_count),
+            (12, 7, 10)
+        );
+        // [PrizeWeight] QuickCharge=80 ... MultiPrize=20, in prize order.
+        assert_eq!(a.prize_weights[0], 80);
+        assert_eq!(a.prize_weights[24], 20);
+    }
+
+    #[test]
+    fn bit_fields_are_cut_to_their_width() {
+        let cfg = Cfg::parse("[Warbird]\nInitialGuns=5\nShrapnelMax=33\nDoubleBarrel=3\n");
+        let w = ShipSettings::from_cfg(&cfg, ShipKind::Warbird)
+            .unwrap()
+            .weapons;
+        assert_eq!(
+            (w.initial_guns, w.shrapnel_max, w.double_barrel),
+            (1, 1, true)
+        );
     }
 
     #[test]

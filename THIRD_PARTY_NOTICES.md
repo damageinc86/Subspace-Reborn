@@ -1,0 +1,62 @@
+# Third-party notices
+
+Subspace Reborn itself is under the licence in `LICENSE`. These parts come
+from other projects, whose licences require the notices below.
+
+## nullspace (C++) by plushmonkey — MIT licence
+
+https://github.com/plushmonkey/nullspace
+
+The weapon, damage, prize and item rules (`crates/sim/src/weapon.rs`,
+`world.rs`, `prize.rs`), the prize and notice messages, and the sound
+rules (wall bounce, ship explosion) follow this project.
+
+```
+Copyright (c) 2021 plushmonkey <plushmonkey.ss@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## zubspace by Peter Kieltyka and contributors — MIT licence
+
+https://github.com/pkieltyka/zubspace
+
+The built-in sound files in `assets/sounds` were taken from this project's
+`assets/sound` folder (they are the Continuum game's sounds), and the
+rules for when the engine sound and low-energy alarm play follow it.
+
+```
+MIT License
+
+Copyright (c) 2026 Peter Kieltyka and zubspace contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Read for facts only (no code taken)
+
+- nullspace-rs (Rust) by plushmonkey, https://github.com/plushmonkey/nullspace-rs:
+  no licence is published, so it is only read to cross-check rules.
+- ASSS and its C# port Subspace Server .NET (GPL): read for setting names,
+  units and server rules (e.g. how brick walls are laid).
+- oss-client (GPL): read for comparison only.

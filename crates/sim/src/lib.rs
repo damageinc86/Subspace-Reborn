@@ -29,11 +29,14 @@
 pub mod cfg;
 pub mod map;
 pub mod player;
+pub mod prize;
 pub mod rng;
 pub mod settings;
 pub mod ship;
 pub mod spawn;
 pub mod trig;
+pub mod weapon;
+pub mod world;
 
 /// Simulation ticks per second (the original game runs at 100 Hz).
 pub const TICKS_PER_SECOND: u32 = 100;

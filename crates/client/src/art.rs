@@ -225,15 +225,50 @@ pub enum Effect {
     Explosion,
     /// `warp.bm2`: the flash when a ship appears, 18 frames over 54 ticks.
     Flash,
+    /// Weapons and their effects (grids from nullspace-rs `game_sprites.rs`).
+    Bullets,
+    Bombs,
+    Mines,
+    Shrapnel,
+    BulletExplosion,
+    BombExplosion,
+    EmpExplosion,
+    Repel,
+    Trail,
+    Brick,
+    WarpPoint,
+    BombFlash,
+    /// `Icons.bm2`: weapon and item indicators (9 x 6).
+    Icons,
+    /// `icondoor.bm2`: the small numbers on item indicators (12 x 2).
+    IconFont,
+    Super,
+    Shield,
 }
 
 impl Effect {
-    pub const ALL: [Effect; 5] = [
+    pub const ALL: [Effect; 21] = [
         Effect::EnergyFont,
         Effect::HealthBar,
         Effect::Gradient,
         Effect::Explosion,
         Effect::Flash,
+        Effect::Bullets,
+        Effect::Bombs,
+        Effect::Mines,
+        Effect::Shrapnel,
+        Effect::BulletExplosion,
+        Effect::BombExplosion,
+        Effect::EmpExplosion,
+        Effect::Repel,
+        Effect::Trail,
+        Effect::Brick,
+        Effect::WarpPoint,
+        Effect::BombFlash,
+        Effect::Icons,
+        Effect::IconFont,
+        Effect::Super,
+        Effect::Shield,
     ];
 
     /// File name, built-in bytes and frame grid.
@@ -268,6 +303,102 @@ impl Effect {
                 include_bytes!("../../../assets/graphics/warp.bm2"),
                 6,
                 3,
+            ),
+            Effect::Bullets => (
+                "bullets.bm2",
+                include_bytes!("../../../assets/graphics/bullets.bm2"),
+                4,
+                10,
+            ),
+            Effect::Bombs => (
+                "bombs.bm2",
+                include_bytes!("../../../assets/graphics/bombs.bm2"),
+                10,
+                13,
+            ),
+            Effect::Mines => (
+                "mines.bm2",
+                include_bytes!("../../../assets/graphics/mines.bm2"),
+                10,
+                8,
+            ),
+            Effect::Shrapnel => (
+                "shrapnel.bm2",
+                include_bytes!("../../../assets/graphics/shrapnel.bm2"),
+                10,
+                6,
+            ),
+            Effect::BulletExplosion => (
+                "explode0.bm2",
+                include_bytes!("../../../assets/graphics/explode0.bm2"),
+                7,
+                1,
+            ),
+            Effect::BombExplosion => (
+                "explode2.bm2",
+                include_bytes!("../../../assets/graphics/explode2.bm2"),
+                4,
+                11,
+            ),
+            Effect::EmpExplosion => (
+                "empburst.bm2",
+                include_bytes!("../../../assets/graphics/empburst.bm2"),
+                5,
+                2,
+            ),
+            Effect::Repel => (
+                "repel.bm2",
+                include_bytes!("../../../assets/graphics/repel.bm2"),
+                5,
+                2,
+            ),
+            Effect::Trail => (
+                "trail.bm2",
+                include_bytes!("../../../assets/graphics/trail.bm2"),
+                10,
+                5,
+            ),
+            Effect::Brick => (
+                "wall.bm2",
+                include_bytes!("../../../assets/graphics/wall.bm2"),
+                10,
+                2,
+            ),
+            Effect::WarpPoint => (
+                "warppnt.bm2",
+                include_bytes!("../../../assets/graphics/warppnt.bm2"),
+                10,
+                1,
+            ),
+            Effect::BombFlash => (
+                "bombflsh.bm2",
+                include_bytes!("../../../assets/graphics/bombflsh.bm2"),
+                6,
+                1,
+            ),
+            Effect::Icons => (
+                "Icons.bm2",
+                include_bytes!("../../../assets/graphics/Icons.bm2"),
+                9,
+                6,
+            ),
+            Effect::IconFont => (
+                "icondoor.bm2",
+                include_bytes!("../../../assets/graphics/icondoor.bm2"),
+                12,
+                2,
+            ),
+            Effect::Super => (
+                "super.bm2",
+                include_bytes!("../../../assets/graphics/super.bm2"),
+                10,
+                1,
+            ),
+            Effect::Shield => (
+                "shield.bm2",
+                include_bytes!("../../../assets/graphics/shield.bm2"),
+                10,
+                1,
             ),
         }
     }

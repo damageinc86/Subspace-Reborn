@@ -22,7 +22,7 @@
 
 use crate::map::TileMap;
 use crate::settings::{ArenaSettings, ShipKind, ShipSettings};
-use crate::ship::{Input, Ship};
+use crate::ship::{flags, Input, Ship};
 use crate::spawn::spawn_tile;
 use crate::UNITS_PER_TILE;
 
@@ -34,6 +34,8 @@ pub const FLASH_TICKS: u32 = 54;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Player {
+    /// Player number in the arena (index in [`crate::world::World::players`]).
+    pub id: u16,
     pub kind: ShipKind,
     /// Team number.
     pub frequency: u16,
@@ -48,21 +50,27 @@ pub struct Player {
     /// Ticks of the "just appeared" flash left to show.
     pub flash_ticks: u32,
     flash_pending: bool,
+    /// Ticks until another "too many mines"-type message may be shown.
+    pub notice_cooldown: u32,
 }
 
 impl Player {
     /// A player about to enter in ship `kind`; the ship appears on the
     /// first tick.
     pub fn new(kind: ShipKind, frequency: u16, settings: &ShipSettings) -> Self {
+        let mut ship = Ship::spawn(settings, 512 * 16, 512 * 16);
+        ship.frequency = frequency;
         Self {
+            id: 0,
             kind,
             frequency,
-            ship: Ship::spawn(settings, 512 * 16, 512 * 16),
+            ship,
             in_game: false,
             enter_delay: 0,
             explosion_ticks: 0,
             flash_ticks: 0,
             flash_pending: false,
+            notice_cooldown: 0,
         }
     }
 
@@ -105,8 +113,10 @@ impl Player {
         self.explosion_ticks = EXPLOSION_TICKS;
     }
 
-    /// Advance one tick. `tick` is the game clock (it seeds the start
-    /// position) and `player_count` the number of players in the arena.
+    /// Advance one tick on its own (no weapons): [`Player::move_tick`]
+    /// then [`Player::control_tick`]. `tick` is the game clock (it seeds
+    /// the start position and start-up prizes) and `player_count` the
+    /// number of players in the arena.
     #[allow(clippy::too_many_arguments)]
     pub fn tick(
         &mut self,
@@ -117,10 +127,16 @@ impl Player {
         tick: u32,
         player_count: u32,
     ) {
-        let delay = arena.enter_delay;
-        let waiting = |left: u32| delay > 0 && left < delay as u32;
+        self.move_tick(settings, arena, map);
+        self.control_tick(input, settings, arena, map, tick, player_count);
+    }
 
-        // Movement part (integrate_player).
+    /// First half of a tick (`integrate_player`): timers, the enter delay
+    /// and the move.
+    pub fn move_tick(&mut self, settings: &ShipSettings, arena: &ArenaSettings, map: &TileMap) {
+        let delay = arena.enter_delay;
+        self.ship.tick_cooldowns();
+        self.notice_cooldown = self.notice_cooldown.saturating_sub(1);
         if self.flash_pending {
             self.flash_pending = false;
             self.flash_ticks = FLASH_TICKS;
@@ -129,21 +145,35 @@ impl Player {
         self.explosion_ticks = self.explosion_ticks.saturating_sub(1);
         if self.enter_delay > 0 {
             self.enter_delay -= 1;
-            if waiting(self.enter_delay) {
+            if delay > 0 && self.enter_delay < delay as u32 {
                 self.in_game = false;
             }
         }
         if self.in_game {
             self.ship.integrate(settings, arena, map);
         }
+    }
 
-        // Controls part (ShipController::tick).
+    /// Second half of a tick (`ShipController::tick`): come back after a
+    /// death, or run the ship's controls. Returns true if the ship was
+    /// controlled this tick (so it may fire).
+    #[allow(clippy::too_many_arguments)]
+    pub fn control_tick(
+        &mut self,
+        input: Input,
+        settings: &ShipSettings,
+        arena: &ArenaSettings,
+        map: &TileMap,
+        tick: u32,
+        player_count: u32,
+    ) -> bool {
+        let delay = arena.enter_delay;
         if self.enter_delay > 0 && delay > 0 {
-            if waiting(self.enter_delay) {
+            if self.enter_delay < delay as u32 {
                 self.ship.vx = 0;
                 self.ship.vy = 0;
             }
-            return;
+            return false;
         }
         if !self.in_game {
             let radius = settings.radius_pixels();
@@ -159,13 +189,35 @@ impl Player {
             self.ship.y = ty * UNITS_PER_TILE;
             self.ship.vx = 0;
             self.ship.vy = 0;
-            self.ship.reset(settings);
+            self.reset_ship(settings, arena, tick);
             self.ship.safe = false;
             self.in_game = true;
             self.flash_pending = true;
-            return;
+            return false;
         }
-        self.ship.control(input, settings);
+        self.ship.control(input, settings, arena);
+        if self.ship.status & flags::FLASH != 0 {
+            self.ship.status &= !flags::FLASH;
+            self.flash_pending = true;
+        }
+        true
+    }
+
+    /// Starting values, the start-up prizes (`InitialBounty`), full energy.
+    pub fn reset_ship(&mut self, settings: &ShipSettings, arena: &ArenaSettings, tick: u32) {
+        self.ship.reset(settings);
+        self.ship.frequency = self.frequency;
+        let bounty = settings.weapons.initial_bounty;
+        if arena.weapons.prize_weights.iter().any(|&w| w > 0) {
+            crate::prize::apply_random_prizes(settings, arena, &mut self.ship, tick, bounty as i32);
+        }
+        self.ship.energy = self.ship.max_energy;
+        self.ship.bounty = bounty;
+    }
+
+    /// Show the arrival flash (after a warp).
+    pub fn flash(&mut self) {
+        self.flash_pending = true;
     }
 }
 

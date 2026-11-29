@@ -10,6 +10,7 @@
 
 mod art;
 mod chat;
+mod combat;
 mod game;
 mod radar;
 mod sound;
@@ -101,6 +102,7 @@ async fn main() {
     let mut radar = radar::Radar::new();
     let mut sounds = sound::Sounds::load().await;
     let mut energy_alarm = sound::EnergyAlarm::default();
+    let mut effects = combat::Effects::default();
     let font = load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid");
     // Developer options SSR_SHIP=1..9 (start as that ship) and
     // SSR_START=x,y (start near that tile), for screenshots.
@@ -137,22 +139,18 @@ async fn main() {
     let mut frame = 0u32;
 
     loop {
-        // Controls.
-        let mut input = Input {
-            forward: is_key_down(KeyCode::Up),
-            backward: is_key_down(KeyCode::Down),
-            left: is_key_down(KeyCode::Left),
-            right: is_key_down(KeyCode::Right),
-            afterburner: is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift),
-        };
+        // Controls: keys held, and keys pressed this frame (act once).
+        let (mut input, pressed) = combat::read_keys();
         if dev.autopilot {
             input = autopilot(game.tick);
+            // SSR_AUTOPILOT=bombs: bombs only (screenshots of bombs).
+            if std::env::var("SSR_AUTOPILOT").as_deref() == Ok("bombs") {
+                input.bomb = input.bullet;
+                input.bullet = false;
+            }
         }
         // Keys that belong to the menus this frame (including the one that
         // closes them, e.g. a ship number) must not also reach chat.
-        // Remembered before anything this frame can kill the ship (a test
-        // command, or the ticks below), so its explosion sound plays.
-        let was_dead = game.player.is_dead();
         let menu_had_keyboard = menu.selectable();
         match menu.update() {
             Some(ui::Action::ChangeShip(kind)) => game.change_ship(kind),
@@ -174,10 +172,11 @@ async fn main() {
         } else {
             get_frame_time() as f64
         };
-        let ticks = game.advance(dt, input);
-        play_sounds(&mut game, &sounds, was_dead);
+        let ticks = game.advance(dt, input, pressed);
+        play_sounds(&mut game, &sounds);
+        effects.on_events(&mut game, &mut sounds, &mut chat);
         // Engine and low-energy alarm (zubspace's rules).
-        let p = &game.player;
+        let p = game.player();
         let alive = p.in_game && !p.is_dead();
         let engine = sound::engine_loop(
             alive,
@@ -195,14 +194,19 @@ async fn main() {
         clear_background(BLACK);
         let cam = (game.ship().x as f32 / 1000.0, game.ship().y as f32 / 1000.0);
         draw_stars(cam);
-        draw_tiles(&game.map, &tiles_tex, cam, TileLayer::UnderShips);
+        draw_tiles(game.map(), &tiles_tex, cam, TileLayer::UnderShips);
         draw_objects(&game, &art, &object_tex, cam);
+        combat::draw_bricks(&game, &art, &effect_tex, cam);
+        effects.draw(&game, &art, &effect_tex, cam, false);
+        combat::draw_weapons(&game, &art, &effect_tex, &ships_tex, &nightwasp_tex, cam);
         draw_ship(&game, &art, &ships_tex, &nightwasp_tex, &effect_tex, &font);
-        draw_tiles(&game.map, &tiles_tex, cam, TileLayer::OverShips);
+        effects.draw(&game, &art, &effect_tex, cam, true);
+        draw_tiles(game.map(), &tiles_tex, cam, TileLayer::OverShips);
         draw_hud(&game, &art, &font);
         draw_energy(&game, &art, &effect_tex);
+        combat::draw_indicators(&game, &art, &effect_tex, &font);
         // Chat sits just above the menu bar, left of the radar.
-        radar.update(&game.map);
+        radar.update(game.map());
         let full_map = is_key_down(KeyCode::LeftAlt)
             || is_key_down(KeyCode::RightAlt)
             || std::env::var("SSR_FULLMAP").is_ok();
@@ -234,21 +238,20 @@ fn autopilot(tick: u64) -> Input {
     let phase = (tick / 120) % 4;
     Input {
         forward: phase != 3,
-        backward: false,
         left: phase == 1,
         right: phase == 2,
         afterburner: phase == 0,
+        bullet: phase == 1 || phase == 2,
+        bomb: phase == 2,
+        ..Input::NONE
     }
 }
 
 /// Sounds for what happened during this frame's ticks.
-fn play_sounds(game: &mut Game, sounds: &sound::Sounds, was_dead: bool) {
+fn play_sounds(game: &mut Game, sounds: &sound::Sounds) {
     use sound::Sfx;
-    let p = &game.player;
-    // Ship explosion (owner confirmed EXPLODE1, 2026-11-28).
-    if p.is_dead() && !was_dead {
-        sounds.play(Sfx::Explode1);
-    }
+    // (Ship explosions, weapons and toggles sound from the world's events:
+    // see `combat::Effects::on_events`.)
     // Wall bounce, as in plushmonkey's C nullspace (only hard hits).
     if game.bounce_sound {
         game.bounce_sound = false;
@@ -257,12 +260,41 @@ fn play_sounds(game: &mut Game, sounds: &sound::Sounds, was_dead: bool) {
     // The ship appearing after death is silent (owner).
 }
 
-/// Temporary test commands typed in chat, until weapons and prizes exist:
-/// `?kill` blows up your ship, `?shutdown` shuts its engines down as an
-/// Engine Shutdown prize would, `?sound` lists the original sounds and
-/// `?sound NAME` plays one (so the owner can match sounds to events).
+/// Every weapon and item a ship may have, at its maximum (`?prize all`).
+fn full_loadout(s: &sim::settings::ShipSettings, ship: &mut sim::ship::Ship) {
+    use sim::ship::flags;
+    let w = &s.weapons;
+    ship.guns = w.max_guns;
+    ship.bombs = w.max_bombs;
+    ship.shrapnel = w.shrapnel_max;
+    ship.repels = w.max_repel;
+    ship.bursts = w.max_burst;
+    ship.decoys = w.max_decoy;
+    ship.thors = w.max_thor;
+    ship.bricks = w.max_brick;
+    ship.rockets = w.max_rocket;
+    ship.portals = w.max_portal;
+    ship.capability |= flags::MULTIFIRE | flags::PROXIMITY | flags::BOUNCING_BULLETS;
+    for (status, flag) in [
+        (w.stealth_status, flags::STEALTH),
+        (w.cloak_status, flags::CLOAK),
+        (w.xradar_status, flags::XRADAR),
+        (w.antiwarp_status, flags::ANTIWARP),
+    ] {
+        if status > 0 {
+            ship.capability |= flag;
+        }
+    }
+    ship.energy = ship.max_energy;
+}
+
+/// Temporary test commands typed in chat, until the server and prize
+/// pickups exist: `?kill` blows up your ship, `?shutdown` shuts its engines
+/// down as an Engine Shutdown prize would, `?prize` gives a random prize
+/// and `?prize all` every weapon and item the ship may have, `?sound`
+/// lists the original sounds and `?sound NAME` plays one.
 fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, command: &str) {
-    let arena = game.arena;
+    let arena = game.world.arena;
     let mut words = command.split_whitespace();
     let first = words.next().unwrap_or("").to_lowercase();
     if first == "?sound" {
@@ -300,12 +332,45 @@ fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, 
         return;
     }
     match first.as_str() {
+        "?prize" => {
+            let settings = *game.settings();
+            let tick = game.world.tick;
+            let ship = &mut game.player_mut().ship;
+            if words.next().is_some_and(|w| w.eq_ignore_ascii_case("all")) {
+                full_loadout(&settings, ship);
+                chat.add(
+                    chat::Kind::Arena,
+                    "",
+                    "Test: every weapon and item this ship may have.",
+                );
+            } else {
+                let mut rng = sim::rng::VieRng::new(tick as i32);
+                let id = sim::prize::generate_prize_id(&arena, &mut rng, false);
+                match sim::prize::apply_prize(&settings, &arena, ship, tick, id) {
+                    Some(r) if r.prize != sim::prize::Prize::None => chat.add(
+                        chat::Kind::Arena,
+                        "",
+                        &format!(
+                            "Test prize: {}{}",
+                            r.prize.message(r.negative),
+                            if r.at_limit { " MAX" } else { "" }
+                        ),
+                    ),
+                    _ => chat.add(chat::Kind::Arena, "", "Test prize: nothing."),
+                }
+            }
+        }
         "?kill" => {
-            game.player.kill(&arena);
+            game.player_mut().kill(&arena);
+            let me = game.me;
+            game.events.push(sim::world::Event::Killed {
+                player: me,
+                killer: me,
+            });
             chat.add(chat::Kind::Arena, "", "Test: ship destroyed.");
         }
         "?shutdown" => {
-            game.player
+            game.player_mut()
                 .ship
                 .shut_down_engines(arena.engine_shutdown_time as i32);
             chat.add(
@@ -426,7 +491,7 @@ fn draw_objects(game: &Game, art: &Art, textures: &[Texture2D], cam: (f32, f32))
     let (xs, ys) = visible_tiles(cam, 0);
     for ty in ys {
         for tx in xs.clone() {
-            match game.map.get(tx, ty) {
+            match game.map().get(tx, ty) {
                 216 => draw(Object::SmallAsteroid, tx, ty, 0),
                 218 => draw(Object::SmallAsteroid2, tx, ty, 0),
                 172 => draw(Object::Goal, tx, ty, 9),
@@ -436,7 +501,7 @@ fn draw_objects(game: &Game, art: &Art, textures: &[Texture2D], cam: (f32, f32))
     }
     // Multi-tile objects, drawn once from their top-left record.
     let (xs, ys) = visible_tiles(cam, 6);
-    for o in &game.map.objects {
+    for o in &game.map().objects {
         if !xs.contains(&o.x) || !ys.contains(&o.y) {
             continue;
         }
@@ -479,7 +544,7 @@ fn draw_ship(
     font: &Font,
 ) {
     let (cx, cy) = (screen_width() / 2.0, screen_height() / 2.0);
-    let p = &game.player;
+    let p = game.player();
     // While exploding: the explosion instead of the ship. Afterwards
     // nothing until the ship comes back.
     if p.explosion_ticks > 0 {
@@ -660,7 +725,7 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
         (ship.afterburner, "AFTERBURNER"),
         (ship.safe, "SAFE ZONE"),
         (ship.shutdown_ticks > 0, "ENGINES OFF"),
-        (game.player.is_dead(), "DESTROYED"),
+        (game.player().is_dead(), "DESTROYED"),
     ] {
         if on {
             status.push_str("   ");
@@ -688,7 +753,7 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
     );
     text(
         font,
-        "Arrows fly   Shift: afterburner   Esc: menus (1-9, A, Z, H)   Alt: full map   Type to chat (?kill, ?shutdown, ?sound to test)",
+        "Arrows fly  Shift afterburner  Ctrl guns  Tab bombs  Esc menus  Alt map  Test: ?prize all  ?kill  ?sound",
         16.0,
         96.0,
         14,

@@ -262,3 +262,40 @@ Open questions:
   afterburner comes on) and the low-energy `alarm` added, following
   zubspace; bounce and ship explosion as before. 80 tests.
 - Next build: v0.0.3 (`Cargo.toml` already 0.0.3).
+
+## 2026-11-28 — Session 3, continued: the full weapons system (v0.0.4)
+
+Owner asked for bigger steps: engine sounds fixed and the whole weapons
+system built at once (details in DESIGN "Phases 2-4 built").
+
+Done:
+- Engine sounds as the owner remembers them: `rev` loops while thrusting
+  (either direction), `thrust` loops with the afterburner, stop on release.
+- `sim`: all weapon/item/prize settings (original types; damage x1000),
+  ship items/capabilities/toggles/timers, rockets, EMP, Super, Shields,
+  `World` (arena: players, weapons, damage, warp/portal, bricks, events),
+  `Weapons` (flight, walls, hits, prox, shrapnel, repel, gravity bombs),
+  prizes (effects, start-up `InitialBounty` prizes), exact any-angle
+  integer trig. 85 sim tests (fire delays, costs, recoil, own-bomb rule,
+  kills, mines, safe zones, warp/portal, rockets, toggles, bricks,
+  determinism, ...). The 374 zone flights still pass.
+- Client: Continuum keys, weapons/trails/explosions/bricks/portal drawn
+  with the original pictures, indicators down both edges, timers, notices,
+  all weapon sounds (quieter with distance). `?prize` and `?prize all` test
+  commands. 114 tests in total.
+- Licences: nullspace-rs turned out to have **no licence** (read only);
+  the rules follow plushmonkey's MIT C nullspace instead, credited in the
+  new `THIRD_PARTY_NOTICES.md` (also in release zips). Owner told why OSS
+  (GPL) code can't be used under this project's licence.
+- Screenshots `docs/screenshots/m4-weapons-and-indicators.png`,
+  `m4-bomb-in-flight.png`, `m4-bomb-explosion-shrapnel.png`.
+
+Next:
+- Owner: try v0.0.4 (`?prize all`, then every key).
+- Phase 5: green prizes on the map (placement, pickup, `prize` sound).
+- Ship gravity near wormholes; weapons on the radar; camera shake.
+- Milestone 3 (server) brings real opponents for the damage rules.
+
+Open questions:
+- Owner's answer on OSS/GPL (default: stay on the current licence).
+- `ALARM` is used as the low-energy beep (zubspace); `HUM` still unknown.

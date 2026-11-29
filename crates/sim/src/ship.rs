@@ -38,12 +38,14 @@ use crate::{isqrt, ROTATION_FULL_TURN, UNITS_PER_PIXEL, UNITS_PER_TILE};
 
 /// Tile id of the safe zone: no damage and no firing while the ship's centre
 /// is on it.
-pub const TILE_SAFE: u8 = 171;
+pub use crate::map::TILE_SAFE;
 
 /// Energy units per energy point (the number shown on screen).
 pub const ENERGY_UNITS: u32 = 1000;
 
-/// Player controls held during one tick.
+/// Player controls for one tick. The first group are keys held down; the
+/// second ("pressed") are actions that happen once per key press and
+/// should be set on one tick only.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Input {
     pub forward: bool,
@@ -52,6 +54,69 @@ pub struct Input {
     pub right: bool,
     /// The afterburner key (Shift in Continuum).
     pub afterburner: bool,
+    /// Guns (Ctrl), bombs (Tab), mines (Shift+Tab): fire while held.
+    pub bullet: bool,
+    pub bomb: bool,
+    pub mine: bool,
+    /// Pressed: repel (Shift+Ctrl), burst (Shift+Delete), thor (F6),
+    /// decoy (F5), brick (F4), rocket (F3), portal (Shift+Insert), warp
+    /// (Insert); toggles multifire (Delete), stealth (Home), cloak
+    /// (Shift+Home), X-radar (End), antiwarp (Shift+End).
+    pub repel: bool,
+    pub burst: bool,
+    pub thor: bool,
+    pub decoy: bool,
+    pub brick: bool,
+    pub rocket: bool,
+    pub portal: bool,
+    pub warp: bool,
+    pub multifire: bool,
+    pub stealth: bool,
+    pub cloak: bool,
+    pub xradar: bool,
+    pub antiwarp: bool,
+}
+
+impl Input {
+    /// No keys at all.
+    pub const NONE: Input = Input {
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+        afterburner: false,
+        bullet: false,
+        bomb: false,
+        mine: false,
+        repel: false,
+        burst: false,
+        thor: false,
+        decoy: false,
+        brick: false,
+        rocket: false,
+        portal: false,
+        warp: false,
+        multifire: false,
+        stealth: false,
+        cloak: false,
+        xradar: false,
+        antiwarp: false,
+    };
+}
+
+/// Capability bits (`Ship::capability`: what the ship has) and status bits
+/// (`Ship::status`: what is switched on). The four toggles share bits.
+pub mod flags {
+    pub const STEALTH: u8 = 1;
+    pub const CLOAK: u8 = 2;
+    pub const XRADAR: u8 = 4;
+    pub const ANTIWARP: u8 = 8;
+    /// Capability only.
+    pub const MULTIFIRE: u8 = 16;
+    pub const PROXIMITY: u8 = 32;
+    pub const BOUNCING_BULLETS: u8 = 64;
+    /// Status only: show the arrival flash (warp, uncloak).
+    pub const FLASH: u8 = 16;
 }
 
 /// The state of one ship. See the crate docs for units.
@@ -88,6 +153,45 @@ pub struct Ship {
     /// Whether the ship bounced off a wall during the last tick's move (for
     /// the bounce sound).
     pub bounced: bool,
+
+    /// Gun and bomb level (0 = none, 1-3), shrapnel count.
+    pub guns: u8,
+    pub bombs: u8,
+    pub shrapnel: u8,
+    /// Items carried.
+    pub repels: u8,
+    pub bursts: u8,
+    pub decoys: u8,
+    pub thors: u8,
+    pub bricks: u8,
+    pub rockets: u8,
+    pub portals: u8,
+    /// What the ship has ([`flags`]) and what is switched on.
+    pub capability: u8,
+    pub status: u8,
+    /// Multifire switched on (needs the capability).
+    pub multifire: bool,
+    pub bounty: u16,
+    /// Ticks until each kind of weapon may fire again.
+    pub bullet_cooldown: u32,
+    pub bomb_cooldown: u32,
+    pub repel_cooldown: u32,
+    pub item_cooldown: u32,
+    /// Ticks left of: rocket, EMP (no recharge), Super (free shots),
+    /// Shields, the portal, the fake antiwarp after a warp, a repel push.
+    pub rocket_ticks: u32,
+    pub emp_ticks: u32,
+    pub super_ticks: u32,
+    pub shield_ticks: u32,
+    pub portal_ticks: u32,
+    pub fake_antiwarp_ticks: u32,
+    pub repel_effect_ticks: u32,
+    /// Where the portal is (position units).
+    pub portal: Option<(i64, i64)>,
+    /// Whether the last turn was clockwise (brick walls at 45 degrees).
+    pub last_turn_clockwise: bool,
+    /// Team; other teams' bricks are walls for this ship.
+    pub frequency: u16,
 }
 
 impl Ship {
@@ -110,6 +214,34 @@ impl Ship {
             safe: false,
             afterburner: false,
             bounced: false,
+            guns: 0,
+            bombs: 0,
+            shrapnel: 0,
+            repels: 0,
+            bursts: 0,
+            decoys: 0,
+            thors: 0,
+            bricks: 0,
+            rockets: 0,
+            portals: 0,
+            capability: 0,
+            status: 0,
+            multifire: false,
+            bounty: 0,
+            bullet_cooldown: 0,
+            bomb_cooldown: 0,
+            repel_cooldown: 0,
+            item_cooldown: 0,
+            rocket_ticks: 0,
+            emp_ticks: 0,
+            super_ticks: 0,
+            shield_ticks: 0,
+            portal_ticks: 0,
+            fake_antiwarp_ticks: 0,
+            repel_effect_ticks: 0,
+            portal: None,
+            last_turn_clockwise: false,
+            frequency: 0,
         };
         ship.reset(settings);
         ship
@@ -128,6 +260,59 @@ impl Ship {
         self.energy = self.max_energy;
         self.shutdown_ticks = 0;
         self.afterburner = false;
+
+        // Weapons and items (nullspace-rs `Ship::reset`): Initial values
+        // capped at their maximum, no shrapnel, toggles only if the ship
+        // starts with them (status 2), everything switched off.
+        let w = &s.weapons;
+        self.guns = w.initial_guns.min(w.max_guns);
+        self.bombs = w.initial_bombs.min(w.max_bombs);
+        self.shrapnel = 0;
+        self.repels = w.initial_repel.min(w.max_repel);
+        self.bursts = w.initial_burst.min(w.max_burst);
+        self.decoys = w.initial_decoy.min(w.max_decoy);
+        self.thors = w.initial_thor.min(w.max_thor);
+        self.bricks = w.initial_brick.min(w.max_brick);
+        self.rockets = w.initial_rocket.min(w.max_rocket);
+        self.portals = w.initial_portal.min(w.max_portal);
+        self.capability = 0;
+        for (status, flag) in [
+            (w.stealth_status, flags::STEALTH),
+            (w.cloak_status, flags::CLOAK),
+            (w.xradar_status, flags::XRADAR),
+            (w.antiwarp_status, flags::ANTIWARP),
+        ] {
+            if status == 2 {
+                self.capability |= flag;
+            }
+        }
+        self.status = 0;
+        self.multifire = false;
+        self.bounty = w.initial_bounty;
+        self.bullet_cooldown = 0;
+        self.bomb_cooldown = 0;
+        self.repel_cooldown = 0;
+        self.item_cooldown = 0;
+        self.rocket_ticks = 0;
+        self.emp_ticks = 0;
+        self.super_ticks = 0;
+        self.shield_ticks = 0;
+        self.portal_ticks = 0;
+        self.fake_antiwarp_ticks = 0;
+        self.repel_effect_ticks = 0;
+        self.portal = None;
+    }
+
+    /// Count down the weapon delays (every tick, even while dead).
+    pub fn tick_cooldowns(&mut self) {
+        for c in [
+            &mut self.bullet_cooldown,
+            &mut self.bomb_cooldown,
+            &mut self.repel_cooldown,
+            &mut self.item_cooldown,
+        ] {
+            *c = c.saturating_sub(1);
+        }
     }
 
     /// Whole-pixel position (rounded down).
@@ -182,12 +367,28 @@ impl Ship {
         map.get(self.x / UNITS_PER_TILE, self.y / UNITS_PER_TILE)
     }
 
-    /// The controls part of a tick: timers, rotation, thrust, speed cap,
-    /// afterburner cost and recharge (steps 2-7 in the module docs).
-    pub fn control(&mut self, input: Input, s: &ShipSettings) {
-        // 2. Timers.
-        if self.shutdown_ticks > 0 {
-            self.shutdown_ticks -= 1;
+    /// The controls part of a tick (nullspace-rs `ShipController::tick`):
+    /// timers, rotation, thrust, speed cap, afterburner cost, recharge,
+    /// toggles and their energy cost. Firing is done afterwards by
+    /// [`crate::world::World`].
+    pub fn control(&mut self, input: Input, s: &ShipSettings, arena: &ArenaSettings) {
+        // 2. Timers (tick_effects).
+        for t in [
+            &mut self.repel_effect_ticks,
+            &mut self.emp_ticks,
+            &mut self.super_ticks,
+            &mut self.shield_ticks,
+            &mut self.fake_antiwarp_ticks,
+            &mut self.rocket_ticks,
+            &mut self.shutdown_ticks,
+        ] {
+            *t = t.saturating_sub(1);
+        }
+        if self.portal_ticks > 0 {
+            self.portal_ticks -= 1;
+            if self.portal_ticks == 0 {
+                self.portal = None;
+            }
         }
 
         // 3. Rotation.
@@ -198,14 +399,20 @@ impl Ship {
         if input.right {
             self.rotation += rate;
         }
+        if input.left != input.right {
+            self.last_turn_clockwise = input.right;
+        }
         self.rotation = self.rotation.rem_euclid(ROTATION_FULL_TURN);
 
         // 4. Afterburner.
         let ab_cost = s.afterburner_energy as u32;
         let afterburner =
             input.afterburner && self.energy > ab_cost && (input.forward || input.backward);
+        let rocket = self.rocket_ticks > 0;
+        let w = &arena.weapons;
 
-        // 5. Thrust along the facing direction.
+        // 5. Thrust along the facing direction. A rocket pushes forward
+        // with `RocketThrust` whatever the keys.
         let mut thrust = if afterburner {
             s.maximum_thrust
         } else {
@@ -214,32 +421,82 @@ impl Ship {
         if self.shutdown_ticks > 0 {
             thrust = 0;
         }
+        if rocket {
+            thrust = w.rocket_thrust as u32 as i64;
+        }
         let direction = self.direction();
-        if input.forward {
+        if rocket || input.forward {
             let (dx, dy) = scaled(direction, thrust);
             self.vx += dx;
             self.vy += dy;
         }
-        if input.backward {
+        if !rocket && input.backward {
             let (dx, dy) = scaled((direction + 20) % 40, thrust);
             self.vx += dx;
             self.vy += dy;
         }
 
-        // 6. Speed cap.
-        let speed = if afterburner {
+        // 6. Speed cap: MaximumSpeed with the afterburner, RocketSpeed (or
+        // more) with a rocket, RepelSpeed while being pushed by a repel.
+        let mut speed = if afterburner {
             s.maximum_speed
         } else {
             self.speed
-        };
-        cap_speed(self, speed as i64);
+        } as i64;
+        if rocket {
+            speed = (w.rocket_speed as u32 as i64).max(self.speed as i64);
+        }
+        if self.repel_effect_ticks > 0 {
+            speed = w.repel_speed as u32 as i64;
+        }
+        cap_speed(self, speed);
 
-        // 7. Energy.
+        // 7. Energy: afterburner, then recharge (none while EMP'd).
         if afterburner {
             self.energy -= ab_cost;
         }
-        self.energy = (self.energy + self.recharge).min(self.max_energy);
+        if self.emp_ticks == 0 {
+            self.energy = (self.energy + self.recharge).min(self.max_energy);
+        }
         self.afterburner = afterburner;
+
+        // 8. Toggles (a key press flips them if the ship has them).
+        if input.multifire && self.capability & flags::MULTIFIRE != 0 {
+            self.multifire = !self.multifire;
+        }
+        for (pressed, flag) in [
+            (input.stealth, flags::STEALTH),
+            (input.cloak, flags::CLOAK),
+            (input.xradar, flags::XRADAR),
+            (input.antiwarp, flags::ANTIWARP),
+        ] {
+            if pressed && self.capability & flag != 0 {
+                self.status ^= flag;
+            }
+        }
+
+        // 9. Toggle energy (per tick; switched off when energy runs out,
+        // and uncloaking flashes).
+        let w = &s.weapons;
+        self.tick_status(flags::XRADAR, w.xradar_energy as u32);
+        self.tick_status(flags::STEALTH, w.stealth_energy as u32);
+        if self.tick_status(flags::CLOAK, w.cloak_energy as u32) {
+            self.status |= flags::FLASH;
+        }
+        self.tick_status(flags::ANTIWARP, w.antiwarp_energy as u32);
+    }
+
+    /// Pay for a switched-on toggle; returns true if it just ran out.
+    fn tick_status(&mut self, flag: u8, cost: u32) -> bool {
+        if self.status & flag != 0 {
+            if self.energy > cost {
+                self.energy -= cost;
+            } else {
+                self.status &= !flag;
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -254,7 +511,7 @@ pub fn step(
     map: &TileMap,
 ) {
     ship.integrate(settings, arena, map);
-    ship.control(input, settings);
+    ship.control(input, settings, arena);
 }
 
 /// Scale the velocity down to `max` if it is longer, truncating each axis
@@ -307,9 +564,10 @@ fn move_axis(ship: &mut Ship, axis: Axis, radius: i64, bounce: i64, map: &TileMa
     let first = (other - r) / UNITS_PER_TILE;
     let last = (other + r) / UNITS_PER_TILE;
 
+    let f = ship.frequency;
     let collided = (first..=last).any(|t| match axis {
-        Axis::X => map.is_solid(check, t),
-        Axis::Y => map.is_solid(t, check),
+        Axis::X => map.is_solid_for(check, t, f),
+        Axis::Y => map.is_solid_for(t, check, f),
     });
 
     let (v_axis, v_other) = match axis {
@@ -355,18 +613,9 @@ mod tests {
 
     const FWD: Input = Input {
         forward: true,
-        backward: false,
-        left: false,
-        right: false,
-        afterburner: false,
+        ..Input::NONE
     };
-    const NONE: Input = Input {
-        forward: false,
-        backward: false,
-        left: false,
-        right: false,
-        afterburner: false,
-    };
+    const NONE: Input = Input::NONE;
 
     #[test]
     fn thrust_changes_velocity_then_ship_moves_next_tick() {
@@ -665,7 +914,7 @@ mod tests {
                     backward: r & 6 == 6,
                     left: r & 8 != 0,
                     right: r & 16 != 0,
-                    afterburner: false,
+                    ..Input::NONE
                 };
             }
             step(&mut ship, input, &s, &arena, &map);

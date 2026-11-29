@@ -401,12 +401,20 @@ impl Sounds {
 
     /// Play once.
     pub fn play(&self, sfx: Sfx) {
+        self.play_at(sfx, 1.0);
+    }
+
+    /// Play once at `volume` (0.0-1.0, e.g. quieter for far away).
+    pub fn play_at(&self, sfx: Sfx, volume: f32) {
+        if volume <= 0.0 {
+            return;
+        }
         if let Some(sound) = self.get(sfx) {
             play_sound(
                 sound,
                 PlaySoundParams {
                     looped: false,
-                    volume: self.volume,
+                    volume: self.volume * volume.min(1.0),
                 },
             );
         }

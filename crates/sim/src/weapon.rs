@@ -1,0 +1,1118 @@
+//! Weapons in flight: bullets, bombs, mines, shrapnel, repels, decoys,
+//! bursts and thors.
+//!
+//! Rules from plushmonkey's nullspace (C++, MIT licence, `WeaponManager.cpp`;
+//! see `THIRD_PARTY_NOTICES.md`), written for Subspace Reborn on 2026-11-28
+//! in the original integer units and cross-checked against nullspace-rs
+//! (`weapon.rs`, `simulation/weapon_simulation.rs`; no licence: read for the
+//! rules only). Ours: integer-only (the references rotate multifire
+//! bullets and aim burst, shrapnel, repel and gravity with floating point;
+//! here the exact values are computed in integers, see `trig.rs`), one
+//! tick at a time (no network catch-up).
+//!
+//! Per tick, for each weapon: count down its life (it times out at 1);
+//! vanish if its owner is gone or in a safe zone; wormhole gravity on bombs;
+//! move x then y, each axis bouncing off walls (or vanishing on a weapon
+//! killer tile); react to a wall hit (bullets explode, bombs explode once
+//! out of bounces, shrapnel explodes unless bouncing, a burst bullet
+//! becomes live); vanish in a wormhole; then hit enemy ships, prox bombs
+//! arming instead and exploding once the target moves away or the sensor
+//! runs out.
+
+use crate::map::{TileMap, TILE_THOR_KILLER, TILE_WEAPON_KILLER, TILE_WEAPON_SOLID, TILE_WORMHOLE};
+use crate::rng::VieRng;
+use crate::settings::{ArenaSettings, ShipSettings};
+use crate::trig::{scale_to, scaled, scaled_angle, ANGLE_PER_DEGREE};
+use crate::{UNITS_PER_PIXEL, UNITS_PER_TILE};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BulletWeapon {
+    /// 0-2 (L1-L3).
+    pub level: u8,
+    pub multi: bool,
+    /// Bullets fired together (multifire, double barrel): when one hits a
+    /// ship, all of them go.
+    pub link: Option<u32>,
+}
+
+/// An armed proximity sensor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Prox {
+    pub hit_player: u16,
+    pub highest_offset: u16,
+    pub sensor_ticks: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BombWeapon {
+    /// 0-2 (L1-L3).
+    pub level: u8,
+    pub shrapnel_count: u8,
+    pub shrapnel_level: u8,
+    pub shrapnel_bouncing: bool,
+    pub mine: bool,
+    pub emp: bool,
+    pub remaining_bounces: u32,
+    /// Seeds the random shrapnel directions.
+    pub rng_seed: i32,
+    pub prox: Option<Prox>,
+}
+
+impl BombWeapon {
+    pub fn new(level: u8, mine: bool, emp: bool, bounces: u32) -> Self {
+        Self {
+            level,
+            shrapnel_count: 0,
+            shrapnel_level: 0,
+            shrapnel_bouncing: false,
+            mine,
+            emp,
+            remaining_bounces: bounces,
+            rng_seed: 0,
+            prox: None,
+        }
+    }
+
+    /// The shrapnel seed: a sum of the bomb's numbers, as the original.
+    #[allow(clippy::too_many_arguments)]
+    pub fn init_seed(
+        &mut self,
+        x: i64,
+        y: i64,
+        vx: i64,
+        vy: i64,
+        direction: u32,
+        speed: i64,
+        frequency: u16,
+    ) {
+        let (hx, hy) = scaled(direction, speed);
+        let px = (x / UNITS_PER_PIXEL * UNITS_PER_PIXEL) as i32 as u32;
+        let py = (y / UNITS_PER_PIXEL * UNITS_PER_PIXEL) as i32 as u32;
+        self.rng_seed = (self.shrapnel_count as u32)
+            .wrapping_add(self.level as u32)
+            .wrapping_add(px)
+            .wrapping_add(py)
+            .wrapping_add((vx + hx) as i32 as u32)
+            .wrapping_add((vy + hy) as i32 as u32)
+            .wrapping_add(frequency as u32) as i32;
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WeaponKind {
+    Bullet(BulletWeapon),
+    BouncingBullet(BulletWeapon),
+    Bomb(BombWeapon),
+    ProximityBomb(BombWeapon),
+    Repel,
+    /// A copy of the ship; `rotation` is the direction it was dropped at.
+    Decoy {
+        rotation: u8,
+    },
+    /// Burst bullets do nothing until they first bounce.
+    Burst {
+        active: bool,
+    },
+    Thor(BombWeapon),
+    Shrapnel {
+        level: u8,
+        bouncing: bool,
+    },
+}
+
+impl WeaponKind {
+    pub fn bomb(&self) -> Option<&BombWeapon> {
+        match self {
+            WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b) | WeaponKind::Thor(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    fn link(&self) -> Option<u32> {
+        match self {
+            WeaponKind::Bullet(b) | WeaponKind::BouncingBullet(b) => b.link,
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Weapon {
+    pub kind: WeaponKind,
+    /// Position and velocity in the ship units (1/1000 pixel; per tick).
+    pub x: i64,
+    pub y: i64,
+    pub vx: i64,
+    pub vy: i64,
+    /// Who fired it.
+    pub owner: u16,
+    pub frequency: u16,
+    pub remaining_ticks: u32,
+    /// Ticks it has been simulated.
+    pub age: u32,
+}
+
+/// A weapon going off (wall or ship), for damage, pictures and sounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Explosion {
+    pub kind: WeaponKind,
+    pub x: i64,
+    pub y: i64,
+    pub owner: u16,
+    pub frequency: u16,
+    /// The ship it hit directly (bullets, shrapnel, bursts, prox).
+    pub hit_player: Option<u16>,
+    pub remaining_ticks: u32,
+}
+
+/// What the weapons need to know about one player each tick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Target {
+    pub id: u16,
+    pub frequency: u16,
+    pub x: i64,
+    pub y: i64,
+    /// Ship radius in pixels.
+    pub radius: i64,
+    /// On the map and not dead.
+    pub alive: bool,
+    /// In a safe zone.
+    pub safe: bool,
+    /// The ship's `Gravity` (pulls its bombs toward wormholes).
+    pub gravity: i16,
+}
+
+/// A player pushed by a repel this tick: new velocity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Repelled {
+    pub player: u16,
+    pub vx: i64,
+    pub vy: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    Continue,
+    WallExplosion,
+    PlayerExplosion(u16),
+    TimedOut,
+}
+
+/// Why a mine could not be laid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MineError {
+    /// "You cannot lay mines on top of each other."
+    Proximity,
+    /// "You have too many mines."
+    SelfCount,
+    /// "Team has too many mines."
+    TeamCount,
+}
+
+impl MineError {
+    pub fn message(self) -> &'static str {
+        match self {
+            MineError::Proximity => "You cannot lay mines on top of each other.",
+            MineError::SelfCount => "You have too many mines.",
+            MineError::TeamCount => "Team has too many mines.",
+        }
+    }
+}
+
+/// Size of a weapon for hitting ships (3.5 pixels).
+const WEAPON_RADIUS: i64 = 3500;
+
+/// All weapons in the arena.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Weapons {
+    pub list: Vec<Weapon>,
+    next_link: u32,
+}
+
+impl Weapons {
+    /// Whether `owner` may lay a mine at pixel position `(px, py)`.
+    pub fn mine_check(
+        &self,
+        owner: u16,
+        frequency: u16,
+        px: i64,
+        py: i64,
+        max_mines: usize,
+        team_max_mines: usize,
+    ) -> Result<(), MineError> {
+        let (mut own, mut team) = (0, 0);
+        for w in &self.list {
+            if w.frequency != frequency {
+                continue;
+            }
+            let Some(b) = w.kind.bomb() else { continue };
+            if matches!(w.kind, WeaponKind::Thor(_)) || !b.mine {
+                continue;
+            }
+            team += 1;
+            if w.owner == owner {
+                own += 1;
+            }
+            if own >= max_mines {
+                return Err(MineError::SelfCount);
+            }
+            if team >= team_max_mines {
+                return Err(MineError::TeamCount);
+            }
+            let (dx, dy) = (w.x / UNITS_PER_PIXEL - px, w.y / UNITS_PER_PIXEL - py);
+            if dx.abs() < 2 && dy.abs() < 2 {
+                return Err(MineError::Proximity);
+            }
+        }
+        Ok(())
+    }
+
+    /// Remove every weapon a player owns (on leaving or changing ship).
+    pub fn clear_owner(&mut self, owner: u16) {
+        self.list.retain(|w| w.owner != owner);
+    }
+
+    /// Fire `kind` from a ship at `(x, y)` (position units, already rounded
+    /// to a pixel), moving at `(vx, vy)` and facing `direction`. Multifire
+    /// adds two angled bullets; double barrel fires two side by side; a
+    /// burst fires `BurstShrapnel` bullets all round. Returns how many
+    /// weapons were made.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn(
+        &mut self,
+        owner: u16,
+        frequency: u16,
+        s: &ShipSettings,
+        arena: &ArenaSettings,
+        x: i64,
+        y: i64,
+        vx: i64,
+        vy: i64,
+        direction: u32,
+        mut kind: WeaponKind,
+    ) -> usize {
+        let w = &s.weapons;
+        let heading = direction as i64 * 9 * ANGLE_PER_DEGREE;
+        let mut count = 0;
+        let mut add = |list: &mut Vec<Weapon>, kind: WeaponKind, x: i64, y: i64, angle: i64| {
+            list.push(make(owner, frequency, s, arena, x, y, vx, vy, angle, kind));
+            count += 1;
+        };
+        match &mut kind {
+            WeaponKind::Bullet(b) | WeaponKind::BouncingBullet(b) => {
+                let multi = b.multi;
+                if multi || w.double_barrel {
+                    b.link = Some(self.next_link);
+                    self.next_link = self.next_link.wrapping_add(1);
+                }
+                if w.double_barrel {
+                    // Offset sideways by 3/4 of the radius, in pixels:
+                    // perp(heading) = (cos, sin).
+                    let (sx, sy) = scaled(direction, 3 * s.radius_pixels());
+                    let ox = -sy / 4 * UNITS_PER_PIXEL;
+                    let oy = sx / 4 * UNITS_PER_PIXEL;
+                    add(
+                        &mut self.list,
+                        kind,
+                        clamp_pos(x - ox),
+                        clamp_pos(y - oy),
+                        heading,
+                    );
+                    add(
+                        &mut self.list,
+                        kind,
+                        clamp_pos(x + ox),
+                        clamp_pos(y + oy),
+                        heading,
+                    );
+                } else {
+                    add(&mut self.list, kind, x, y, heading);
+                }
+                if multi {
+                    let spread = w.multi_fire_angle as i64 * 1000;
+                    add(&mut self.list, kind, x, y, heading + spread);
+                    add(&mut self.list, kind, x, y, heading - spread);
+                }
+            }
+            WeaponKind::Burst { .. } => {
+                let n = w.burst_shrapnel as i64;
+                for i in 0..n {
+                    // Thousandths of a degree, as the reference computes.
+                    let millidegrees = (i * 40_000) / n * 9;
+                    add(&mut self.list, kind, x, y, millidegrees * 111);
+                }
+            }
+            _ => add(&mut self.list, kind, x, y, heading),
+        }
+        count
+    }
+
+    /// Advance every weapon one tick. Explosions go to `explosions`;
+    /// players pushed by repels to `repelled`.
+    pub fn tick(
+        &mut self,
+        map: &TileMap,
+        arena: &ArenaSettings,
+        targets: &[Target],
+        explosions: &mut Vec<Explosion>,
+        repelled: &mut Vec<Repelled>,
+    ) {
+        let mut removed_links: Vec<u32> = Vec::new();
+        let mut shrapnel: Vec<Weapon> = Vec::new();
+        let mut i = 0;
+        while i < self.list.len() {
+            if let Some(link) = self.list[i].kind.link() {
+                if removed_links.contains(&link) {
+                    i += 1;
+                    continue;
+                }
+            }
+            let outcome = self.tick_weapon(i, map, arena, targets, repelled);
+            self.list[i].age += 1;
+            let hit = match outcome {
+                Outcome::PlayerExplosion(p) => Some(p),
+                _ => None,
+            };
+            if matches!(
+                outcome,
+                Outcome::WallExplosion | Outcome::PlayerExplosion(_)
+            ) {
+                let w = self.list[i];
+                explode(&w, arena, &mut shrapnel);
+                explosions.push(Explosion {
+                    kind: w.kind,
+                    x: w.x,
+                    y: w.y,
+                    owner: w.owner,
+                    frequency: w.frequency,
+                    hit_player: hit,
+                    remaining_ticks: w.remaining_ticks,
+                });
+                // Only a ship hit takes the linked bullets with it.
+                if hit.is_some() {
+                    if let Some(link) = w.kind.link() {
+                        removed_links.push(link);
+                    }
+                }
+            }
+            if outcome != Outcome::Continue {
+                self.list.swap_remove(i);
+                continue;
+            }
+            i += 1;
+        }
+        // Linked bullets of a ship hit explode too (no second hit).
+        if !removed_links.is_empty() {
+            let mut i = 0;
+            while i < self.list.len() {
+                let w = self.list[i];
+                if w.kind.link().is_some_and(|l| removed_links.contains(&l)) {
+                    explosions.push(Explosion {
+                        kind: w.kind,
+                        x: w.x,
+                        y: w.y,
+                        owner: w.owner,
+                        frequency: w.frequency,
+                        hit_player: None,
+                        remaining_ticks: w.remaining_ticks,
+                    });
+                    self.list.swap_remove(i);
+                    continue;
+                }
+                i += 1;
+            }
+        }
+        // Shrapnel from this tick's explosions starts moving next tick.
+        self.list.extend(shrapnel);
+    }
+
+    fn tick_weapon(
+        &mut self,
+        index: usize,
+        map: &TileMap,
+        arena: &ArenaSettings,
+        targets: &[Target],
+        repelled: &mut Vec<Repelled>,
+    ) -> Outcome {
+        let w = &mut self.list[index];
+        if w.remaining_ticks > 1 {
+            w.remaining_ticks -= 1;
+        } else {
+            return Outcome::TimedOut;
+        }
+        let Some(owner) = targets.iter().find(|t| t.id == w.owner) else {
+            return Outcome::TimedOut;
+        };
+        if owner.safe {
+            return Outcome::TimedOut;
+        }
+        let gravity = if arena.weapons.gravity_bombs {
+            owner.gravity
+        } else {
+            0
+        };
+        let outcome = integrate(map, w, gravity);
+        if outcome != Outcome::Continue {
+            return outcome;
+        }
+
+        match &mut w.kind {
+            WeaponKind::ProximityBomb(b) | WeaponKind::Thor(b) => {
+                if let Some(prox) = &mut b.prox {
+                    let Some(t) = targets.iter().find(|t| t.id == prox.hit_player && t.alive)
+                    else {
+                        return Outcome::WallExplosion;
+                    };
+                    let highest = highest_delta(w.x, w.y, t.x, t.y);
+                    prox.sensor_ticks = prox.sensor_ticks.saturating_sub(1);
+                    if highest > prox.highest_offset || prox.sensor_ticks == 0 {
+                        return Outcome::PlayerExplosion(t.id);
+                    }
+                    prox.highest_offset = highest;
+                    return Outcome::Continue;
+                }
+            }
+            WeaponKind::Burst { active: false } | WeaponKind::Decoy { .. } => {
+                return Outcome::Continue;
+            }
+            WeaponKind::Repel => {
+                let (rx, ry, freq) = (w.x, w.y, w.frequency);
+                self.repel(rx, ry, freq, arena, targets, repelled);
+                return Outcome::Continue;
+            }
+            _ => {}
+        }
+
+        let radius = match &w.kind {
+            // +2: the base one-tile sensor, and level 0 is L1.
+            WeaponKind::ProximityBomb(b) | WeaponKind::Thor(b) => {
+                (b.level as i64 + 2) * UNITS_PER_TILE + WEAPON_RADIUS
+            }
+            _ => WEAPON_RADIUS,
+        };
+        for t in targets {
+            if t.frequency == w.frequency || !t.alive {
+                continue;
+            }
+            let r = radius + t.radius * UNITS_PER_PIXEL;
+            let inside = t.x > w.x - r && t.x < w.x + r && t.y > w.y - r && t.y < w.y + r;
+            if !inside {
+                continue;
+            }
+            match &mut w.kind {
+                WeaponKind::ProximityBomb(b) | WeaponKind::Thor(b) => {
+                    b.prox = Some(Prox {
+                        hit_player: t.id,
+                        highest_offset: highest_delta(w.x, w.y, t.x, t.y),
+                        sensor_ticks: arena.weapons.bomb_explode_delay as u32,
+                    });
+                }
+                _ => return Outcome::PlayerExplosion(t.id),
+            }
+        }
+        Outcome::Continue
+    }
+
+    /// A repel pushes enemy weapons and ships within `RepelDistance` pixels
+    /// away at `RepelSpeed`; mines it pushes become bombs.
+    fn repel(
+        &mut self,
+        rx: i64,
+        ry: i64,
+        freq: u16,
+        arena: &ArenaSettings,
+        targets: &[Target],
+        repelled: &mut Vec<Repelled>,
+    ) {
+        let r = arena.weapons.repel_distance as i64 * UNITS_PER_PIXEL;
+        let speed = arena.weapons.repel_speed as i64;
+        let inside = |x: i64, y: i64| x > rx - r && x < rx + r && y > ry - r && y < ry + r;
+        let push = |dx: i64, dy: i64| {
+            let len = (dx as i128 * dx as i128 + dy as i128 * dy as i128) as u128;
+            (scale_to(dx, len, speed), scale_to(dy, len, speed))
+        };
+        for w in &mut self.list {
+            if w.frequency == freq || matches!(w.kind, WeaponKind::Repel) || !inside(w.x, w.y) {
+                continue;
+            }
+            (w.vx, w.vy) = push(w.x - rx, w.y - ry);
+            if let WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b) = &mut w.kind {
+                if b.mine {
+                    b.mine = false;
+                    w.remaining_ticks = arena.weapons.bomb_alive_time as u32;
+                }
+            }
+        }
+        for t in targets {
+            if t.frequency == freq || !t.alive || t.safe || !inside(t.x, t.y) {
+                continue;
+            }
+            let (vx, vy) = push(t.x - rx, t.y - ry);
+            repelled.push(Repelled {
+                player: t.id,
+                vx,
+                vy,
+            });
+        }
+    }
+}
+
+/// Keep a position on the map (as the reference's position arithmetic).
+fn clamp_pos(v: i64) -> i64 {
+    v.clamp(0, 1024 * UNITS_PER_TILE)
+}
+
+/// Bigger of the x and y distances, in whole pixels.
+fn highest_delta(x: i64, y: i64, tx: i64, ty: i64) -> u16 {
+    let dx = (x / UNITS_PER_PIXEL - tx / UNITS_PER_PIXEL).unsigned_abs() as u16;
+    let dy = (y / UNITS_PER_PIXEL - ty / UNITS_PER_PIXEL).unsigned_abs() as u16;
+    dx.max(dy)
+}
+
+/// One new weapon (nullspace-rs `spawn_weapon`): speed and life by kind;
+/// it inherits the ship's velocity (except repels, mines and bursts) plus
+/// `speed` along `angle`.
+#[allow(clippy::too_many_arguments)]
+fn make(
+    owner: u16,
+    frequency: u16,
+    s: &ShipSettings,
+    arena: &ArenaSettings,
+    x: i64,
+    y: i64,
+    vx: i64,
+    vy: i64,
+    angle: i64,
+    kind: WeaponKind,
+) -> Weapon {
+    let w = &s.weapons;
+    let a = &arena.weapons;
+    let (speed, life, inherit) = match &kind {
+        WeaponKind::Bullet(_) | WeaponKind::BouncingBullet(_) => {
+            (w.bullet_speed as i64, a.bullet_alive_time, true)
+        }
+        WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b) => {
+            if b.mine {
+                (0, a.mine_alive_time, false)
+            } else {
+                (w.bomb_speed as i64, a.bomb_alive_time, true)
+            }
+        }
+        WeaponKind::Thor(_) => (w.bomb_speed as i64, a.bomb_alive_time, true),
+        WeaponKind::Repel => (0, 60, false),
+        WeaponKind::Decoy { .. } => (0, a.decoy_alive_time, true),
+        WeaponKind::Burst { .. } => (w.burst_speed as i64, a.bullet_alive_time, false),
+        WeaponKind::Shrapnel { .. } => (0, 0, false),
+    };
+    let (bx, by) = if inherit { (vx, vy) } else { (0, 0) };
+    let (hx, hy) = if matches!(kind, WeaponKind::Repel) {
+        (0, 0)
+    } else {
+        scaled_angle(angle, speed)
+    };
+    Weapon {
+        kind,
+        x,
+        y,
+        vx: bx + hx,
+        vy: by + hy,
+        owner,
+        frequency,
+        remaining_ticks: life as u32,
+        age: 0,
+    }
+}
+
+/// The tile under a weapon (positions below 0 are outside the map).
+fn tile_at(map: &TileMap, x: i64, y: i64) -> (i64, i64, u8) {
+    let (tx, ty) = (x.div_euclid(UNITS_PER_TILE), y.div_euclid(UNITS_PER_TILE));
+    (tx, ty, map.get(tx, ty))
+}
+
+/// Wormhole gravity, then the move with wall reactions.
+fn integrate(map: &TileMap, w: &mut Weapon, gravity: i16) -> Outcome {
+    if gravity != 0 {
+        if let WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b) = &mut w.kind {
+            let (wx, wy) = (w.x / UNITS_PER_PIXEL, w.y / UNITS_PER_PIXEL);
+            for o in map.objects.iter().filter(|o| o.id == TILE_WORMHOLE) {
+                let (hx, hy) = ((o.x + 2) * 16 + 8, (o.y + 2) * 16 + 8);
+                let (dx, dy) = (hx - wx, hy - wy);
+                let dist_sq = dx * dx + dy * dy + 1;
+                if dist_sq < (gravity as i64).abs() * 1000 {
+                    let pull = (gravity as i64 * 1000) / dist_sq;
+                    let len = (dx * dx + dy * dy) as u128;
+                    w.vx += scale_to(dx, len, pull);
+                    w.vy += scale_to(dy, len, pull);
+                    if pull != 0 && b.mine {
+                        b.mine = false;
+                    }
+                }
+            }
+        }
+    }
+
+    const OUT_MIN: i64 = -50 * UNITS_PER_TILE;
+    const OUT_MAX: i64 = (1024 + 50) * UNITS_PER_TILE;
+    if w.x < OUT_MIN || w.y < OUT_MIN || w.x > OUT_MAX || w.y > OUT_MAX {
+        return Outcome::TimedOut;
+    }
+
+    let thor = matches!(w.kind, WeaponKind::Thor(_));
+    let mut hit_wall = false;
+    for axis in 0..2 {
+        let prev = if axis == 0 { w.x } else { w.y };
+        if axis == 0 {
+            w.x += w.vx;
+        } else {
+            w.y += w.vy;
+        }
+        let (tx, ty, tile) = tile_at(map, w.x, w.y);
+        if thor {
+            if tile == TILE_THOR_KILLER {
+                return Outcome::TimedOut;
+            }
+            continue;
+        }
+        if tile == TILE_WEAPON_KILLER {
+            return Outcome::TimedOut;
+        }
+        if tile == TILE_THOR_KILLER
+            || tile == TILE_WEAPON_SOLID
+            || map.is_solid_for(tx, ty, w.frequency)
+        {
+            if axis == 0 {
+                w.x = prev;
+                w.vx = -w.vx;
+            } else {
+                w.y = prev;
+                w.vy = -w.vy;
+            }
+            hit_wall = true;
+        }
+    }
+
+    if hit_wall {
+        match &mut w.kind {
+            WeaponKind::Shrapnel { bouncing, .. } => {
+                // Shrapnel hitting a wall in its first quarter second vanishes.
+                if w.age <= 25 {
+                    return Outcome::TimedOut;
+                }
+                if !*bouncing {
+                    return Outcome::WallExplosion;
+                }
+            }
+            WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b) => {
+                if b.remaining_bounces == 0 {
+                    return Outcome::WallExplosion;
+                }
+                b.remaining_bounces -= 1;
+            }
+            WeaponKind::Burst { active } => *active = true,
+            WeaponKind::Bullet(_) => return Outcome::WallExplosion,
+            _ => {}
+        }
+    }
+
+    if tile_at(map, w.x, w.y).2 == TILE_WORMHOLE {
+        return Outcome::TimedOut;
+    }
+    Outcome::Continue
+}
+
+/// A bomb going off releases its shrapnel: evenly round, or in random
+/// directions (`Shrapnel:Random`) from the bomb's seed.
+fn explode(w: &Weapon, arena: &ArenaSettings, out: &mut Vec<Weapon>) {
+    let (WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b)) = &w.kind else {
+        return;
+    };
+    let a = &arena.weapons;
+    let mut rng = VieRng::new(b.rng_seed);
+    let n = b.shrapnel_count as u32;
+    for i in 0..n {
+        let millidegrees = if !a.shrapnel_random {
+            (i * 40_000) / n * 9
+        } else {
+            (rng.next() % 40_000) * 9
+        };
+        let (vx, vy) = scaled_angle(millidegrees as i64 * 111, a.shrapnel_speed as i64);
+        out.push(Weapon {
+            kind: WeaponKind::Shrapnel {
+                level: b.shrapnel_level,
+                bouncing: b.shrapnel_bouncing,
+            },
+            x: w.x,
+            y: w.y,
+            vx,
+            vy,
+            owner: w.owner,
+            frequency: w.frequency,
+            remaining_ticks: a.bullet_alive_time as u32,
+            age: 0,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::ShipKind;
+
+    const CENTER: i64 = 512 * UNITS_PER_TILE;
+
+    fn me(x: i64, y: i64) -> Target {
+        Target {
+            id: 0,
+            frequency: 0,
+            x,
+            y,
+            radius: 14,
+            alive: true,
+            safe: false,
+            gravity: 0,
+        }
+    }
+
+    fn enemy(x: i64, y: i64) -> Target {
+        Target {
+            id: 1,
+            frequency: 1,
+            ..me(x, y)
+        }
+    }
+
+    fn bullet(level: u8) -> WeaponKind {
+        WeaponKind::Bullet(BulletWeapon {
+            level,
+            multi: false,
+            link: None,
+        })
+    }
+
+    fn run(
+        weapons: &mut Weapons,
+        map: &TileMap,
+        arena: &ArenaSettings,
+        targets: &[Target],
+        ticks: u32,
+    ) -> Vec<Explosion> {
+        let mut out = Vec::new();
+        for _ in 0..ticks {
+            weapons.tick(map, arena, targets, &mut out, &mut Vec::new());
+        }
+        out
+    }
+
+    #[test]
+    fn bullet_flies_at_bullet_speed_plus_ship_speed() {
+        let s = ShipSettings::svs(ShipKind::Warbird); // BulletSpeed 2000
+        let arena = ArenaSettings::svs();
+        let mut w = Weapons::default();
+        assert_eq!(
+            w.spawn(0, 0, &s, &arena, CENTER, CENTER, 100, 0, 0, bullet(0)),
+            1
+        );
+        assert_eq!(
+            (w.list[0].vx, w.list[0].vy),
+            (100, -(s.weapons.bullet_speed as i64))
+        );
+        run(&mut w, &TileMap::empty(), &arena, &[me(CENTER, CENTER)], 10);
+        assert_eq!(w.list[0].y, CENTER - 10 * s.weapons.bullet_speed as i64);
+        assert_eq!(w.list[0].x, CENTER + 1000);
+    }
+
+    #[test]
+    fn bullet_times_out_after_its_alive_time() {
+        let s = ShipSettings::svs(ShipKind::Warbird);
+        let arena = ArenaSettings::svs(); // 550 ticks
+        let mut w = Weapons::default();
+        w.spawn(0, 0, &s, &arena, CENTER, CENTER, 0, 0, 10, bullet(0));
+        let map = TileMap::empty();
+        // Open space far from walls? Facing right from the centre, 550
+        // ticks x 20 px = 11000 px: it reaches the map edge first. Use a
+        // slow bullet instead.
+        w.list[0].vx = 1;
+        // Counts down to 1 and is removed on the tick after: 549 ticks.
+        run(&mut w, &map, &arena, &[me(CENTER, CENTER)], 549);
+        assert_eq!(w.list.len(), 1);
+        run(&mut w, &map, &arena, &[me(CENTER, CENTER)], 1);
+        assert!(w.list.is_empty());
+    }
+
+    #[test]
+    fn bullet_explodes_on_a_wall_bouncing_bullet_bounces() {
+        let s = ShipSettings::svs(ShipKind::Warbird);
+        let arena = ArenaSettings::svs();
+        let mut map = TileMap::empty();
+        for x in 0..1024 {
+            map.set(x, 500, 1);
+        }
+        let mut w = Weapons::default();
+        w.spawn(0, 0, &s, &arena, CENTER, CENTER, 0, 0, 0, bullet(1));
+        w.spawn(
+            0,
+            0,
+            &s,
+            &arena,
+            CENTER + 5000,
+            CENTER,
+            0,
+            0,
+            0,
+            WeaponKind::BouncingBullet(BulletWeapon {
+                level: 1,
+                multi: false,
+                link: None,
+            }),
+        );
+        let ex = run(&mut w, &map, &arena, &[me(CENTER, CENTER)], 120);
+        assert_eq!(ex.len(), 1);
+        assert!(matches!(ex[0].kind, WeaponKind::Bullet(_)));
+        assert!(ex[0].y >= 501 * UNITS_PER_TILE);
+        // The bouncing one is now going down.
+        assert_eq!(w.list.len(), 1);
+        assert!(w.list[0].vy > 0);
+    }
+
+    #[test]
+    fn own_bullets_never_hit_own_team_enemy_is_hit() {
+        let s = ShipSettings::svs(ShipKind::Warbird);
+        let arena = ArenaSettings::svs();
+        let map = TileMap::empty();
+        let mut w = Weapons::default();
+        w.spawn(0, 0, &s, &arena, CENTER, CENTER, 0, 0, 0, bullet(0));
+        let target = enemy(CENTER, CENTER - 100 * UNITS_PER_PIXEL);
+        let ex = run(&mut w, &map, &arena, &[me(CENTER, CENTER), target], 100);
+        assert_eq!(ex.len(), 1);
+        assert_eq!(ex[0].hit_player, Some(1));
+    }
+
+    #[test]
+    fn multifire_and_double_barrel_and_burst_counts() {
+        let arena = ArenaSettings::svs();
+        let mut w = Weapons::default();
+        let mut s = ShipSettings::svs(ShipKind::Warbird);
+        s.weapons.multi_fire_angle = 500;
+        let multi = WeaponKind::Bullet(BulletWeapon {
+            level: 0,
+            multi: true,
+            link: None,
+        });
+        assert_eq!(w.spawn(0, 0, &s, &arena, CENTER, CENTER, 0, 0, 0, multi), 3);
+        // Side bullets angled +-4.5 degrees.
+        let speed = s.weapons.bullet_speed as i64;
+        assert_eq!((w.list[1].vx, w.list[1].vy), scaled_angle(500_000, speed));
+        assert!(w.list[1].vx > 0 && w.list[2].vx < 0);
+        let terrier = ShipSettings::svs(ShipKind::Terrier); // DoubleBarrel
+        let mut w = Weapons::default();
+        assert_eq!(
+            w.spawn(0, 0, &terrier, &arena, CENTER, CENTER, 0, 0, 0, bullet(0)),
+            2
+        );
+        // Side by side across the ship, facing up: x differs, y same.
+        assert_eq!(w.list[0].y, w.list[1].y);
+        assert_eq!(
+            w.list[1].x - w.list[0].x,
+            2 * (3 * 14 / 4) * UNITS_PER_PIXEL
+        );
+        let mut w = Weapons::default();
+        let n = s.weapons.burst_shrapnel as usize;
+        assert_eq!(
+            w.spawn(
+                0,
+                0,
+                &s,
+                &arena,
+                CENTER,
+                CENTER,
+                500,
+                500,
+                0,
+                WeaponKind::Burst { active: false }
+            ),
+            n
+        );
+        // Bursts ignore the ship's speed.
+        assert_eq!(w.list[0].vx, 0);
+    }
+
+    #[test]
+    fn bomb_explodes_on_wall_with_shrapnel_after_its_bounces() {
+        let mut s = ShipSettings::svs(ShipKind::Warbird);
+        let arena = ArenaSettings::svs();
+        let mut map = TileMap::empty();
+        for x in 0..1024 {
+            map.set(x, 500, 1);
+            map.set(x, 524, 1);
+        }
+        s.weapons.bomb_speed = 2000;
+        let mut bomb = BombWeapon::new(1, false, false, 1);
+        bomb.shrapnel_count = 6;
+        let mut w = Weapons::default();
+        w.spawn(
+            0,
+            0,
+            &s,
+            &arena,
+            CENTER,
+            CENTER,
+            0,
+            0,
+            0,
+            WeaponKind::Bomb(bomb),
+        );
+        let ex = run(&mut w, &map, &arena, &[me(CENTER, CENTER)], 300);
+        // Bounced once off the top wall, then exploded on the bottom one.
+        assert_eq!(ex.len(), 1);
+        assert!(ex[0].y > CENTER);
+        let shrapnel = w
+            .list
+            .iter()
+            .filter(|w| matches!(w.kind, WeaponKind::Shrapnel { .. }))
+            .count();
+        assert!(shrapnel <= 6);
+    }
+
+    #[test]
+    fn shrapnel_spreads_evenly_when_not_random() {
+        let mut arena = ArenaSettings::svs();
+        arena.weapons.shrapnel_random = false;
+        let mut bomb = BombWeapon::new(0, false, false, 0);
+        bomb.shrapnel_count = 4;
+        let w = Weapon {
+            kind: WeaponKind::Bomb(bomb),
+            x: CENTER,
+            y: CENTER,
+            vx: 0,
+            vy: 0,
+            owner: 0,
+            frequency: 0,
+            remaining_ticks: 10,
+            age: 0,
+        };
+        let mut out = Vec::new();
+        explode(&w, &arena, &mut out);
+        let v: Vec<_> = out.iter().map(|s| (s.vx, s.vy)).collect();
+        assert_eq!(v, vec![(0, -3000), (3000, 0), (0, 3000), (-3000, 0)]);
+    }
+
+    #[test]
+    fn prox_bomb_arms_then_explodes_when_target_moves_away() {
+        let s = ShipSettings::svs(ShipKind::Warbird);
+        let arena = ArenaSettings::svs();
+        let map = TileMap::empty();
+        let mut w = Weapons::default();
+        let mut bomb = BombWeapon::new(0, true, false, 0);
+        bomb.mine = true;
+        w.spawn(
+            0,
+            0,
+            &s,
+            &arena,
+            CENTER,
+            CENTER,
+            0,
+            0,
+            0,
+            WeaponKind::ProximityBomb(bomb),
+        );
+        let close = enemy(CENTER + 30 * UNITS_PER_PIXEL, CENTER);
+        let ex = run(&mut w, &map, &arena, &[me(0, 0), close], 3);
+        assert!(ex.is_empty());
+        let WeaponKind::ProximityBomb(b) = w.list[0].kind else {
+            panic!()
+        };
+        assert_eq!(b.prox.unwrap().hit_player, 1);
+        let further = enemy(CENTER + 40 * UNITS_PER_PIXEL, CENTER);
+        let ex = run(&mut w, &map, &arena, &[me(0, 0), further], 1);
+        assert_eq!(ex.len(), 1);
+        assert_eq!(ex[0].hit_player, Some(1));
+    }
+
+    #[test]
+    fn mine_limits() {
+        let s = ShipSettings::svs(ShipKind::Warbird);
+        let arena = ArenaSettings::svs();
+        let mut w = Weapons::default();
+        let mine = WeaponKind::Bomb(BombWeapon::new(0, true, false, 0));
+        w.spawn(0, 0, &s, &arena, CENTER, CENTER, 0, 0, 0, mine);
+        let px = CENTER / UNITS_PER_PIXEL;
+        assert_eq!(w.mine_check(0, 0, px, px, 5, 12), Err(MineError::Proximity));
+        assert_eq!(w.mine_check(0, 0, px + 10, px, 5, 12), Ok(()));
+        assert_eq!(
+            w.mine_check(0, 0, px + 10, px, 1, 12),
+            Err(MineError::SelfCount)
+        );
+        assert_eq!(
+            w.mine_check(2, 0, px + 10, px, 5, 1),
+            Err(MineError::TeamCount)
+        );
+        // Mines stay put (no ship speed).
+        assert_eq!((w.list[0].vx, w.list[0].vy), (0, 0));
+    }
+
+    #[test]
+    fn repel_pushes_enemies_and_turns_mines_into_bombs() {
+        let s = ShipSettings::svs(ShipKind::Warbird);
+        let arena = ArenaSettings::svs();
+        let map = TileMap::empty();
+        let mut w = Weapons::default();
+        let enemy_mine = Weapon {
+            kind: WeaponKind::Bomb(BombWeapon::new(0, true, false, 0)),
+            x: CENTER + 100 * UNITS_PER_PIXEL,
+            y: CENTER,
+            vx: 0,
+            vy: 0,
+            owner: 1,
+            frequency: 1,
+            remaining_ticks: 5000,
+            age: 0,
+        };
+        w.list.push(enemy_mine);
+        w.spawn(0, 0, &s, &arena, CENTER, CENTER, 0, 0, 0, WeaponKind::Repel);
+        let target = enemy(CENTER, CENTER + 50 * UNITS_PER_PIXEL);
+        let mut repelled = Vec::new();
+        w.tick(
+            &map,
+            &arena,
+            &[me(CENTER, CENTER), target],
+            &mut Vec::new(),
+            &mut repelled,
+        );
+        assert_eq!(
+            repelled,
+            vec![Repelled {
+                player: 1,
+                vx: 0,
+                vy: 5000
+            }]
+        );
+        let m = w.list.iter().find(|w| w.owner == 1).unwrap();
+        assert_eq!((m.vx, m.vy), (5000, 0));
+        assert!(!m.kind.bomb().unwrap().mine);
+    }
+
+    #[test]
+    fn weapons_vanish_when_owner_is_in_safe_zone() {
+        let s = ShipSettings::svs(ShipKind::Warbird);
+        let arena = ArenaSettings::svs();
+        let mut w = Weapons::default();
+        w.spawn(0, 0, &s, &arena, CENTER, CENTER, 0, 0, 0, bullet(0));
+        let mut owner = me(CENTER, CENTER);
+        owner.safe = true;
+        run(&mut w, &TileMap::empty(), &arena, &[owner], 1);
+        assert!(w.list.is_empty());
+    }
+
+    #[test]
+    fn weapon_killer_tile_and_wormhole_remove_weapons() {
+        let s = ShipSettings::svs(ShipKind::Warbird);
+        let arena = ArenaSettings::svs();
+        let mut map = TileMap::empty();
+        map.set(512, 510, TILE_WEAPON_KILLER);
+        let mut w = Weapons::default();
+        w.spawn(0, 0, &s, &arena, CENTER + 8000, CENTER, 0, 0, 0, bullet(0));
+        let ex = run(&mut w, &map, &arena, &[me(CENTER, CENTER)], 30);
+        assert!(ex.is_empty() && w.list.is_empty());
+    }
+}

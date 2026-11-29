@@ -41,7 +41,7 @@ jobs:
           for b in subspace-reborn subspace-server subspace-directory; do
             cp "target/release/$b${{ matrix.exe }}" "$dir/"
           done
-          cp LICENSE README.md "$dir/"
+          cp LICENSE THIRD_PARTY_NOTICES.md README.md "$dir/"
           if [ "${{ runner.os }}" = "Windows" ]; then
             7z a "$dir.zip" "$dir"
           else

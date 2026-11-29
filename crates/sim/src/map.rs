@@ -58,6 +58,23 @@ pub enum LvlError {
     Truncated,
 }
 
+/// A brick dropped by a player: a wall for every other team, for
+/// `Brick:BrickTime` ticks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Brick {
+    pub x: i64,
+    pub y: i64,
+    pub frequency: u16,
+    pub remaining_ticks: u32,
+}
+
+/// Tile id of the safe zone.
+pub const TILE_SAFE: u8 = 171;
+/// Tile id that stops weapons but not ships (see [`TILE_WEAPON_KILLER`]).
+pub const TILE_WEAPON_SOLID: u8 = 191;
+/// Tile id that stops thors too.
+pub const TILE_THOR_KILLER: u8 = 242;
+
 /// A full-size map. Coordinates outside the map count as solid walls.
 #[derive(Clone, PartialEq, Eq)]
 pub struct TileMap {
@@ -65,6 +82,8 @@ pub struct TileMap {
     /// Records for multi-tile objects (asteroids, stations, wormholes), as
     /// placed in the file (top-left corner).
     pub objects: Vec<MapObject>,
+    /// Bricks currently standing.
+    pub bricks: Vec<Brick>,
 }
 
 impl core::fmt::Debug for TileMap {
@@ -85,6 +104,7 @@ impl TileMap {
         Self {
             tiles: vec![0; (MAP_TILES * MAP_TILES) as usize],
             objects: Vec::new(),
+            bricks: Vec::new(),
         }
     }
 
@@ -167,6 +187,29 @@ impl TileMap {
             Some(i) => tile_is_solid(self.tiles[i]),
             None => true,
         }
+    }
+
+    /// Whether the tile blocks a ship or weapon of team `frequency`: walls,
+    /// plus bricks dropped by other teams.
+    pub fn is_solid_for(&self, x: i64, y: i64, frequency: u16) -> bool {
+        self.is_solid(x, y)
+            || self
+                .bricks
+                .iter()
+                .any(|b| b.x == x && b.y == y && b.frequency != frequency)
+    }
+
+    /// The brick at a tile, if any.
+    pub fn brick_at(&self, x: i64, y: i64) -> Option<&Brick> {
+        self.bricks.iter().find(|b| b.x == x && b.y == y)
+    }
+
+    /// Count down brick lifetimes; expired bricks disappear.
+    pub fn tick_bricks(&mut self) {
+        for b in &mut self.bricks {
+            b.remaining_ticks = b.remaining_ticks.saturating_sub(1);
+        }
+        self.bricks.retain(|b| b.remaining_ticks > 0);
     }
 }
 

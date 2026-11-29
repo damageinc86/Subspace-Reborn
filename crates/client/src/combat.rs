@@ -1,0 +1,585 @@
+//! Weapons on screen: the weapon keys, weapons in flight, explosions and
+//! trails, bricks, the portal, the item and weapon indicators down the
+//! screen edges, and the sounds of it all.
+//!
+//! Pictures, frames and timings follow nullspace-rs (`game_scene.rs`
+//! `render_weapons`, `render_trails`, `render_explosions`;
+//! `ship_controller.rs` `render_icons`), read for the rules only; sounds
+//! follow plushmonkey's nullspace (MIT) and zubspace (MIT).
+
+use crate::art::{animation_frame, Art, Effect};
+use crate::chat::{Chat, Kind};
+use crate::game::Game;
+use crate::sound::{Sfx, Sounds};
+use crate::{draw_effect, draw_sub, text, to_screen};
+use macroquad::prelude::*;
+use sim::settings::ShipKind;
+use sim::ship::{flags, Input};
+use sim::weapon::WeaponKind;
+use sim::world::Event;
+
+/// The keys of this frame: held (`.0`) and pressed this frame (`.1`).
+/// Continuum's default layout (as nullspace-rs sets it up): Ctrl guns,
+/// Tab bombs, Shift+Tab mines, Shift+Ctrl repel, Delete multifire,
+/// Shift+Delete burst, Home stealth, Shift+Home cloak, End X-radar,
+/// Shift+End antiwarp, Insert warp, Shift+Insert portal, F3 rocket,
+/// F4 brick, F5 decoy, F6 thor.
+pub fn read_keys() -> (Input, Input) {
+    let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+    let ctrl = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+    let pressed_ctrl =
+        is_key_pressed(KeyCode::LeftControl) || is_key_pressed(KeyCode::RightControl);
+    let pressed_shift = is_key_pressed(KeyCode::LeftShift) || is_key_pressed(KeyCode::RightShift);
+    let tab = is_key_down(KeyCode::Tab);
+    let held = Input {
+        forward: is_key_down(KeyCode::Up),
+        backward: is_key_down(KeyCode::Down),
+        left: is_key_down(KeyCode::Left),
+        right: is_key_down(KeyCode::Right),
+        afterburner: shift,
+        bullet: ctrl && !shift,
+        bomb: tab && !shift,
+        mine: tab && shift,
+        ..Input::NONE
+    };
+    let p = is_key_pressed;
+    let pressed = Input {
+        repel: (pressed_ctrl && shift) || (pressed_shift && ctrl),
+        multifire: p(KeyCode::Delete) && !shift,
+        burst: p(KeyCode::Delete) && shift,
+        stealth: p(KeyCode::Home) && !shift,
+        cloak: p(KeyCode::Home) && shift,
+        xradar: p(KeyCode::End) && !shift,
+        antiwarp: p(KeyCode::End) && shift,
+        warp: p(KeyCode::Insert) && !shift,
+        portal: p(KeyCode::Insert) && shift,
+        rocket: p(KeyCode::F3),
+        brick: p(KeyCode::F4),
+        decoy: p(KeyCode::F5),
+        thor: p(KeyCode::F6),
+        ..Input::NONE
+    };
+    (held, pressed)
+}
+
+fn eidx(e: Effect) -> usize {
+    Effect::ALL.iter().position(|x| *x == e).unwrap()
+}
+
+/// A one-off animation at a place in the world.
+struct Anim {
+    effect: Effect,
+    first: u32,
+    frames: u32,
+    /// Ticks for the whole animation.
+    duration: u32,
+    /// World pixels (centre).
+    x: f32,
+    y: f32,
+    start: u64,
+    /// Drawn over ships (explosions) or under them (trails).
+    over: bool,
+}
+
+/// Explosions, trails and short effects, plus what events sound like.
+#[derive(Default)]
+pub struct Effects {
+    anims: Vec<Anim>,
+    last_tick: u64,
+    /// Tick our last bomb was fired (bomb flash).
+    bomb_flash: Option<u64>,
+    /// Tick our rocket started (ignition sound, then the sustain loop).
+    rocket_start: Option<u64>,
+}
+
+/// Bomb flash: 6 frames over 18 ticks.
+const BOMB_FLASH_TICKS: u64 = 18;
+/// The rocket's ignition sound (`rocket1`) lasts 32 751 samples at
+/// 22 050 Hz (zubspace), then `rocket2` loops.
+const ROCKET_IGNITION_TICKS: u64 = 149;
+
+impl Effects {
+    /// Handle the events of this frame's ticks: animations, sounds and
+    /// messages for us.
+    pub fn on_events(&mut self, game: &mut Game, sounds: &mut Sounds, chat: &mut Chat) {
+        let me = game.me;
+        let (mx, my) = (game.ship().x / 1000, game.ship().y / 1000);
+        // Quieter with distance, silent past half a screen (nullspace).
+        let radius = (screen_width().max(screen_height()) / 2.0).max(1.0);
+        let volume = |x: i64, y: i64| {
+            let (dx, dy) = ((x / 1000 - mx) as f32, (y / 1000 - my) as f32);
+            1.0 - (dx * dx + dy * dy).sqrt() / radius
+        };
+        let tick = game.tick;
+        for event in std::mem::take(&mut game.events) {
+            match event {
+                Event::Fired { player, kind } => {
+                    let p = &game.world.players[player as usize];
+                    let v = if player == me {
+                        1.0
+                    } else {
+                        volume(p.ship.x, p.ship.y)
+                    };
+                    let emp = game.world.ships[p.kind.index()].weapons.emp_bomb;
+                    if let Some(sfx) = fire_sound(&kind, emp) {
+                        sounds.play_at(sfx, v);
+                    }
+                    let flash = match &kind {
+                        WeaponKind::Thor(_) => true,
+                        WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b) => !b.mine,
+                        _ => false,
+                    };
+                    if player == me && flash {
+                        self.bomb_flash = Some(tick);
+                    }
+                }
+                Event::Explosion(e) => {
+                    let (x, y) = ((e.x / 1000) as f32, (e.y / 1000) as f32);
+                    let v = volume(e.x, e.y);
+                    match &e.kind {
+                        WeaponKind::Bullet(_)
+                        | WeaponKind::BouncingBullet(_)
+                        | WeaponKind::Shrapnel { .. } => {
+                            self.add(Effect::BulletExplosion, 0, 7, 7 * 6, x, y, tick, true);
+                            sounds.play_at(Sfx::Explode0, v);
+                        }
+                        WeaponKind::Bomb(b)
+                        | WeaponKind::ProximityBomb(b)
+                        | WeaponKind::Thor(b) => {
+                            if b.emp {
+                                self.add(Effect::EmpExplosion, 0, 10, 40, x, y, tick, true);
+                                sounds.play_at(Sfx::EbombEx, v);
+                            } else {
+                                self.add(Effect::BombExplosion, 0, 44, 44 * 3, x, y, tick, true);
+                                sounds.play_at(Sfx::Explode2, v);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Event::Killed { player, .. } => {
+                    let p = &game.world.players[player as usize];
+                    let v = if player == me {
+                        1.0
+                    } else {
+                        volume(p.ship.x, p.ship.y)
+                    };
+                    sounds.play_at(Sfx::Explode1, v);
+                }
+                Event::Toggled { player, flag, on } if player == me => {
+                    let sfx = match (flag, on) {
+                        (flags::MULTIFIRE, true) => Sfx::MultiOn,
+                        (flags::MULTIFIRE, false) => Sfx::MultiOff,
+                        (_, false) => Sfx::Off,
+                        (flags::STEALTH, true) => Sfx::Stealth,
+                        (flags::CLOAK, true) => Sfx::Cloak,
+                        (flags::XRADAR, true) => Sfx::XRadar,
+                        _ => Sfx::Antiwarp,
+                    };
+                    sounds.play(sfx);
+                }
+                Event::Warped { player } if player == me => sounds.play(Sfx::Warp),
+                Event::PortalPlaced { player } if player == me => sounds.play(Sfx::WarpPoint),
+                Event::RocketStarted { player } if player == me => {
+                    sounds.play(Sfx::Rocket1);
+                    self.rocket_start = Some(tick);
+                }
+                Event::BricksDropped { player, count } if player == me && count > 0 => {
+                    sounds.play(Sfx::Wall)
+                }
+                Event::Notice { player, text } if player == me => {
+                    chat.add(Kind::Notice, "", &text);
+                }
+                _ => {}
+            }
+        }
+        // The rocket's sustain loop runs after the ignition until it ends.
+        let rocket_on = game.ship().rocket_ticks > 0
+            && self
+                .rocket_start
+                .is_some_and(|t| tick >= t + ROCKET_IGNITION_TICKS);
+        sounds.hold(Sfx::Rocket2, rocket_on);
+        if game.ship().rocket_ticks == 0 {
+            self.rocket_start = None;
+        }
+        self.add_trails(game);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add(
+        &mut self,
+        effect: Effect,
+        first: u32,
+        frames: u32,
+        duration: u32,
+        x: f32,
+        y: f32,
+        start: u64,
+        over: bool,
+    ) {
+        self.anims.push(Anim {
+            effect,
+            first,
+            frames,
+            duration,
+            x,
+            y,
+            start,
+            over,
+        });
+    }
+
+    /// Trails behind bullets (every 2 ticks) and bombs (every 5 ticks).
+    fn add_trails(&mut self, game: &Game) {
+        let (from, to) = (self.last_tick, game.tick);
+        self.last_tick = to;
+        let crossed = |n: u64| to / n > from / n;
+        let (bullets, bombs) = (crossed(2), crossed(5));
+        for w in &game.world.weapons.list {
+            let (x, y) = ((w.x / 1000) as f32, (w.y / 1000) as f32);
+            match &w.kind {
+                WeaponKind::Bullet(b) | WeaponKind::BouncingBullet(b) if bullets => {
+                    let start = (b.level as u32 + 3) * 14;
+                    self.add(Effect::Gradient, start, 14, 14, x, y, to, false);
+                }
+                WeaponKind::Shrapnel { level, .. } if bullets => {
+                    let start = (*level as u32 + 3) * 14;
+                    self.add(Effect::Gradient, start, 14, 14, x, y, to, false);
+                }
+                WeaponKind::Burst { .. } if bullets => {
+                    self.add(Effect::Gradient, 5 * 14, 14, 14, x, y, to, false);
+                }
+                WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b) if bombs && !b.mine => {
+                    self.add(Effect::Trail, b.level as u32 * 10, 10, 30, x, y, to, false);
+                }
+                WeaponKind::Thor(_) if bombs => {
+                    self.add(Effect::Trail, 40, 10, 30, x, y, to, false);
+                }
+                _ => {}
+            }
+        }
+        self.anims.retain(|a| to < a.start + a.duration as u64);
+    }
+
+    /// Draw the animations under (`over` false) or over ships.
+    pub fn draw(&self, game: &Game, art: &Art, tex: &[Texture2D], cam: (f32, f32), over: bool) {
+        for a in self.anims.iter().filter(|a| a.over == over) {
+            let elapsed = game.tick.saturating_sub(a.start) as u32;
+            let per = (a.duration / a.frames).max(1);
+            let frame = a.first + (elapsed / per).min(a.frames - 1);
+            let (sx, sy) = to_screen(cam, a.x, a.y);
+            if a.effect == Effect::Gradient {
+                // Trails are single pixels of the gradient's colours.
+                let c = art
+                    .effect(Effect::Gradient)
+                    .image
+                    .get(frame % 14, frame / 14);
+                draw_rectangle(sx, sy, 1.0, 1.0, Color::from_rgba(c[0], c[1], c[2], c[3]));
+            } else {
+                draw_effect(art, tex, a.effect, frame, sx, sy);
+            }
+        }
+        // Our bomb flash, in front of the ship.
+        if over {
+            if let Some(t) = self.bomb_flash {
+                let elapsed = game.tick.saturating_sub(t);
+                if elapsed < BOMB_FLASH_TICKS && !game.player().is_dead() {
+                    let s = game.ship();
+                    let r = game.settings().radius_pixels() + 3;
+                    let (dx, dy) = sim::trig::scaled(s.direction(), r);
+                    let (sx, sy) =
+                        to_screen(cam, (s.x / 1000 + dx) as f32, (s.y / 1000 + dy) as f32);
+                    draw_effect(art, tex, Effect::BombFlash, (elapsed / 3) as u32, sx, sy);
+                }
+            }
+        }
+    }
+}
+
+/// The sound of firing a weapon (plushmonkey's nullspace `GetAudioType`).
+fn fire_sound(kind: &WeaponKind, emp: bool) -> Option<Sfx> {
+    const GUNS: [Sfx; 4] = [Sfx::Gun1, Sfx::Gun2, Sfx::Gun3, Sfx::Gun4];
+    const BOMBS: [Sfx; 4] = [Sfx::Bomb1, Sfx::Bomb2, Sfx::Bomb3, Sfx::Bomb4];
+    const EBOMBS: [Sfx; 4] = [Sfx::Ebomb1, Sfx::Ebomb2, Sfx::Ebomb3, Sfx::Ebomb4];
+    const MINES: [Sfx; 4] = [Sfx::Mine1, Sfx::Mine2, Sfx::Mine3, Sfx::Mine4];
+    let pick = |set: [Sfx; 4], level: u8| set[(level as usize).min(3)];
+    Some(match kind {
+        WeaponKind::Bullet(b) | WeaponKind::BouncingBullet(b) => pick(GUNS, b.level),
+        WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b) => {
+            if emp {
+                pick(EBOMBS, b.level)
+            } else if b.mine {
+                pick(MINES, b.level)
+            } else {
+                pick(BOMBS, b.level)
+            }
+        }
+        WeaponKind::Repel => Sfx::Repel,
+        WeaponKind::Decoy { .. } => Sfx::Decoy,
+        WeaponKind::Burst { .. } => Sfx::Burst,
+        WeaponKind::Thor(_) => Sfx::Thor,
+        WeaponKind::Shrapnel { .. } => return None,
+    })
+}
+
+/// Bricks: enemy bricks row 0, our team's row 1, animated.
+pub fn draw_bricks(game: &Game, art: &Art, tex: &[Texture2D], cam: (f32, f32)) {
+    let sheet = art.effect(Effect::Brick);
+    let freq = game.player().frequency;
+    for b in &game.map().bricks {
+        let frame = animation_frame(game.tick, 10, 100) + if b.frequency == freq { 10 } else { 0 };
+        let (sx, sy) = to_screen(cam, (b.x * 16) as f32, (b.y * 16) as f32);
+        draw_sub(&tex[eidx(Effect::Brick)], sx, sy, sheet.frame_rect(frame));
+    }
+    // Our portal.
+    if let Some((x, y)) = game.ship().portal {
+        let (sx, sy) = to_screen(cam, (x / 1000) as f32, (y / 1000) as f32);
+        let frame = animation_frame(game.tick, 10, 100);
+        draw_effect(art, tex, Effect::WarpPoint, frame, sx, sy);
+    }
+}
+
+/// Weapons in flight (decoys are drawn as their owner's ship).
+pub fn draw_weapons(
+    game: &Game,
+    art: &Art,
+    tex: &[Texture2D],
+    ships: &Texture2D,
+    nightwasp: &Texture2D,
+    cam: (f32, f32),
+) {
+    let t = game.tick;
+    for w in &game.world.weapons.list {
+        let (sx, sy) = to_screen(cam, (w.x / 1000) as f32, (w.y / 1000) as f32);
+        let (effect, frame) = match &w.kind {
+            WeaponKind::Bullet(b) => (
+                Effect::Bullets,
+                b.level as u32 * 4 + animation_frame(t, 4, 20),
+            ),
+            WeaponKind::BouncingBullet(b) => (
+                Effect::Bullets,
+                b.level as u32 * 4 + 20 + animation_frame(t, 4, 20),
+            ),
+            WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b) => {
+                let a = animation_frame(t, 10, 100);
+                let level = b.level as u32 * 10;
+                if b.mine {
+                    (Effect::Mines, level + if b.emp { 40 } else { 0 } + a)
+                } else if b.emp {
+                    (Effect::Bombs, level + 40 + a)
+                } else if b.remaining_bounces > 0 {
+                    (Effect::Bombs, level + 80 + a)
+                } else {
+                    (Effect::Bombs, level + a)
+                }
+            }
+            WeaponKind::Thor(_) => (Effect::Bombs, 120 + animation_frame(t, 10, 100)),
+            WeaponKind::Shrapnel { level, bouncing } => (
+                Effect::Shrapnel,
+                *level as u32 * 10 + *bouncing as u32 * 30 + animation_frame(t, 10, 60),
+            ),
+            WeaponKind::Repel => (Effect::Repel, (w.age / 6) % 10),
+            WeaponKind::Burst { active } => (
+                Effect::Bullets,
+                16 + *active as u32 * 20 + animation_frame(t, 4, 20),
+            ),
+            WeaponKind::Decoy { rotation } => {
+                let owner = &game.world.players[w.owner as usize];
+                let r = *rotation as u32;
+                // Mirrors the owner's turning.
+                let dir = ((r + 40) - (((owner.ship.direction() + 40) - r) % 40)) % 40;
+                let size = art.ship_frame();
+                let (sheet, index) = if owner.kind == ShipKind::Nightwasp {
+                    (nightwasp, 0)
+                } else {
+                    (ships, owner.kind.index() as u32)
+                };
+                let half = size as f32 / 2.0;
+                draw_sub(
+                    sheet,
+                    (sx - half).round(),
+                    (sy - half).round(),
+                    crate::art::ship_rect(size, index, dir),
+                );
+                continue;
+            }
+        };
+        draw_effect(art, tex, effect, frame, sx, sy);
+    }
+}
+
+/// The indicators down the screen edges (nullspace-rs `render_icons`):
+/// on the right, gun and bomb level and the four toggles; on the left,
+/// burst, repel, decoy, thor, brick, rocket and portal with their counts.
+/// Something you don't have shows as a small stub at the edge.
+pub fn draw_indicators(game: &Game, art: &Art, tex: &[Texture2D], font: &Font) {
+    let icons = art.effect(Effect::Icons);
+    let (iw, ih) = icons.frame_size();
+    let (iw, ih) = (iw as f32, ih as f32);
+    let y = (screen_height() / 2.0).floor() - 52.0;
+    let right = screen_width() - iw;
+    let s = game.ship();
+    let icon = |index: u32, x: f32, y: f32| {
+        draw_sub(&tex[eidx(Effect::Icons)], x, y, icons.frame_rect(index));
+    };
+    let stub = iw - 4.0;
+
+    // Guns: level + multifire (on 3, available 6) + bouncing (+9).
+    match gun_icon(s) {
+        Some(i) => icon(i, right, y),
+        None => icon(0, right + stub, y),
+    }
+    match bomb_icon(s) {
+        Some(i) => icon(i, right, y + ih),
+        None => icon(18, right + stub, y + ih),
+    }
+    for (row, (flag, on_index)) in [
+        (flags::STEALTH, 32),
+        (flags::CLOAK, 34),
+        (flags::XRADAR, 36),
+        (flags::ANTIWARP, 38),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let yy = y + ih * (row as f32 + 2.0);
+        if s.status & flag != 0 {
+            icon(on_index, right, yy);
+        } else if s.capability & flag != 0 {
+            icon(on_index + 1, right, yy);
+        } else {
+            icon(on_index + 1, right + stub, yy);
+        }
+    }
+
+    let digits = art.effect(Effect::IconFont);
+    for (row, (index, count)) in [
+        (30, s.bursts),
+        (31, s.repels),
+        (40, s.decoys),
+        (41, s.thors),
+        (42, s.bricks),
+        (43, s.rockets),
+        (46, s.portals),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let yy = y + ih * row as f32;
+        if count == 0 {
+            icon(index, -stub, yy);
+        } else {
+            icon(index, 0.0, yy);
+            if count > 1 {
+                draw_sub(
+                    &tex[eidx(Effect::IconFont)],
+                    iw - 3.0,
+                    yy + 6.0,
+                    digits.frame_rect((count as u32).min(10)),
+                );
+            }
+        }
+    }
+
+    // Timers under the right-hand icons: portal, shields, super.
+    let mut ty = y + ih * 7.0;
+    let mut timer = |effect: Effect, label: String| {
+        let frame = animation_frame(game.tick, 10, 100);
+        let sheet = art.effect(effect);
+        let (fw, fh) = sheet.frame_size();
+        let x = screen_width() - fw as f32;
+        draw_sub(&tex[eidx(effect)], x, ty, sheet.frame_rect(frame));
+        text(font, &label, x - 44.0, ty + fh as f32 - 4.0, 14, YELLOW);
+        ty += fh as f32 + 2.0;
+    };
+    if s.portal.is_some() {
+        timer(
+            Effect::WarpPoint,
+            format!("{:.1}", s.portal_ticks as f32 / 100.0),
+        );
+    }
+    if s.shield_ticks > 0 {
+        let total = game.settings().weapons.shield_time.max(1);
+        timer(Effect::Shield, format!("{}%", s.shield_ticks * 100 / total));
+    }
+    if s.super_ticks > 0 {
+        timer(
+            Effect::Super,
+            format!("{:.1}", s.super_ticks as f32 / 100.0),
+        );
+    }
+}
+
+fn gun_icon(s: &sim::ship::Ship) -> Option<u32> {
+    if s.guns == 0 {
+        return None;
+    }
+    let mut i = 0;
+    if s.capability & flags::MULTIFIRE != 0 {
+        i = if s.multifire { 3 } else { 6 };
+    }
+    if s.capability & flags::BOUNCING_BULLETS != 0 {
+        i += 9;
+    }
+    Some(i + s.guns as u32 - 1)
+}
+
+fn bomb_icon(s: &sim::ship::Ship) -> Option<u32> {
+    if s.bombs == 0 {
+        return None;
+    }
+    let prox = s.capability & flags::PROXIMITY != 0;
+    let shrap = s.shrapnel > 0;
+    let i = 18
+        + match (prox, shrap) {
+            (true, false) => 3,
+            (true, true) => 9,
+            (false, true) => 6,
+            (false, false) => 0,
+        };
+    Some(i + s.bombs as u32 - 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sim::weapon::{BombWeapon, BulletWeapon};
+
+    #[test]
+    fn firing_sounds() {
+        let b = |level| {
+            WeaponKind::Bullet(BulletWeapon {
+                level,
+                multi: false,
+                link: None,
+            })
+        };
+        assert_eq!(fire_sound(&b(0), false), Some(Sfx::Gun1));
+        assert_eq!(fire_sound(&b(2), false), Some(Sfx::Gun3));
+        let bomb = BombWeapon::new(1, false, false, 0);
+        assert_eq!(fire_sound(&WeaponKind::Bomb(bomb), false), Some(Sfx::Bomb2));
+        assert_eq!(fire_sound(&WeaponKind::Bomb(bomb), true), Some(Sfx::Ebomb2));
+        let mine = BombWeapon::new(0, true, false, 0);
+        assert_eq!(
+            fire_sound(&WeaponKind::ProximityBomb(mine), false),
+            Some(Sfx::Mine1)
+        );
+        assert_eq!(fire_sound(&WeaponKind::Repel, false), Some(Sfx::Repel));
+    }
+
+    #[test]
+    fn indicator_frames() {
+        let mut s = sim::ship::Ship::spawn(&sim::settings::ShipSettings::default(), 0, 0);
+        s.guns = 2;
+        assert_eq!(gun_icon(&s), Some(1));
+        s.capability = flags::MULTIFIRE | flags::BOUNCING_BULLETS;
+        s.multifire = true;
+        assert_eq!(gun_icon(&s), Some(3 + 9 + 1));
+        s.bombs = 3;
+        s.capability = flags::PROXIMITY;
+        s.shrapnel = 4;
+        assert_eq!(bomb_icon(&s), Some(18 + 9 + 2));
+        s.bombs = 0;
+        assert_eq!(bomb_icon(&s), None);
+    }
+}
