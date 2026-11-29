@@ -5,11 +5,13 @@
 //! Esc switches the bar into "selectable" mode and opens Ships; flying (and
 //! everything else in game) carries on. While selectable: 1-8 pick a ship,
 //! A expands Arenas, Z Zones, H To Hangar ("Return to hangar?" with a red
-//! tick moved by PgUp/PgDn, Enter to confirm); Esc returns to Ships, or
-//! closes when Ships is already open. Buttons also open by mouse click.
+//! tick moved by PgUp/PgDn, Enter to confirm), O opens Options (the
+//! Settings window); Esc returns to Ships, or closes when Ships is already
+//! open. (Esc is the Menu key in Settings > Keys and can be changed.) Buttons also open by mouse click.
 //! Outside selectable mode the keyboard types into chat.
 
 use crate::art::{self, Rgba};
+use crate::view;
 use macroquad::prelude::*;
 use sim::settings::ShipKind;
 
@@ -34,6 +36,8 @@ pub enum TextColour {
     White = 0,
     Green = 1,
     Blue = 2,
+    /// The deep red band (headings in Settings).
+    Crimson = 3,
     Yellow = 4,
     Red = 6,
 }
@@ -88,12 +92,14 @@ pub enum Menu {
     Arenas,
     Zones,
     Hangar,
+    Options,
 }
 
 /// What the player asked for this frame.
 pub enum Action {
     ChangeShip(ShipKind),
     ReturnToHangar,
+    OpenSettings,
 }
 
 /// A button's place, relative to the screen's bottom centre, from the
@@ -107,7 +113,7 @@ struct Slot {
     popup_height: f32,
 }
 
-const SLOTS: [Slot; 4] = [
+const SLOTS: [Slot; 5] = [
     Slot {
         menu: Menu::Ships,
         label: "-= Ships =-",
@@ -140,7 +146,20 @@ const SLOTS: [Slot; 4] = [
         width: 170.0,
         popup_height: 111.0,
     },
+    // Owner, 2026-11-28: an Options item for the Settings window. It opens
+    // the window rather than a pop-up. Same spacing as the others.
+    Slot {
+        menu: Menu::Options,
+        label: "-= Options =-",
+        hint: Some("ESC+O"),
+        left: 575.0,
+        width: 150.0,
+        popup_height: 0.0,
+    },
 ];
+/// The bar is centred with its key hints: the Options button made it
+/// wider on the right, so everything moves left by half of that.
+const BAR_SHIFT: f32 = -96.0;
 const BUTTON_H: f32 = 22.0;
 const BOTTOM_GAP: f32 = 5.0;
 /// The zone frame art is wider than its button: its left edge sits 105 px
@@ -188,18 +207,18 @@ impl MenuBar {
     }
 
     fn button_rect(slot: &Slot) -> Rect {
-        let x = (screen_width() / 2.0 + slot.left).round();
-        let y = screen_height() - BOTTOM_GAP - BUTTON_H;
+        let x = (view::ui_w() / 2.0 + BAR_SHIFT + slot.left).round();
+        let y = view::ui_h() - BOTTOM_GAP - BUTTON_H;
         Rect::new(x, y, slot.width, BUTTON_H)
     }
 
     fn popup_rect(slot: &Slot) -> Rect {
         let b = Self::button_rect(slot);
         if slot.menu == Menu::Zones {
-            let x = (screen_width() / 2.0 + ZONES_ART_LEFT).round();
+            let x = (view::ui_w() / 2.0 + BAR_SHIFT + ZONES_ART_LEFT).round();
             return Rect::new(
                 x,
-                screen_height() - slot.popup_height,
+                view::ui_h() - slot.popup_height,
                 382.0,
                 slot.popup_height,
             );
@@ -207,10 +226,11 @@ impl MenuBar {
         Rect::new(b.x, b.y + b.h - slot.popup_height, b.w, slot.popup_height)
     }
 
-    /// Keyboard and mouse handling. Returns what the player chose.
-    pub fn update(&mut self) -> Option<Action> {
+    /// Keyboard and mouse handling. `menu_key` is the Menu key (Esc) this
+    /// frame. Returns what the player chose.
+    pub fn update(&mut self, menu_key: bool) -> Option<Action> {
         let mut action = None;
-        if is_key_pressed(KeyCode::Escape) {
+        if menu_key {
             if self.open == Some(Menu::Ships) {
                 self.open = None;
             } else {
@@ -243,6 +263,10 @@ impl MenuBar {
                     self.open_menu(menu);
                 }
             }
+            if is_key_pressed(KeyCode::O) {
+                self.open = None;
+                action = Some(Action::OpenSettings);
+            }
             if self.open == Some(Menu::Hangar) {
                 if is_key_pressed(KeyCode::PageUp) {
                     self.hangar_yes = true;
@@ -259,10 +283,14 @@ impl MenuBar {
             }
         }
         if is_mouse_button_pressed(MouseButton::Left) {
-            let (mx, my) = mouse_position();
+            let (mx, my) = view::ui_mouse();
             let p = vec2(mx, my);
             let clicked_button = SLOTS.iter().find(|s| Self::button_rect(s).contains(p));
-            if let Some(slot) = clicked_button {
+            if let Some(slot) = clicked_button.filter(|s| s.menu == Menu::Options) {
+                let _ = slot;
+                self.open = None;
+                action = Some(Action::OpenSettings);
+            } else if let Some(slot) = clicked_button {
                 self.open = if self.open == Some(slot.menu) {
                     None
                 } else {
@@ -287,7 +315,8 @@ impl MenuBar {
         action
     }
 
-    pub fn draw(&self) {
+    /// Draw the bar; `options_lit` while the Settings window is open.
+    pub fn draw(&self, options_lit: bool) {
         for slot in &SLOTS {
             if let Some(hint) = slot.hint {
                 let b = Self::button_rect(slot);
@@ -307,7 +336,8 @@ impl MenuBar {
             if self.open == Some(slot.menu) {
                 self.draw_popup(slot);
             } else {
-                self.draw_button(Self::button_rect(slot), slot.label, false);
+                let lit = slot.menu == Menu::Options && options_lit;
+                self.draw_button(Self::button_rect(slot), slot.label, lit);
             }
         }
     }
@@ -426,13 +456,13 @@ impl MenuBar {
                     TextColour::Green,
                 );
             }
-            Menu::Zones => {}
+            Menu::Zones | Menu::Options => {}
         }
     }
 }
 
 /// The mockup's 3-pixel rounded frame with `fill` inside.
-fn tube_frame(r: Rect, fill: Color) {
+pub fn tube_frame(r: Rect, fill: Color) {
     draw_rectangle(r.x + 3.0, r.y + 3.0, r.w - 6.0, r.h - 6.0, fill);
     for (i, c) in TUBE.iter().enumerate() {
         let i = i as f32;
@@ -482,10 +512,17 @@ mod tests {
     #[test]
     fn slots_match_mockup_layout() {
         // Mockup x positions minus the screen centre (960).
+        // (The bar as a whole moves by BAR_SHIFT to fit Options.)
         let lefts: Vec<f32> = SLOTS.iter().map(|s| s.left).collect();
         assert_eq!(
             lefts,
-            [490.0 - 960.0, 710.0 - 960.0, 985.0 - 960.0, 1260.0 - 960.0]
+            [
+                490.0 - 960.0,
+                710.0 - 960.0,
+                985.0 - 960.0,
+                1260.0 - 960.0,
+                1260.0 + 170.0 + 105.0 - 960.0
+            ]
         );
         assert_eq!(ZONES_ART_LEFT, 880.0 - 960.0);
     }

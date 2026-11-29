@@ -14,3 +14,4 @@ sim = { path = "../sim" }
 macroquad = { version = "0.4", default-features = false, features = ["audio"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "png"] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+gilrs = "0.11"

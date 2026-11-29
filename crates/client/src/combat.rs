@@ -18,50 +18,6 @@ use sim::ship::{flags, Input};
 use sim::weapon::{RadarDot, WeaponKind};
 use sim::world::Event;
 
-/// The keys of this frame: held (`.0`) and pressed this frame (`.1`).
-/// Continuum's default layout (as nullspace-rs sets it up): Ctrl guns,
-/// Tab bombs, Shift+Tab mines, Shift+Ctrl repel, Delete multifire,
-/// Shift+Delete burst, Home stealth, Shift+Home cloak, End X-radar,
-/// Shift+End antiwarp, Insert warp, Shift+Insert portal, F3 rocket,
-/// F4 brick, F5 decoy, F6 thor.
-pub fn read_keys() -> (Input, Input) {
-    let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-    let ctrl = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
-    let pressed_ctrl =
-        is_key_pressed(KeyCode::LeftControl) || is_key_pressed(KeyCode::RightControl);
-    let pressed_shift = is_key_pressed(KeyCode::LeftShift) || is_key_pressed(KeyCode::RightShift);
-    let tab = is_key_down(KeyCode::Tab);
-    let held = Input {
-        forward: is_key_down(KeyCode::Up),
-        backward: is_key_down(KeyCode::Down),
-        left: is_key_down(KeyCode::Left),
-        right: is_key_down(KeyCode::Right),
-        afterburner: shift,
-        bullet: ctrl && !shift,
-        bomb: tab && !shift,
-        mine: tab && shift,
-        ..Input::NONE
-    };
-    let p = is_key_pressed;
-    let pressed = Input {
-        repel: (pressed_ctrl && shift) || (pressed_shift && ctrl),
-        multifire: p(KeyCode::Delete) && !shift,
-        burst: p(KeyCode::Delete) && shift,
-        stealth: p(KeyCode::Home) && !shift,
-        cloak: p(KeyCode::Home) && shift,
-        xradar: p(KeyCode::End) && !shift,
-        antiwarp: p(KeyCode::End) && shift,
-        warp: p(KeyCode::Insert) && !shift,
-        portal: p(KeyCode::Insert) && shift,
-        rocket: p(KeyCode::F3),
-        brick: p(KeyCode::F4),
-        decoy: p(KeyCode::F5),
-        thor: p(KeyCode::F6),
-        ..Input::NONE
-    };
-    (held, pressed)
-}
-
 fn eidx(e: Effect) -> usize {
     Effect::ALL.iter().position(|x| *x == e).unwrap()
 }
@@ -161,7 +117,7 @@ impl Effects {
         let me = game.me;
         let (mx, my) = (game.ship().x / 1000, game.ship().y / 1000);
         // Quieter with distance, silent past half a screen (nullspace).
-        let radius = (screen_width().max(screen_height()) / 2.0).max(1.0);
+        let radius = (crate::view::world_w().max(crate::view::world_h()) / 2.0).max(1.0);
         let volume = |x: i64, y: i64| {
             let (dx, dy) = ((x / 1000 - mx) as f32, (y / 1000 - my) as f32);
             1.0 - (dx * dx + dy * dy).sqrt() / radius
@@ -550,7 +506,37 @@ pub fn draw_weapons(
     let t = game.tick;
     for w in &game.world.weapons.list {
         let (sx, sy) = to_screen(cam, (w.x / 1000) as f32, (w.y / 1000) as f32);
-        let (effect, frame) = match &w.kind {
+        if let Some((effect, frame)) = weapon_picture(w, t) {
+            draw_effect(art, tex, effect, frame, sx, sy);
+            continue;
+        }
+        if let WeaponKind::Decoy { rotation } = &w.kind {
+            let owner = &game.world.players[w.owner as usize];
+            let r = *rotation as u32;
+            // Mirrors the owner's turning.
+            let dir = ((r + 40) - (((owner.ship.direction() + 40) - r) % 40)) % 40;
+            let size = art.ship_frame();
+            let (sheet, index) = if owner.kind == ShipKind::Nightwasp {
+                (nightwasp, 0)
+            } else {
+                (ships, owner.kind.index() as u32)
+            };
+            let half = size as f32 / 2.0;
+            draw_sub(
+                sheet,
+                (sx - half).round(),
+                (sy - half).round(),
+                crate::art::ship_rect(size, index, dir),
+            );
+        }
+    }
+}
+
+/// The picture and frame a weapon shows at tick `t` (decoys are drawn as
+/// their owner's ship instead: `None`).
+pub fn weapon_picture(w: &sim::weapon::Weapon, t: u64) -> Option<(Effect, u32)> {
+    {
+        Some(match &w.kind {
             WeaponKind::Bullet(b) => (
                 Effect::Bullets,
                 b.level as u32 * 4 + animation_frame(t, 4, 20),
@@ -582,29 +568,51 @@ pub fn draw_weapons(
                 Effect::Bullets,
                 16 + *active as u32 * 20 + animation_frame(t, 4, 20),
             ),
-            WeaponKind::Decoy { rotation } => {
-                let owner = &game.world.players[w.owner as usize];
-                let r = *rotation as u32;
-                // Mirrors the owner's turning.
-                let dir = ((r + 40) - (((owner.ship.direction() + 40) - r) % 40)) % 40;
-                let size = art.ship_frame();
-                let (sheet, index) = if owner.kind == ShipKind::Nightwasp {
-                    (nightwasp, 0)
-                } else {
-                    (ships, owner.kind.index() as u32)
-                };
-                let half = size as f32 / 2.0;
-                draw_sub(
-                    sheet,
-                    (sx - half).round(),
-                    (sy - half).round(),
-                    crate::art::ship_rect(size, index, dir),
-                );
-                continue;
-            }
-        };
-        draw_effect(art, tex, effect, frame, sx, sy);
+            WeaponKind::Decoy { .. } => return None,
+        })
     }
+}
+
+/// Where light comes from this frame (Settings > Video > Light effects):
+/// each weapon in flight, exhaust and rocket puffs, and explosions, with
+/// the picture frame they show (for its colour), the world pixel and how
+/// strong (fading effects grow weaker).
+pub fn light_sources(game: &Game, effects: &Effects) -> Vec<(Effect, u32, f32, f32, f32)> {
+    let t = game.tick;
+    let mut out: Vec<(Effect, u32, f32, f32, f32)> = game
+        .world
+        .weapons
+        .list
+        .iter()
+        .filter_map(|w| {
+            let (e, f) = weapon_picture(w, t)?;
+            Some((e, f, (w.x / 1000) as f32, (w.y / 1000) as f32, 1.0))
+        })
+        .collect();
+    for p in &effects.puffs {
+        let elapsed = PUFF_DURATION - p.remaining;
+        let (e, f) = if p.rocket {
+            (Effect::Rocket, (elapsed / PUFF_TICKS_PER_FRAME).min(25))
+        } else {
+            (Effect::Exhaust, (elapsed / PUFF_TICKS_PER_FRAME).min(18))
+        };
+        let power = p.remaining as f32 / PUFF_DURATION as f32;
+        out.push((e, f, p.x, p.y, power * 0.6));
+    }
+    for a in &effects.anims {
+        if matches!(a.effect, Effect::Gradient | Effect::Trail) {
+            continue;
+        }
+        let elapsed = t.saturating_sub(a.start) as u32;
+        if elapsed >= a.duration {
+            continue;
+        }
+        let per = (a.duration / a.frames).max(1);
+        let frame = a.first + (elapsed / per).min(a.frames - 1);
+        let power = 1.0 - elapsed as f32 / a.duration as f32;
+        out.push((a.effect, frame, a.x, a.y, power));
+    }
+    out
 }
 
 /// The indicators down the screen edges (nullspace-rs `render_icons`):
@@ -615,8 +623,8 @@ pub fn draw_indicators(game: &Game, art: &Art, tex: &[Texture2D], font: &Font) {
     let icons = art.effect(Effect::Icons);
     let (iw, ih) = icons.frame_size();
     let (iw, ih) = (iw as f32, ih as f32);
-    let y = (screen_height() / 2.0).floor() - 52.0;
-    let right = screen_width() - iw;
+    let y = (crate::view::ui_h() / 2.0).floor() - 52.0;
+    let right = crate::view::ui_w() - iw;
     let s = game.ship();
     let icon = |index: u32, x: f32, y: f32| {
         draw_sub(&tex[eidx(Effect::Icons)], x, y, icons.frame_rect(index));
@@ -686,7 +694,7 @@ pub fn draw_indicators(game: &Game, art: &Art, tex: &[Texture2D], font: &Font) {
         let frame = animation_frame(game.tick, 10, 100);
         let sheet = art.effect(effect);
         let (fw, fh) = sheet.frame_size();
-        let x = screen_width() - fw as f32;
+        let x = crate::view::ui_w() - fw as f32;
         draw_sub(&tex[eidx(effect)], x, ty, sheet.frame_rect(frame));
         text(font, &label, x - 44.0, ty + fh as f32 - 4.0, 14, YELLOW);
         ty += fh as f32 + 2.0;

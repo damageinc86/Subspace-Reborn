@@ -89,6 +89,10 @@ pub struct Chat {
     /// for the game to carry out.
     pub local_commands: Vec<String>,
     backspace_held: f32,
+    /// Settings: lines shown (0 = Auto) and the name column's width
+    /// (0 = the classic 10).
+    pub lines: usize,
+    pub name_len: usize,
 }
 
 /// Commands the game handles itself for now (testing until the server and
@@ -235,10 +239,17 @@ impl Chat {
                 y -= fh;
             }
         }
-        let max_lines = if full {
-            (((screen_height() - fh) * 3.0 / 4.0) / fh) as usize
+        let max_lines = if self.lines > 0 {
+            self.lines
+        } else if full {
+            (((crate::view::ui_h() - fh) * 3.0 / 4.0) / fh) as usize
         } else {
             NORMAL_LINES
+        };
+        let name_len = if self.name_len > 0 {
+            self.name_len
+        } else {
+            NAME_LEN
         };
         let mut shown = 0;
         for m in self.messages.iter().rev() {
@@ -253,8 +264,8 @@ impl Chat {
                 }
                 continue;
             }
-            let name: String = m.sender.chars().take(NAME_LEN).collect();
-            let name_x = left + (NAME_LEN - name.len()) as f32 * fw;
+            let name: String = m.sender.chars().take(name_len).collect();
+            let name_x = left + (name_len - name.chars().count()) as f32 * fw;
             let text_x = name_x + (name.len() + 2) as f32 * fw;
             let lines = wrap(&m.text, ((left + width - text_x) / fw) as usize);
             for line in lines.iter().rev() {

@@ -11,7 +11,9 @@
 //! built-in sound is used instead. With no sound device the game simply
 //! runs silently (the library opens the device on its own thread).
 
-use macroquad::audio::{load_sound_from_bytes, play_sound, stop_sound, PlaySoundParams, Sound};
+use macroquad::audio::{
+    load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound,
+};
 use std::path::PathBuf;
 
 /// Every original sound, by file name.
@@ -351,9 +353,10 @@ pub struct Sounds {
 }
 
 impl Sounds {
-    pub async fn load() -> Self {
+    /// Load every sound; with `mute` (Settings > Audio) none at all.
+    pub async fn load(mute: bool) -> Self {
         // Developer option SSR_NO_SOUND: load nothing.
-        let enabled = std::env::var("SSR_NO_SOUND").is_err();
+        let enabled = !mute && std::env::var("SSR_NO_SOUND").is_err();
         let mut loaded = Vec::new();
         if enabled {
             let folders = sound_folders();
@@ -369,6 +372,19 @@ impl Sounds {
             loaded,
             looping: Vec::new(),
             volume: 1.0,
+        }
+    }
+
+    /// Settings > Audio > Volume (0.0-1.0), also for loops already playing.
+    pub fn set_volume(&mut self, volume: f32) {
+        if (volume - self.volume).abs() < f32::EPSILON {
+            return;
+        }
+        self.volume = volume;
+        for sfx in &self.looping {
+            if let Some(sound) = self.get(*sfx) {
+                set_sound_volume(sound, volume);
+            }
         }
     }
 

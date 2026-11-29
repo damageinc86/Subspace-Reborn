@@ -1,0 +1,1155 @@
+//! The Settings window (menu bar > Options), drawn after the owner's
+//! mockups (`docs/mockups/settings-*.png`, 592 x 358 pixels at 1:1): the
+//! sections on the left, the selected section's settings on the right, a
+//! help line and the key hints at the bottom.
+//!
+//! Keys: Up/Down choose a line, Left/Right change a value (or choose
+//! Change / Add / Clear), Enter changes, Tab / Shift+Tab switch section,
+//! PgUp/PgDn page, Ctrl+S saves, Esc closes. The mouse works too (click,
+//! wheel). Changes apply at once; Ctrl+S keeps them for next time.
+
+use crate::controls::Keyboard;
+use crate::options::{
+    self, display_binds, display_pad, key_name, Action, Key, KeyBind, KeyState, Macro, Mod, Names,
+    Options, PadButton,
+};
+use crate::ui::{tube_frame, BitmapFont, TextColour};
+use crate::view;
+use macroquad::prelude::*;
+
+pub const W: f32 = 592.0;
+pub const H: f32 = 358.0;
+const ROW: f32 = 14.0;
+/// Lines in the list area.
+const LIST_ROWS: usize = 18;
+const SECTION_X: f32 = 10.0;
+const DIVIDER_X: f32 = 133.0;
+const COL1: f32 = 138.0;
+const COL2: f32 = 258.0;
+/// Where a value's ">" goes (24 characters after the "<").
+const ARROW_R: f32 = COL2 + 24.0 * 8.0;
+const HEADER_Y: f32 = 28.0;
+const FIRST_ROW_Y: f32 = 42.0;
+const LINE_Y: f32 = 298.0;
+const STATUS_Y: f32 = 305.0;
+const FOOTER_Y: f32 = 336.0;
+/// Button columns on key, gamepad and macro lines.
+const KEY_BUTTONS: [(&str, f32); 3] = [("Change", 426.0), ("Add", 490.0), ("Clear", 530.0)];
+const PAD_BUTTONS: [(&str, f32); 2] = [("Change", 466.0), ("Clear", 530.0)];
+
+const BACKGROUND: Color = rgb(10, 25, 10);
+const HIGHLIGHT: Color = rgb(24, 57, 16);
+const LINE: Color = rgb(132, 132, 132);
+const SHADOW: Color = rgb(0, 0, 0);
+
+const fn rgb(r: u8, g: u8, b: u8) -> Color {
+    Color::new(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    Video,
+    Hud,
+    Audio,
+    Keys,
+    Gamepad,
+    Macros,
+}
+
+impl Section {
+    pub const ALL: [Section; 6] = [
+        Section::Video,
+        Section::Hud,
+        Section::Audio,
+        Section::Keys,
+        Section::Gamepad,
+        Section::Macros,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Section::Video => "Video",
+            Section::Hud => "HUD",
+            Section::Audio => "Audio",
+            Section::Keys => "Keys",
+            Section::Gamepad => "Gamepad",
+            Section::Macros => "Macros",
+        }
+    }
+
+    fn headers(self) -> (&'static str, &'static str) {
+        match self {
+            Section::Keys => ("Action", "Keys"),
+            Section::Gamepad => ("Action", "Buttons"),
+            Section::Macros => ("Key", "Sends"),
+            _ => ("Setting", "Value"),
+        }
+    }
+
+    /// Lines of explanation pinned under the headers.
+    fn info(self) -> &'static [&'static str] {
+        match self {
+            Section::Gamepad => &["The left stick always steers and thrusts."],
+            Section::Macros => &[
+                "A key sends its line as chat, with the prefixes you",
+                "would type yourself. A macro on a key that types a",
+                "character only fires while the chat line is empty.",
+            ],
+            _ => &[],
+        }
+    }
+}
+
+/// One adjustable setting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Setting {
+    Zoom,
+    Fullscreen,
+    Vsync,
+    ScreenShake,
+    Lighting,
+    HudSize,
+    RadarSize,
+    RadarZoom,
+    Names,
+    ChatLines,
+    NameColumn,
+    FrameRate,
+    Mute,
+    Volume,
+    VoiceVolume,
+}
+
+impl Setting {
+    fn label(self) -> &'static str {
+        match self {
+            Setting::Zoom => "Zoom",
+            Setting::Fullscreen => "Fullscreen",
+            Setting::Vsync => "Vsync",
+            Setting::ScreenShake => "Screen shake",
+            Setting::Lighting => "Light effects",
+            Setting::HudSize => "HUD size",
+            Setting::RadarSize => "Radar size",
+            Setting::RadarZoom => "Radar zoom",
+            Setting::Names => "Names on ships",
+            Setting::ChatLines => "Chat lines",
+            Setting::NameColumn => "Name column",
+            Setting::FrameRate => "Frame rate",
+            Setting::Mute => "Mute",
+            Setting::Volume => "Volume",
+            Setting::VoiceVolume => "Voice volume",
+        }
+    }
+
+    /// On/off settings show no arrows.
+    fn is_switch(self) -> bool {
+        matches!(self, Setting::Fullscreen | Setting::Vsync | Setting::Mute)
+    }
+
+    /// Takes effect when the game next starts.
+    fn next_start(self) -> bool {
+        matches!(self, Setting::Vsync | Setting::Mute)
+    }
+
+    fn help(self, o: &Options) -> String {
+        let first_key = |a: Action| {
+            o.binds(a)
+                .first()
+                .map_or_else(|| "its key".to_owned(), KeyBind::display)
+        };
+        match self {
+            Setting::Zoom => format!(
+                "How much of the map is on screen: further right is closer. {} and {} zoom in game. Auto is 1x, the display's own.",
+                first_key(Action::ZoomIn),
+                first_key(Action::ZoomOut)
+            ),
+            Setting::Fullscreen => "Fill the whole screen. Applies straight away.".into(),
+            Setting::Vsync => "Wait for the screen between pictures: smoother, a little more delay. Applies at the next start.".into(),
+            Setting::HudSize => "Text, gauges, chat and menus, against the size the game picks itself.".into(),
+            Setting::RadarSize => "How big the small radar is.".into(),
+            Setting::RadarZoom => "How close the small radar shows the map: further right is closer.".into(),
+            Setting::Names => "What is written under each ship.".into(),
+            Setting::ChatLines => "Chat lines on screen. Auto is 8, and more while the menus are open.".into(),
+            Setting::NameColumn => "How wide the name column in chat is.".into(),
+            Setting::FrameRate => format!(
+                "Show pictures per second in the top corner. {} switches it in game.",
+                first_key(Action::ShowFps)
+            ),
+            Setting::Mute => "No sound at all. Applies at the next start.".into(),
+            Setting::Volume => "Loudness of all game sounds.".into(),
+            Setting::VoiceVolume => "Loudness of voices (none in the game yet).".into(),
+            Setting::ScreenShake => "How hard the view shakes when a bomb hits you: 100% as the original, 0% not at all.".into(),
+            Setting::Lighting => "Weapons, trails and explosions glow in their own colour and light up the walls they pass. 0% is off, the original look.".into(),
+        }
+    }
+
+    /// The value as shown; `tiles` is the window size in tiles at 1x.
+    fn value(self, o: &Options, tiles: (f32, f32)) -> String {
+        let on = |b: bool| if b { "On" } else { "Off" }.to_owned();
+        match self {
+            Setting::Zoom => {
+                let z = o.zoom as f32 / 100.0;
+                let (w, h) = ((tiles.0 / z) as u32, (tiles.1 / z) as u32);
+                if o.zoom == 100 {
+                    format!("Auto: {w}x{h} tiles")
+                } else {
+                    format!("{}%: {w}x{h} tiles", o.zoom)
+                }
+            }
+            Setting::Fullscreen => on(o.fullscreen),
+            Setting::Vsync => on(o.vsync),
+            Setting::HudSize => format!("{}%", o.hud_size),
+            Setting::RadarSize => format!("{}%", o.radar_size),
+            Setting::RadarZoom => format!("{}%", o.radar_zoom),
+            Setting::Names => o.names.label().to_owned(),
+            Setting::ChatLines => match o.chat_lines {
+                0 => "Auto".to_owned(),
+                1 => "1 line".to_owned(),
+                n => format!("{n} lines"),
+            },
+            Setting::NameColumn => format!("{} letters", o.name_column),
+            Setting::FrameRate => on(o.frame_rate),
+            Setting::Mute => on(o.mute),
+            Setting::Volume => o.volume.to_string(),
+            Setting::VoiceVolume => o.voice_volume.to_string(),
+            Setting::ScreenShake => format!("{}%", o.screen_shake),
+            Setting::Lighting => match o.lighting {
+                0 => "Off".to_owned(),
+                n => format!("{n}%"),
+            },
+        }
+    }
+
+    /// Step the value up (right) or down (left). Switches flip either way.
+    pub fn change(self, o: &mut Options, up: bool) {
+        let stepped = |v: u32, min: u32, max: u32, by: u32| {
+            if up {
+                (v + by).min(max)
+            } else {
+                v.saturating_sub(by).max(min)
+            }
+        };
+        match self {
+            Setting::Zoom => o.zoom = options::step(&options::ZOOMS, o.zoom, up),
+            Setting::Fullscreen => o.fullscreen = !o.fullscreen,
+            Setting::Vsync => o.vsync = !o.vsync,
+            Setting::HudSize => o.hud_size = options::step(&options::HUD_SIZES, o.hud_size, up),
+            Setting::RadarSize => {
+                o.radar_size = options::step(&options::RADAR_SIZES, o.radar_size, up)
+            }
+            Setting::RadarZoom => {
+                o.radar_zoom = options::step(&options::RADAR_ZOOMS, o.radar_zoom, up)
+            }
+            Setting::Names => {
+                const ORDER: [Names; 3] = [Names::Off, Names::Name, Names::NameAndBounty];
+                let i = ORDER.iter().position(|n| *n == o.names).unwrap_or(2);
+                let i = if up {
+                    (i + 1).min(2)
+                } else {
+                    i.saturating_sub(1)
+                };
+                o.names = ORDER[i];
+            }
+            Setting::ChatLines => o.chat_lines = stepped(o.chat_lines, 0, 40, 1),
+            Setting::NameColumn => o.name_column = stepped(o.name_column, 4, 24, 1),
+            Setting::FrameRate => o.frame_rate = !o.frame_rate,
+            Setting::Mute => o.mute = !o.mute,
+            Setting::Volume => o.volume = stepped(o.volume, 0, 100, 5),
+            Setting::VoiceVolume => o.voice_volume = stepped(o.voice_volume, 0, 100, 5),
+            Setting::ScreenShake => o.screen_shake = stepped(o.screen_shake, 0, 100, 5),
+            Setting::Lighting => o.lighting = stepped(o.lighting, 0, 100, 5),
+        }
+    }
+}
+
+/// A line in the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Line {
+    Setting(Setting),
+    Action(Action),
+    Restore,
+    Macro(usize),
+    AddMacro,
+}
+
+fn lines(section: Section, o: &Options) -> Vec<Line> {
+    use Setting::*;
+    let settings = |s: &[Setting]| s.iter().map(|&s| Line::Setting(s)).collect();
+    match section {
+        Section::Video => settings(&[Zoom, Fullscreen, Vsync, ScreenShake, Lighting]),
+        Section::Hud => settings(&[
+            HudSize, RadarSize, RadarZoom, Names, ChatLines, NameColumn, FrameRate,
+        ]),
+        Section::Audio => settings(&[Mute, Volume, VoiceVolume]),
+        Section::Keys | Section::Gamepad => Action::ALL
+            .iter()
+            .map(|&a| Line::Action(a))
+            .chain([Line::Restore])
+            .collect(),
+        Section::Macros => (0..o.macros.len())
+            .map(Line::Macro)
+            .chain([Line::AddMacro])
+            .collect(),
+    }
+}
+
+/// Buttons on a line (Change / Add / Clear).
+fn buttons(section: Section, line: Line) -> &'static [(&'static str, f32)] {
+    match (section, line) {
+        (Section::Keys, Line::Action(_)) => &KEY_BUTTONS,
+        (Section::Gamepad, Line::Action(_)) | (Section::Macros, Line::Macro(_)) => &PAD_BUTTONS,
+        _ => &[],
+    }
+}
+
+/// What the window is waiting for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Mode {
+    Browse,
+    /// A key for an action (`add` keeps the others).
+    Key {
+        action: Action,
+        add: bool,
+    },
+    /// A gamepad button for an action.
+    Pad {
+        action: Action,
+    },
+    /// The key a new macro goes on.
+    MacroKey,
+    /// Typing a macro's line (`index` None = a new macro on `bind`).
+    MacroText {
+        index: Option<usize>,
+        bind: KeyBind,
+        text: String,
+    },
+}
+
+pub struct SettingsScreen {
+    pub open: bool,
+    section: usize,
+    /// Selected line and button.
+    line: usize,
+    column: usize,
+    scroll: usize,
+    mode: Mode,
+    /// A message instead of the help line (until the selection moves).
+    status: Option<String>,
+    /// A modifier pressed alone while waiting for a key.
+    lone_modifier: Option<Key>,
+    /// Changed since the last save.
+    pub dirty: bool,
+    warned_unsaved: bool,
+}
+
+impl Default for SettingsScreen {
+    fn default() -> Self {
+        Self {
+            open: false,
+            section: 0,
+            line: 0,
+            column: 0,
+            scroll: 0,
+            mode: Mode::Browse,
+            status: None,
+            lone_modifier: None,
+            dirty: false,
+            warned_unsaved: false,
+        }
+    }
+}
+
+/// Wrap `text` at spaces into lines of at most `width` characters.
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut out = vec![String::new()];
+    for word in text.split(' ') {
+        let last = out.last_mut().unwrap();
+        if !last.is_empty() && last.len() + 1 + word.len() > width {
+            out.push(word.to_owned());
+        } else {
+            if !last.is_empty() {
+                last.push(' ');
+            }
+            last.push_str(word);
+        }
+    }
+    out
+}
+
+/// Cut `text` to `width` characters, ending in ".." if it was longer.
+fn fit(text: &str, width: usize) -> String {
+    if text.chars().count() <= width {
+        text.to_owned()
+    } else {
+        let mut s: String = text.chars().take(width.saturating_sub(2)).collect();
+        s.push_str("..");
+        s
+    }
+}
+
+impl SettingsScreen {
+    pub fn show(&mut self) {
+        self.open = true;
+        self.mode = Mode::Browse;
+        self.status = None;
+        self.warned_unsaved = false;
+    }
+
+    /// Open on the section named `name` (developer option SSR_SETTINGS,
+    /// for screenshots), with line `line` selected.
+    pub fn show_at(&mut self, name: &str, line: usize) {
+        self.show();
+        if let Some(i) = Section::ALL
+            .iter()
+            .position(|s| s.label().eq_ignore_ascii_case(name))
+        {
+            self.set_section(i);
+            self.line = line;
+            self.scroll = line.saturating_sub(self.visible() - 1);
+        }
+    }
+
+    fn section(&self) -> Section {
+        Section::ALL[self.section]
+    }
+
+    /// Lines the list shows at once (pinned explanations take some).
+    fn visible(&self) -> usize {
+        LIST_ROWS - self.section().info().len()
+    }
+
+    fn set_section(&mut self, i: usize) {
+        self.section = i % Section::ALL.len();
+        self.line = 0;
+        self.column = 0;
+        self.scroll = 0;
+        self.status = None;
+    }
+
+    fn select(&mut self, line: usize, count: usize) {
+        self.line = line.min(count.saturating_sub(1));
+        let visible = self.visible();
+        if self.line < self.scroll {
+            self.scroll = self.line;
+        } else if self.line >= self.scroll + visible {
+            self.scroll = self.line + 1 - visible;
+        }
+        self.status = None;
+    }
+
+    fn changed(&mut self) {
+        self.dirty = true;
+        self.warned_unsaved = false;
+    }
+
+    /// Handle this frame's keys and mouse. `pad` holds gamepad buttons
+    /// pressed this frame.
+    pub fn update(&mut self, o: &mut Options, kb: &Keyboard, pad: &[PadButton]) {
+        if !self.open {
+            return;
+        }
+        let ctrl = kb.down(Key::Ctrl);
+        let shift = kb.down(Key::Shift);
+        let pressed = |k: KeyCode| kb.pressed(Key::Code(k));
+        if !matches!(self.mode, Mode::MacroText { .. }) {
+            while get_char_pressed().is_some() {}
+        }
+        match self.mode.clone() {
+            Mode::Browse => {}
+            Mode::Key { action, add } => {
+                self.capture_key(o, kb, |s, o, bind| s.bind_key(o, action, bind, add));
+                return;
+            }
+            Mode::MacroKey => {
+                self.capture_key(o, kb, |s, _, bind| {
+                    while get_char_pressed().is_some() {}
+                    s.mode = Mode::MacroText {
+                        index: None,
+                        bind,
+                        text: String::new(),
+                    };
+                    s.status = Some(format!(
+                        "{}: type what it sends, then Enter. Esc cancels.",
+                        bind.display()
+                    ));
+                });
+                return;
+            }
+            Mode::Pad { action } => {
+                if pressed(KeyCode::Escape) {
+                    self.mode = Mode::Browse;
+                    self.status = Some("Not changed.".into());
+                } else if let Some(&b) = pad.first() {
+                    for (i, list) in o.pad.iter_mut().enumerate() {
+                        if i != action.index() && list.contains(&b) {
+                            list.retain(|x| *x != b);
+                        }
+                    }
+                    o.pad[action.index()] = vec![b];
+                    self.mode = Mode::Browse;
+                    self.status = Some(format!("{}: {}", action.label(), b.name()));
+                    self.changed();
+                }
+                return;
+            }
+            Mode::MacroText {
+                index,
+                bind,
+                mut text,
+            } => {
+                while let Some(c) = get_char_pressed() {
+                    if !c.is_control() && text.chars().count() < 200 {
+                        text.push(c);
+                    }
+                }
+                if pressed(KeyCode::Backspace) {
+                    text.pop();
+                }
+                if pressed(KeyCode::Escape) {
+                    self.mode = Mode::Browse;
+                    self.status = Some("Not changed.".into());
+                    return;
+                }
+                if pressed(KeyCode::Enter) || pressed(KeyCode::KpEnter) {
+                    self.mode = Mode::Browse;
+                    if text.trim().is_empty() {
+                        self.status = Some("Nothing typed: not changed.".into());
+                        return;
+                    }
+                    match index {
+                        Some(i) => o.macros[i].text = text,
+                        None => {
+                            o.macros.retain(|m| m.bind != bind);
+                            o.macros.push(Macro { bind, text });
+                            self.line = o.macros.len() - 1;
+                        }
+                    }
+                    self.status = Some("Macro saved for now (Ctrl+S keeps it).".into());
+                    self.changed();
+                    return;
+                }
+                self.mode = Mode::MacroText { index, bind, text };
+                return;
+            }
+        }
+
+        // Browsing.
+        let section = self.section();
+        let list = lines(section, o);
+        let count = list.len();
+        if pressed(KeyCode::Escape) {
+            if self.dirty && !self.warned_unsaved {
+                self.warned_unsaved = true;
+                self.status = Some(
+                    "Not saved: Ctrl+S saves. Esc again closes (changes last until you quit)."
+                        .into(),
+                );
+            } else {
+                self.open = false;
+            }
+            return;
+        }
+        if ctrl && pressed(KeyCode::S) {
+            self.status = Some(match o.save() {
+                Ok(()) => {
+                    self.dirty = false;
+                    format!("Saved to {}.", options::file_path().display())
+                }
+                Err(e) => format!("Could not save: {e}"),
+            });
+            return;
+        }
+        if pressed(KeyCode::Tab) {
+            let n = Section::ALL.len();
+            self.set_section(if shift {
+                self.section + n - 1
+            } else {
+                self.section + 1
+            });
+            return;
+        }
+        if pressed(KeyCode::Up) {
+            self.select(self.line.saturating_sub(1), count);
+        }
+        if pressed(KeyCode::Down) {
+            self.select(self.line + 1, count);
+        }
+        if pressed(KeyCode::PageUp) {
+            self.select(self.line.saturating_sub(self.visible()), count);
+        }
+        if pressed(KeyCode::PageDown) {
+            self.select(self.line + self.visible(), count);
+        }
+        let line = list.get(self.line).copied();
+        let n_buttons = line.map_or(0, |l| buttons(section, l).len());
+        self.column = self.column.min(n_buttons.saturating_sub(1));
+        for (key, up) in [(KeyCode::Left, false), (KeyCode::Right, true)] {
+            if !pressed(key) {
+                continue;
+            }
+            match line {
+                Some(Line::Setting(s)) => {
+                    s.change(o, up);
+                    self.changed();
+                }
+                Some(_) if n_buttons > 0 => {
+                    self.column = if up {
+                        (self.column + 1).min(n_buttons - 1)
+                    } else {
+                        self.column.saturating_sub(1)
+                    };
+                }
+                _ => {}
+            }
+        }
+        if pressed(KeyCode::Enter) || pressed(KeyCode::KpEnter) {
+            if let Some(line) = line {
+                self.activate(o, line, self.column);
+            }
+        }
+        self.mouse(o, &list);
+    }
+
+    /// Enter (or a click) on a line, on button `column`.
+    fn activate(&mut self, o: &mut Options, line: Line, column: usize) {
+        let section = self.section();
+        let label = buttons(section, line).get(column).map(|b| b.0);
+        match line {
+            Line::Setting(s) => {
+                // Enter steps forward, wrapping from the last choice.
+                let before = o.clone();
+                s.change(o, true);
+                if *o == before && !s.is_switch() {
+                    for _ in 0..50 {
+                        s.change(o, false);
+                    }
+                }
+                self.changed();
+            }
+            Line::Action(a) if section == Section::Keys => match label {
+                Some("Clear") => {
+                    o.keys[a.index()].clear();
+                    self.status = Some(format!("{}: (none)", a.label()));
+                    self.changed();
+                }
+                Some(l) => {
+                    self.mode = Mode::Key {
+                        action: a,
+                        add: l == "Add",
+                    };
+                    self.lone_modifier = None;
+                    self.status = Some(format!(
+                        "Press the new key for {} (Esc cancels).",
+                        a.label()
+                    ));
+                }
+                None => {}
+            },
+            Line::Action(a) => match label {
+                Some("Clear") => {
+                    o.pad[a.index()].clear();
+                    self.status = Some(format!("{}: (none)", a.label()));
+                    self.changed();
+                }
+                _ => {
+                    self.mode = Mode::Pad { action: a };
+                    self.status = Some(format!(
+                        "Press a gamepad button for {} (Esc cancels).",
+                        a.label()
+                    ));
+                }
+            },
+            Line::Restore => {
+                if section == Section::Keys {
+                    o.keys = Options::default().keys;
+                    self.status = Some("Continuum's keys are back.".into());
+                } else {
+                    o.pad = Options::default().pad;
+                    self.status = Some("The default gamepad layout is back.".into());
+                }
+                self.changed();
+            }
+            Line::Macro(i) => match label {
+                Some("Clear") => {
+                    o.macros.remove(i);
+                    self.line = self.line.min(o.macros.len());
+                    self.status = Some("Macro removed.".into());
+                    self.changed();
+                }
+                _ => {
+                    while get_char_pressed().is_some() {}
+                    let m = o.macros[i].clone();
+                    self.status = Some(format!(
+                        "{}: type what it sends, then Enter. Esc cancels.",
+                        m.bind.display()
+                    ));
+                    self.mode = Mode::MacroText {
+                        index: Some(i),
+                        bind: m.bind,
+                        text: m.text,
+                    };
+                }
+            },
+            Line::AddMacro => {
+                self.mode = Mode::MacroKey;
+                self.lone_modifier = None;
+                self.status = Some("Press the key the new macro goes on (Esc cancels).".into());
+            }
+        }
+    }
+
+    /// Wait for a key with its modifiers; a modifier pressed and let go on
+    /// its own is the key itself. Esc cancels.
+    fn capture_key(
+        &mut self,
+        o: &mut Options,
+        kb: &Keyboard,
+        done: impl FnOnce(&mut Self, &mut Options, KeyBind),
+    ) {
+        if kb.pressed(Key::Code(KeyCode::Escape)) {
+            self.mode = Mode::Browse;
+            self.status = Some("Not changed.".into());
+            return;
+        }
+        let modifiers = [Key::Shift, Key::Ctrl, Key::Alt];
+        let main = kb
+            .pressed_keys()
+            .into_iter()
+            .find(|k| !modifiers.contains(k));
+        let bind = if let Some(key) = main {
+            let need = |m: Key| {
+                if kb.down(m) {
+                    Mod::Required
+                } else {
+                    Mod::Any
+                }
+            };
+            Some(KeyBind {
+                key,
+                shift: need(Key::Shift),
+                ctrl: need(Key::Ctrl),
+                alt: need(Key::Alt),
+            })
+        } else {
+            if let Some(m) = kb
+                .pressed_keys()
+                .into_iter()
+                .find(|k| modifiers.contains(k))
+            {
+                if self.lone_modifier.is_none() {
+                    self.lone_modifier = Some(m);
+                }
+            }
+            match self.lone_modifier {
+                Some(m) if !kb.down(m) => Some(KeyBind::plain(m)),
+                _ => None,
+            }
+        };
+        if let Some(bind) = bind {
+            self.mode = Mode::Browse;
+            self.lone_modifier = None;
+            done(self, o, bind);
+        }
+    }
+
+    /// Put `bind` on `action` (replacing its keys unless `add`), taking it
+    /// off any other action, and keep Shift combinations apart.
+    pub fn bind_key(&mut self, o: &mut Options, action: Action, bind: KeyBind, add: bool) {
+        let mut bind = bind;
+        let same_key = |b: &KeyBind| b.key == bind.key && b.ctrl == bind.ctrl && b.alt == bind.alt;
+        let modifier_key = matches!(bind.key, Key::Shift | Key::Ctrl | Key::Alt);
+        if !modifier_key && bind.shift == Mod::Any {
+            // Shift+this key does something else: this one is "(no Shift)".
+            let shifted_elsewhere = Action::ALL.iter().any(|&a| {
+                a != action
+                    && o.binds(a)
+                        .iter()
+                        .any(|b| same_key(b) && b.shift == Mod::Required)
+            });
+            if shifted_elsewhere {
+                bind.shift = Mod::Forbidden;
+            }
+        }
+        if !modifier_key && bind.shift == Mod::Required {
+            // This key without Shift does something else: make that one
+            // "(no Shift)" so the two don't both happen.
+            for (i, list) in o.keys.iter_mut().enumerate() {
+                if i != action.index() {
+                    for b in list.iter_mut() {
+                        if same_key(b) && b.shift == Mod::Any {
+                            b.shift = Mod::Forbidden;
+                        }
+                    }
+                }
+            }
+        }
+        let mut taken_from = None;
+        for a in Action::ALL {
+            if a != action && o.binds(a).contains(&bind) {
+                o.keys[a.index()].retain(|b| *b != bind);
+                taken_from = Some(a);
+            }
+        }
+        let list = &mut o.keys[action.index()];
+        if !add {
+            list.clear();
+        }
+        if !list.contains(&bind) {
+            list.push(bind);
+        }
+        self.status = Some(match taken_from {
+            Some(a) => format!(
+                "{}: {} (taken from {}).",
+                action.label(),
+                display_binds(o.binds(action)),
+                a.label()
+            ),
+            None => format!("{}: {}", action.label(), display_binds(o.binds(action))),
+        });
+        self.changed();
+    }
+
+    /// Top-left corner of the window (centred in the HUD layer).
+    fn origin(&self) -> (f32, f32) {
+        (
+            ((view::ui_w() - W) / 2.0).floor(),
+            ((view::ui_h() - H) / 2.0).floor().max(0.0),
+        )
+    }
+
+    fn mouse(&mut self, o: &mut Options, list: &[Line]) {
+        let (ox, oy) = self.origin();
+        let (mx, my) = view::ui_mouse();
+        let (x, y) = (mx - ox, my - oy);
+        let wheel = mouse_wheel().1;
+        if wheel != 0.0 && x >= DIVIDER_X {
+            let max = list.len().saturating_sub(self.visible());
+            self.scroll = if wheel > 0.0 {
+                self.scroll.saturating_sub(3)
+            } else {
+                (self.scroll + 3).min(max)
+            };
+        }
+        if !is_mouse_button_pressed(MouseButton::Left) {
+            return;
+        }
+        let info = self.section().info().len();
+        let row = ((y - FIRST_ROW_Y) / ROW).floor();
+        if !(0.0..LIST_ROWS as f32).contains(&row) {
+            return;
+        }
+        let row = row as usize;
+        if (0.0..DIVIDER_X).contains(&x) {
+            if row < Section::ALL.len() {
+                self.set_section(row);
+            }
+            return;
+        }
+        if row < info || x >= W {
+            return;
+        }
+        let i = self.scroll + row - info;
+        let Some(&line) = list.get(i) else { return };
+        self.select(i, list.len());
+        let section = self.section();
+        match line {
+            Line::Setting(s) if !s.is_switch() => {
+                if (COL2..COL2 + 16.0).contains(&x) {
+                    s.change(o, false);
+                    self.changed();
+                } else if (ARROW_R - 8.0..ARROW_R + 16.0).contains(&x) {
+                    s.change(o, true);
+                    self.changed();
+                }
+            }
+            Line::Setting(_) if x >= COL2 => self.activate(o, line, 0),
+            Line::Restore | Line::AddMacro => self.activate(o, line, 0),
+            _ => {
+                for (c, (label, bx)) in buttons(section, line).iter().enumerate() {
+                    if (bx - 8.0..bx + label.len() as f32 * 8.0 + 8.0).contains(&x) {
+                        self.column = c;
+                        self.activate(o, line, c);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Draw the window. `tiles` is the window size in tiles at 1x zoom.
+    pub fn draw(&self, o: &Options, font: &BitmapFont, tiles: (f32, f32)) {
+        if !self.open {
+            return;
+        }
+        let (ox, oy) = self.origin();
+        let text = |s: &str, x: f32, y: f32, c: TextColour| font.draw(s, ox + x, oy + y, c);
+        let fill =
+            |x: f32, y: f32, w: f32, h: f32, c: Color| draw_rectangle(ox + x, oy + y, w, h, c);
+
+        // Frame: a shadow, the grey tube, title, divider lines.
+        fill(3.0, 3.0, W, H, SHADOW);
+        tube_frame(Rect::new(ox, oy, W, H), BACKGROUND);
+        let title = "-= Settings =-";
+        text(
+            title,
+            ((W - title.len() as f32 * 8.0) / 2.0).floor(),
+            7.0,
+            TextColour::Green,
+        );
+        fill(3.0, 21.0, W - 6.0, 1.0, LINE);
+        fill(DIVIDER_X, 24.0, 1.0, LINE_Y - 26.0, LINE);
+        fill(3.0, LINE_Y, W - 6.0, 1.0, LINE);
+
+        // Sections.
+        text("Section", SECTION_X, HEADER_Y, TextColour::Crimson);
+        for (i, s) in Section::ALL.iter().enumerate() {
+            let y = FIRST_ROW_Y + i as f32 * ROW;
+            if i == self.section {
+                fill(8.0, y - 1.0, DIVIDER_X - 11.0, ROW, HIGHLIGHT);
+            }
+            let c = if i == self.section {
+                TextColour::White
+            } else {
+                TextColour::Green
+            };
+            text(s.label(), SECTION_X, y, c);
+        }
+
+        // The list.
+        let section = self.section();
+        let (h1, h2) = section.headers();
+        text(h1, COL1, HEADER_Y, TextColour::Crimson);
+        text(h2, COL2, HEADER_Y, TextColour::Crimson);
+        let list = lines(section, o);
+        let info = section.info();
+        let visible = self.visible();
+        if list.len() > visible {
+            let last = (self.scroll + visible).min(list.len());
+            let count = format!("{}-{} of {}", self.scroll + 1, last, list.len());
+            text(
+                &count,
+                ARROW_R + 96.0 - count.len() as f32 * 8.0 - 8.0,
+                HEADER_Y,
+                TextColour::Crimson,
+            );
+            let up = if self.scroll > 0 {
+                TextColour::Yellow
+            } else {
+                TextColour::White
+            };
+            let down = if last < list.len() {
+                TextColour::Yellow
+            } else {
+                TextColour::White
+            };
+            text("^", W - 30.0, HEADER_Y, up);
+            text("v", W - 14.0, HEADER_Y, down);
+        }
+        for (i, l) in info.iter().enumerate() {
+            text(l, COL1, FIRST_ROW_Y + i as f32 * ROW, TextColour::White);
+        }
+        for (row, (i, line)) in list
+            .iter()
+            .enumerate()
+            .skip(self.scroll)
+            .take(visible)
+            .enumerate()
+        {
+            let y = FIRST_ROW_Y + (row + info.len()) as f32 * ROW;
+            let selected = i == self.line;
+            if selected {
+                fill(
+                    DIVIDER_X + 3.0,
+                    y - 1.0,
+                    W - DIVIDER_X - 9.0,
+                    ROW,
+                    HIGHLIGHT,
+                );
+            }
+            let name_colour = if selected {
+                TextColour::Yellow
+            } else {
+                TextColour::Green
+            };
+            match *line {
+                Line::Setting(s) => {
+                    text(s.label(), COL1, y, name_colour);
+                    let v = s.value(o, tiles);
+                    if s.is_switch() {
+                        text(&v, COL2, y, TextColour::White);
+                        if s.next_start() {
+                            text("(next start)", COL2 + 48.0, y, TextColour::Green);
+                        }
+                    } else {
+                        text("<", COL2, y, TextColour::Yellow);
+                        text(&fit(&v, 22), COL2 + 16.0, y, TextColour::White);
+                        text(">", ARROW_R, y, TextColour::Yellow);
+                    }
+                }
+                Line::Action(a) => {
+                    text(a.label(), COL1, y, name_colour);
+                    let (shown, width) = if section == Section::Keys {
+                        (display_binds(o.binds(a)), 20)
+                    } else {
+                        (display_pad(o.pad_buttons(a)), 25)
+                    };
+                    text(&fit(&shown, width), COL2, y, TextColour::White);
+                }
+                Line::Restore => {
+                    let label = if section == Section::Keys {
+                        "Restore Continuum defaults"
+                    } else {
+                        "Restore default gamepad layout"
+                    };
+                    text(label, COL1 + 8.0, y, TextColour::Yellow);
+                }
+                Line::Macro(m) => {
+                    let mac = &o.macros[m];
+                    text(&fit(&mac.bind.display(), 14), COL1, y, name_colour);
+                    text(&fit(&mac.text, 25), COL2, y, TextColour::White);
+                }
+                Line::AddMacro => {
+                    text("[Add a macro key]", COL1, y, TextColour::Yellow);
+                }
+            }
+            for (c, (label, bx)) in buttons(section, *line).iter().enumerate() {
+                if selected && c == self.column {
+                    text(&format!("[{label}]"), bx - 8.0, y, TextColour::Yellow);
+                } else {
+                    text(label, *bx, y, TextColour::Yellow);
+                }
+            }
+        }
+
+        // Help or message, then the key hints.
+        let message = match &self.mode {
+            Mode::MacroText { bind, text, .. } => {
+                let cursor = if (get_time() * 2.0) as i64 % 2 == 0 {
+                    "_"
+                } else {
+                    " "
+                };
+                format!("{} sends: {text}{cursor}", bind.display())
+            }
+            _ => self
+                .status
+                .clone()
+                .unwrap_or_else(|| self.help(o, list.get(self.line).copied())),
+        };
+        for (i, l) in wrap(&message, 71).iter().take(2).enumerate() {
+            text(l, SECTION_X, STATUS_Y + i as f32 * ROW, TextColour::Green);
+        }
+        let footer = "Tab = Section    Enter = Change    Ctrl+S = Save    Esc = Close";
+        text(
+            footer,
+            ((W - footer.len() as f32 * 8.0) / 2.0).floor(),
+            FOOTER_Y,
+            TextColour::Yellow,
+        );
+    }
+
+    fn help(&self, o: &Options, line: Option<Line>) -> String {
+        let section = self.section();
+        match line {
+            Some(Line::Setting(s)) => s.help(o),
+            Some(Line::Action(a)) => {
+                let shown = if section == Section::Keys {
+                    display_binds(o.binds(a))
+                } else {
+                    display_pad(o.pad_buttons(a))
+                };
+                let later = if a.built() {
+                    ""
+                } else {
+                    " (not in the game yet)"
+                };
+                format!("{}: {shown}{later}", a.label())
+            }
+            Some(Line::Restore) if section == Section::Keys => {
+                "Put every key back as in Continuum.".into()
+            }
+            Some(Line::Restore) => "Put every button back to the default layout.".into(),
+            Some(Line::Macro(i)) => {
+                let m = &o.macros[i];
+                format!("{}: {}", key_name(m.bind.key), m.text)
+            }
+            Some(Line::AddMacro) => "Then press the key the new macro goes on.".into(),
+            None => String::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_read_as_in_the_mockups() {
+        let o = Options::default();
+        // 1920 x 900 at 1x is 120 x 56 tiles.
+        assert_eq!(
+            Setting::Zoom.value(&o, (120.0, 56.25)),
+            "Auto: 120x56 tiles"
+        );
+        let mut z = o.clone();
+        z.zoom = 200;
+        assert_eq!(Setting::Zoom.value(&z, (120.0, 56.25)), "200%: 60x28 tiles");
+        assert_eq!(Setting::HudSize.value(&o, (0.0, 0.0)), "100%");
+        assert_eq!(Setting::Names.value(&o, (0.0, 0.0)), "Name & bounty");
+        assert_eq!(Setting::ChatLines.value(&o, (0.0, 0.0)), "Auto");
+        assert_eq!(Setting::NameColumn.value(&o, (0.0, 0.0)), "10 letters");
+        assert_eq!(Setting::FrameRate.value(&o, (0.0, 0.0)), "Off");
+        assert_eq!(Setting::Mute.value(&o, (0.0, 0.0)), "Off");
+        assert_eq!(Setting::Volume.value(&o, (0.0, 0.0)), "60");
+        assert_eq!(Setting::VoiceVolume.value(&o, (0.0, 0.0)), "100");
+        // Lists: 34 actions and the restore line, as "1-18 of 35".
+        assert_eq!(lines(Section::Keys, &o).len(), 35);
+        assert_eq!(lines(Section::Macros, &o), vec![Line::AddMacro]);
+        assert_eq!(fit("Ctrl+=, Ctrl+Numpad+", 19), "Ctrl+=, Ctrl+Nump..");
+    }
+
+    #[test]
+    fn binding_a_key_keeps_actions_apart() {
+        let mut o = Options::default();
+        let mut s = SettingsScreen::default();
+        // F6 (Thor's) onto Rocket: taken from Thor.
+        let f6 = KeyBind::parse("F6").unwrap();
+        s.bind_key(&mut o, Action::Rocket, f6, false);
+        assert_eq!(o.binds(Action::Rocket), [f6]);
+        assert!(o.binds(Action::Thor).is_empty());
+        assert!(s.status.as_deref().unwrap().contains("taken from Thor"));
+        // Plain Tab onto Gun: Shift+Tab is Mine, so Gun gets "(no Shift) Tab"
+        // and Bomb loses its "(no Shift) Tab" (the same key and modifiers).
+        let tab = KeyBind::parse("Tab").unwrap();
+        s.bind_key(&mut o, Action::Gun, tab, true);
+        assert_eq!(
+            display_binds(o.binds(Action::Gun)),
+            "(no Shift) Ctrl, (no Shift) Tab"
+        );
+        assert!(o.binds(Action::Bomb).is_empty());
+        // Shift+F3 onto Decoy: Rocket's plain F3 becomes "(no Shift) F3".
+        let mut o = Options::default();
+        let sf3 = KeyBind::parse("Shift+F3").unwrap();
+        s.bind_key(&mut o, Action::Decoy, sf3, false);
+        assert_eq!(display_binds(o.binds(Action::Rocket)), "(no Shift) F3");
+        assert_eq!(display_binds(o.binds(Action::Decoy)), "Shift+F3");
+    }
+
+    #[test]
+    fn enter_wraps_steppers_and_flips_switches() {
+        let mut o = Options::default();
+        let mut s = SettingsScreen::default();
+        o.volume = 100;
+        s.activate(&mut o, Line::Setting(Setting::Volume), 0);
+        assert_eq!(o.volume, 0);
+        s.activate(&mut o, Line::Setting(Setting::Fullscreen), 0);
+        assert!(o.fullscreen);
+        assert!(s.dirty);
+    }
+
+    #[test]
+    fn wrapping_the_help() {
+        let lines = wrap(&Setting::Zoom.help(&Options::default()), 71);
+        assert_eq!(lines.len(), 2);
+        assert!(lines.iter().all(|l| l.len() <= 71));
+    }
+}

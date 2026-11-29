@@ -11,10 +11,15 @@
 mod art;
 mod chat;
 mod combat;
+mod controls;
 mod game;
+mod lighting;
+mod options;
 mod radar;
+mod settings_screen;
 mod sound;
 mod ui;
+mod view;
 
 use art::{animation_frame, Art, Effect, Object, Source};
 use game::Game;
@@ -39,13 +44,18 @@ fn window_conf() -> Conf {
             Some((w.parse().ok()?, h.parse().ok()?))
         })
         .unwrap_or((1280, 720));
-    Conf {
+    // Settings > Video: fullscreen and vsync from the saved settings.
+    let saved = options::Options::load();
+    let mut conf = Conf {
         window_title: "Subspace Reborn".to_owned(),
         window_width: w,
         window_height: h,
         window_resizable: true,
+        fullscreen: saved.fullscreen && std::env::var("SSR_WINDOW").is_err(),
         ..Default::default()
-    }
+    };
+    conf.platform.swap_interval = Some(if saved.vsync { 1 } else { 0 });
+    conf
 }
 
 fn texture(img: &art::Rgba) -> Texture2D {
@@ -100,8 +110,19 @@ async fn main() {
     let object_tex: Vec<Texture2D> = art.objects.iter().map(|s| texture(&s.image)).collect();
     let effect_tex: Vec<Texture2D> = art.effects.iter().map(|s| texture(&s.image)).collect();
     let mut radar = radar::Radar::new();
-    let mut sounds = sound::Sounds::load().await;
+    // The player's settings (Options > Settings), saved next to the program.
+    let mut options = options::Options::load();
+    let mut settings = settings_screen::SettingsScreen::default();
+    let mut pads = controls::Gamepads::new();
+    let mut fullscreen = options.fullscreen;
+    // Developer option SSR_SETTINGS=section[,line]: open Settings there.
+    if let Ok(v) = std::env::var("SSR_SETTINGS") {
+        let (name, line) = v.split_once(',').unwrap_or((&v, "0"));
+        settings.show_at(name, line.parse().unwrap_or(0));
+    }
+    let mut sounds = sound::Sounds::load(options.mute).await;
     let mut effects = combat::Effects::default();
+    let mut lighting = lighting::Lighting::new();
     let font = load_ttf_font_from_bytes(MENU_FONT).expect("built-in font is valid");
     // Developer options SSR_SHIP=1..9 (start as that ship) and
     // SSR_START=x,y (start near that tile), for screenshots.
@@ -153,8 +174,44 @@ async fn main() {
     let mut frame = 0u32;
 
     loop {
-        // Controls: keys held, and keys pressed this frame (act once).
-        let (mut input, mut pressed) = combat::read_keys();
+        // Settings that apply every frame.
+        view::set(
+            options.zoom as f32 / 100.0,
+            view::auto_ui_scale(screen_height()) * options.hud_size as f32 / 100.0,
+        );
+        sounds.set_volume(options.volume as f32 / 100.0);
+        chat.lines = options.chat_lines as usize;
+        chat.name_len = options.name_column as usize;
+        if options.fullscreen != fullscreen {
+            fullscreen = options.fullscreen;
+            set_fullscreen(fullscreen);
+        }
+
+        // Controls through the player's bindings: keys held, and keys
+        // pressed this frame (act once). The Settings window takes the
+        // keyboard (and stops the ship) while it is open.
+        let keyboard = controls::Keyboard::now();
+        let pad_pressed = pads.poll();
+        let settings_was_open = settings.open;
+        let mut actions = controls::keyboard_actions(&options, &keyboard);
+        pads.add_to(&options, &pad_pressed, &mut actions);
+        if settings.open {
+            settings.update(&mut options, &keyboard, &pad_pressed);
+            actions = controls::Actions::default();
+        } else if !menu.selectable() {
+            run_macros(&options, &keyboard, &mut chat);
+        }
+        use options::Action as A;
+        if actions.pressed(A::ShowFps) {
+            options.frame_rate = !options.frame_rate;
+        }
+        for (action, up) in [(A::ZoomIn, true), (A::ZoomOut, false)] {
+            if actions.pressed(action) {
+                options.zoom = options::step(&options::ZOOMS, options.zoom, up);
+            }
+        }
+        let screenshot = actions.pressed(A::Screenshot);
+        let (mut input, mut pressed) = actions.ship_input();
         if dev.autopilot {
             input = autopilot(game.tick);
             // SSR_AUTOPILOT=bombs: bombs only; =rocket / =burst: fire a
@@ -176,8 +233,15 @@ async fn main() {
         }
         // Keys that belong to the menus this frame (including the one that
         // closes them, e.g. a ship number) must not also reach chat.
-        let menu_had_keyboard = menu.selectable();
-        match menu.update() {
+        let menu_had_keyboard = menu.selectable() || settings_was_open;
+        let menu_key = !settings_was_open && actions.pressed(A::Menu);
+        let chosen = if settings_was_open {
+            None
+        } else {
+            menu.update(menu_key)
+        };
+        match chosen {
+            Some(ui::Action::OpenSettings) => settings.show(),
             Some(ui::Action::ChangeShip(kind)) => game.change_ship(kind),
             Some(ui::Action::ReturnToHangar) => chat.add(
                 chat::Kind::Arena,
@@ -186,7 +250,10 @@ async fn main() {
             ),
             None => {}
         }
-        chat.update(!menu_had_keyboard && !menu.selectable(), "You");
+        chat.update(
+            !menu_had_keyboard && !menu.selectable() && !settings.open,
+            "You",
+        );
         for command in std::mem::take(&mut chat.local_commands) {
             test_command(&mut game, &mut chat, &sounds, &command);
         }
@@ -219,16 +286,44 @@ async fn main() {
 
         // Picture.
         clear_background(BLACK);
+        view::world_layer();
         let shake = effects.shake(&game);
+        let strength = options.screen_shake as f32 / 100.0;
+        let shake = (shake.0 * strength, shake.1 * strength);
         let cam = (
             game.ship().x as f32 / 1000.0 + shake.0,
             game.ship().y as f32 / 1000.0 + shake.1,
         );
         draw_stars(cam);
         draw_tiles(game.map(), &tiles_tex, cam, TileLayer::UnderShips);
+        // Settings > Video > Light effects: walls lit by weapons and effects.
+        let light_strength = options.lighting as f32 / 100.0;
+        let lights: Vec<lighting::Light> = if light_strength > 0.0 {
+            combat::light_sources(&game, &effects)
+                .into_iter()
+                .filter_map(|(effect, frame, x, y, power)| {
+                    Some(lighting::Light {
+                        x,
+                        y,
+                        colour: lighting.colour(&art, effect, frame)?,
+                        reach: lighting::reach(effect),
+                        power,
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        lighting.light_tiles(
+            &lights,
+            light_strength,
+            |x, y| to_screen(cam, x, y),
+            || draw_tiles(game.map(), &tiles_tex, cam, TileLayer::UnderShips),
+        );
         draw_objects(&game, &art, &object_tex, cam);
         combat::draw_bricks(&game, &art, &effect_tex, cam);
         combat::draw_greens(&game, &art, &effect_tex, cam);
+        lighting.glow(&lights, light_strength, |x, y| to_screen(cam, x, y));
         effects.draw_exhaust(&art, &effect_tex, cam);
         effects.draw(&game, &art, &effect_tex, cam, false);
         combat::draw_weapons(&game, &art, &effect_tex, &ships_tex, &nightwasp_tex, cam);
@@ -240,17 +335,17 @@ async fn main() {
             &effect_tex,
             &font,
             shake,
+            options.names,
         );
         effects.draw(&game, &art, &effect_tex, cam, true);
         draw_tiles(game.map(), &tiles_tex, cam, TileLayer::OverShips);
+        view::ui_layer();
         draw_hud(&game, &art, &font);
         draw_energy(&game, &art, &effect_tex);
         combat::draw_indicators(&game, &art, &effect_tex, &font);
         // Chat sits just above the menu bar, left of the radar.
-        radar.update(game.map());
-        let full_map = is_key_down(KeyCode::LeftAlt)
-            || is_key_down(KeyCode::RightAlt)
-            || std::env::var("SSR_FULLMAP").is_ok();
+        radar.update(game.map(), options.radar_size, options.radar_zoom);
+        let full_map = actions.held(A::BigRadar) || std::env::var("SSR_FULLMAP").is_ok();
         let clock = chrono::Local::now().format("%-I:%M%P").to_string();
         let marks = combat::radar_marks(&game, &art);
         radar.draw(
@@ -262,13 +357,31 @@ async fn main() {
         );
         chat.draw(
             &menu.font,
-            screen_height() - 32.0,
+            view::ui_h() - 32.0,
             // Chat runs up to the radar, as in the reference client.
-            screen_width() - radar.small_box() - 6.0 - radar::CORNER_INSET - 2.0,
+            view::ui_w() - radar.small_box() - 6.0 - radar::CORNER_INSET - 2.0,
             menu.selectable(),
             game.tick,
         );
-        menu.draw();
+        menu.draw(settings.open);
+        if options.frame_rate {
+            let fps = format!("{} fps", get_fps());
+            menu.font.draw(
+                &fps,
+                view::ui_w() - 4.0 - fps.len() as f32 * ui::BitmapFont::W,
+                24.0,
+                ui::TextColour::Green,
+            );
+        }
+        settings.draw(
+            &options,
+            &menu.font,
+            (screen_width() / 16.0, screen_height() / 16.0),
+        );
+        set_default_camera();
+        if screenshot {
+            save_screenshot(&mut chat);
+        }
 
         if std::env::var("SSR_SEED").is_ok() {
             if let Some(g) = game.world.greens.list.first() {
@@ -284,6 +397,36 @@ async fn main() {
         }
         next_frame().await;
     }
+}
+
+/// Chat macros (Settings > Macros): a key sends its line as if typed. A
+/// macro on a key that types a character only fires while the chat line
+/// is empty, and then the character is not typed.
+fn run_macros(o: &options::Options, keys: &controls::Keyboard, chat: &mut chat::Chat) {
+    for m in &o.macros {
+        if !m.bind.pressed(keys) {
+            continue;
+        }
+        if m.bind.types_character() {
+            if !chat.input.is_empty() {
+                continue;
+            }
+            while get_char_pressed().is_some() {}
+        }
+        let typed = std::mem::replace(&mut chat.input, m.text.clone());
+        chat.send("You");
+        chat.input = typed;
+    }
+}
+
+/// The Screenshot key: the window as a PNG next to the program.
+fn save_screenshot(chat: &mut chat::Chat) {
+    let name = chrono::Local::now()
+        .format("screenshot-%Y%m%d-%H%M%S.png")
+        .to_string();
+    let path = options::file_path().with_file_name(&name);
+    get_screen_data().export_png(&path.to_string_lossy());
+    chat.add(chat::Kind::Arena, "", &format!("Screenshot saved: {name}"));
 }
 
 /// A fixed flight pattern for automated screenshots.
@@ -436,7 +579,7 @@ fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, 
             let me = game.me;
             game.world.events.clear();
             game.world.kill(me as usize, me);
-            game.events.extend(game.world.events.drain(..));
+            game.events.append(&mut game.world.events);
             chat.add(chat::Kind::Arena, "", "Test: ship destroyed.");
         }
         "?shutdown" => {
@@ -459,8 +602,8 @@ fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, 
 /// Screen position of a world pixel.
 fn to_screen(cam: (f32, f32), wx: f32, wy: f32) -> (f32, f32) {
     (
-        (wx - cam.0 + screen_width() / 2.0).round(),
-        (wy - cam.1 + screen_height() / 2.0).round(),
+        (wx - cam.0 + view::world_w() / 2.0).round(),
+        (wy - cam.1 + view::world_h() / 2.0).round(),
     )
 }
 
@@ -468,7 +611,7 @@ fn to_screen(cam: (f32, f32), wx: f32, wy: f32) -> (f32, f32) {
 fn draw_stars(cam: (f32, f32)) {
     for (parallax, cell, bright) in [(0.5f32, 64.0f32, 0.55f32), (0.25, 96.0, 0.35)] {
         let (ox, oy) = (cam.0 * parallax, cam.1 * parallax);
-        let (sw, sh) = (screen_width(), screen_height());
+        let (sw, sh) = (view::world_w(), view::world_h());
         let x0 = ((ox - sw / 2.0) / cell).floor() as i64;
         let y0 = ((oy - sh / 2.0) / cell).floor() as i64;
         for cy in y0..=y0 + (sh / cell) as i64 + 1 {
@@ -522,7 +665,7 @@ fn visible_tiles(
     cam: (f32, f32),
     extra: i64,
 ) -> (std::ops::RangeInclusive<i64>, std::ops::RangeInclusive<i64>) {
-    let (sw, sh) = (screen_width(), screen_height());
+    let (sw, sh) = (view::world_w(), view::world_h());
     let tx0 = ((cam.0 - sw / 2.0) / 16.0).floor() as i64 - extra;
     let ty0 = ((cam.1 - sh / 2.0) / 16.0).floor() as i64 - extra;
     (
@@ -605,6 +748,7 @@ fn one_shot_frame(sheet: &art::Sheet, duration: u32, remaining: u32) -> u32 {
     ((duration - remaining) / per).min(sheet.frames() - 1)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_ship(
     game: &Game,
     art: &Art,
@@ -613,11 +757,12 @@ fn draw_ship(
     effects: &[Texture2D],
     font: &Font,
     shake: (f32, f32),
+    names: options::Names,
 ) {
     // The ship stays put in the world; a camera shake moves it on screen.
     let (cx, cy) = (
-        screen_width() / 2.0 - shake.0,
-        screen_height() / 2.0 - shake.1,
+        view::world_w() / 2.0 - shake.0,
+        view::world_h() / 2.0 - shake.1,
     );
     let p = game.player();
     // While exploding: the explosion instead of the ship. Afterwards
@@ -655,9 +800,15 @@ fn draw_ship(
         let f = one_shot_frame(sheet, sim::player::FLASH_TICKS, p.flash_ticks);
         draw_effect(art, effects, Effect::Flash, f, cx, cy);
     }
+    // Settings > HUD > Names on ships: "Name(bounty)" as in Continuum.
+    let label = match names {
+        options::Names::Off => return,
+        options::Names::Name => "You".to_owned(),
+        options::Names::NameAndBounty => format!("You({})", p.ship.bounty),
+    };
     text(
         font,
-        "You",
+        &label,
         cx + half - 4.0,
         cy + half + 6.0,
         16,
@@ -678,7 +829,7 @@ fn draw_ship(
 /// - the `hlthbar.bm2` frame on top, centred at the top.
 fn draw_energy(game: &Game, art: &Art, effects: &[Texture2D]) {
     let ship = game.ship();
-    let w = screen_width() as u32;
+    let w = view::ui_w() as u32;
 
     // Number.
     let font = art.effect(Effect::EnergyFont);

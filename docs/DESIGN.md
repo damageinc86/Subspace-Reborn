@@ -241,10 +241,10 @@ start-up prizes), `trig.rs` (exact any-angle trigonometry). In `client`:
   (one random prize), `?prize all` (every weapon and item the ship may
   have), `?kill`, `?shutdown`, `?sound`. Developer option
   `SSR_AUTOPILOT=bombs` fires bombs for screenshots.
-- **Not yet:** ship gravity near wormholes (bombs have it), death prizes
-  and bounty/kill rewards (server), turrets/attach,
-  flags, powerball, weapons on the radar, camera shake from bombs, the
-  antiwarp radar-visibility check (any enemy in range counts).
+- **Not yet:** bounty/kill rewards (server), turrets/attach, flags,
+  powerball, the antiwarp radar-visibility check (any enemy in range
+  counts). (Wormhole gravity, weapons on the radar, death prizes and camera
+  shake: built 2026-11-28, see "Small items built".)
   Screenshots: `docs/screenshots/m4-*.png`.
 
 ### Phase 5 built (2026-11-28): prizes on the map
@@ -287,6 +287,101 @@ test only; `?players 1` back to normal).
 with `InitialGuns` (L1 for most; Terrier L2) and `InitialBombs` 0, except
 Leviathan and Weasel (L1). No bombs means no mines either (mines are
 bombs). Bombs come from greens, as in SVS. `InitialBounty` is 0 for all.
+
+### Small items built (2026-11-28, session 4)
+
+- **Wormhole gravity (ships):** every tick, between turning and thrust, a
+  ship within reach of a wormhole (squared pixel distance + 1 below
+  `|Gravity| x 1000`) gains `Gravity x 1000 / distance` speed toward its
+  centre (negative pushes away), with an exact integer direction as bomb
+  gravity. While pulled, `GravityTopSpeed` is *added* to the top speed:
+  ASSS `clientset.def` says "how much faster they can go" (nullspace-rs
+  adds; C nullspace/zero use it as a floor, which with SVS's 100 would do
+  nothing). SVS: Gravity 1500 (reach about 1225 px), GravityTopSpeed 100.
+- **Going through a wormhole:** when the ship's centre lands on the
+  wormhole's centre tile (C nullspace and zero; nullspace-rs uses 40 px)
+  it goes to a start position, stops, and keeps 20% of its energy (at
+  least 1 point), with the warp sound (zubspace). `Wormhole:SwitchTime`
+  (same exit for a while) is not used yet (SVS: 0).
+- **Weapons on the radar** (zubspace): bombs and thors only if the ship's
+  `SeeBombLevel` is set and the bomb's level is at least that (SVS: no
+  ship), mines only with `SeeMines` (SVS: Lancaster), orange; decoys always,
+  as ships (own team yellow, enemy blue); your portal light blue. Bullets,
+  shrapnel and repels never show.
+- **Death prizes:** when a ship dies the server picks a prize (ASSS
+  `game.c`: `Prize:TeamkillPrize` for a teamkill if
+  `Prize:UseTeamkillPrize`, otherwise a weighted random prize from
+  `[PrizeWeight]`, never a bad one) and, if the ship was moving, a green
+  appears exactly where it died for `DeathPrizeTime` (SVS 8 s), covering
+  one tile from there (C nullspace `SpawnDeathGreen`). Until Milestone 3
+  the game picks the prize itself. `?kill` now counts as a real death.
+  Not yet: `UseDeathPrizeWeights` / `[DPrizeWeight]`.
+- **Camera shake** (C nullspace `Game::Update`): when a bomb, thor or
+  proximity bomb hurts you, the view wobbles for `Bomb:JitterTime` ticks
+  (SVS 0.72 s) by up to `JitterTime / 100` tiles (at most 2), fading out.
+  The ship stays still in the world. Settings > Video > Screen shake scales
+  it (100% = original).
+
+### Settings window (owner's mockups, 2026-11-28)
+
+Menu bar item **Options** (Esc then O, or click) opens a Settings window
+drawn after `docs/mockups/settings-*.png` (592 x 358, tallfont colours:
+red headings, green names, white values, yellow arrows and buttons;
+highlighted line (24, 57, 16)). The bar gained an `-= Options =-` button
+with an `ESC+O` hint; the whole bar moved 96 px left to stay centred.
+Owner, 2026-11-28: **no Accessibility section** (it was going to be font
+colour themes, not now).
+
+- **Video:** Zoom (50-300%, Auto = 100% = one screen pixel per game pixel;
+  shows how many tiles fit; Ctrl+= / Ctrl+- in game), Fullscreen (at once),
+  Vsync (next start), **Screen shake** 0-100% (owner: a slider from full
+  strength down to none), **Light effects** 0-100% (see below; default 50%).
+- **HUD:** HUD size (50-300% of an automatic size: 1x up to about 1350 px
+  tall, 2x for 4K), Radar size, Radar zoom, Names on ships (Off / Name /
+  Name & bounty, "You(3)"), Chat lines (Auto = 8, more with menus open),
+  Name column (4-24 letters), Frame rate (F12 in game).
+- **Audio:** Mute (next start), Volume (default 60, as the mockup), Voice
+  volume (stored; no voices yet).
+- **Keys:** all 34 actions with Continuum's defaults (mockup), Change /
+  Add / Clear, "Restore Continuum defaults". A binding is a key plus
+  modifiers that must be held ("Shift+Tab") or must not ("(no Shift)
+  Tab"); a modifier pressed and let go on its own binds the modifier
+  ("Shift"). Binding a key takes it off any other action; adding a Shift
+  version of a plain key makes the plain one "(no Shift)" and the other
+  way round, so the two never both fire. Repel fires whichever of Shift /
+  Ctrl comes second, as in Continuum. Not in the game yet (kept for later):
+  Statbox, Statbox up/down, Attach, Detach turrets, Spectate, Graphics.
+  Built: all flying and weapon keys, Menu, Big radar, Show fps, Zoom,
+  Screenshot (PNG next to the program).
+- **Gamepad** (`gilrs`; Linux builds need `libudev-dev`): the left stick
+  always steers and thrusts; buttons per action (mockup defaults: d-pad and
+  R2/L2 fly, L1/R1 afterburner, south guns, east bombs, west mines, north
+  multifire, select warp, start menu). Change / Clear, restore line.
+- **Macros:** a key sends a chat line as typed (prefixes work). A macro
+  on a key that types a character only fires while the chat line is empty,
+  and then the character is not typed.
+
+Keys in the window: Up/Down line, Left/Right value or button, Enter
+change, Tab / Shift+Tab section, PgUp/PgDn, Ctrl+S save, Esc close (a
+first Esc with unsaved changes warns). Mouse: click, wheel. Changes apply
+at once; Ctrl+S writes `settings.cfg` next to the program (`[Video]`,
+`[HUD]`, `[Audio]`, `[Keys]`, `[Gamepad]`, `[Macros]`; unreadable values
+keep their defaults). Zoom and HUD size are drawn with two camera layers
+(`client::view`): the world and the HUD each draw in "window / scale"
+pixels.
+
+### Light effects (owner's request, 2026-11-28)
+
+Not in the original; a picture only, never the simulation. Weapons in
+flight, exhaust and rocket puffs, and explosions give off light in the
+average colour of the picture frame they show at that moment (brightened),
+fading with their animation. Shown as a faint glow round the source and
+as light on the map tiles nearby (a half-resolution light map; tiles are
+drawn a second time through it, adding the light to their own colours, so
+empty space stays black). Reach: bullets/shrapnel 56 px, bombs/mines 88,
+exhaust 40, rockets 64, repel 96, explosions 160. Settings > Video > Light
+effects sets the strength (0% = off, the original look). If the graphics
+card can't run the two small shaders, the game simply has no lighting.
 
 ### Code from other projects (licences, 2026-11-28)
 

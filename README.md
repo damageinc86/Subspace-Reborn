@@ -26,6 +26,11 @@ picked up, type `?prize all` in chat to get every weapon and item.
 Alone there is only one green on the map at a time (as in SVS); type
 `?players 20` to see greens as in a busy arena.
 
+Esc then O (or the Options button) opens Settings: zoom, fullscreen,
+screen shake, light effects, HUD and radar size, sound, every key,
+gamepad buttons and chat macros. Ctrl+S saves them to `settings.cfg`
+next to the program.
+
 To see the original graphics, put the `graphics` folder from SubSpace /
 Continuum (with `tiles.bm2` and `ships.bm2`) next to the program.
 

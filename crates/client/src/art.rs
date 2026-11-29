@@ -213,7 +213,7 @@ impl Object {
 }
 
 /// HUD and effect pictures (layouts from nullspace-rs `game_sprites.rs`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Effect {
     /// `engyfont.bm2`: digits 0-9, 16 x 24 each.
     EnergyFont,

@@ -107,7 +107,9 @@ pub fn map_square(px: i64, py: i64) -> String {
 }
 
 pub struct Radar {
-    built_for: (u32, u32),
+    /// Window size and the Radar size / Radar zoom settings (percent) the
+    /// pictures were built for.
+    built_for: (u32, u32, u32, u32),
     small: Option<(Texture2D, u32, u32)>,
     full: Option<(Texture2D, u32)>,
 }
@@ -121,7 +123,7 @@ fn texture(img: &Rgba) -> Texture2D {
 impl Radar {
     pub fn new() -> Self {
         Self {
-            built_for: (0, 0),
+            built_for: (0, 0, 0, 0),
             small: None,
             full: None,
         }
@@ -132,13 +134,16 @@ impl Radar {
         self.small.as_ref().map_or(0.0, |s| s.1 as f32)
     }
 
-    /// Rebuild the pictures when the window size changes.
-    pub fn update(&mut self, map: &TileMap) {
-        let size = (screen_width() as u32, screen_height() as u32);
-        if size == self.built_for {
+    /// Rebuild the pictures when the window size or the radar settings
+    /// change. `size_pct` scales the small radar's box, `zoom_pct` how
+    /// close it shows the map (Settings > HUD; 100 = the original).
+    pub fn update(&mut self, map: &TileMap, size_pct: u32, zoom_pct: u32) {
+        let size = (crate::view::ui_w() as u32, crate::view::ui_h() as u32);
+        let key = (size.0, size.1, size_pct, zoom_pct);
+        if key == self.built_for {
             return;
         }
-        self.built_for = size;
+        self.built_for = key;
         if size.0 <= 128 || size.1 <= 128 {
             self.small = None;
             self.full = None;
@@ -146,8 +151,9 @@ impl Radar {
         }
         let w = effective_width(size.0, size.1);
         // The zoomed picture uses the real width, as the reference does.
-        let zoomed = zoomed_dim(size.0, MAP_ZOOM);
-        self.small = Some((texture(&map_image(map, zoomed)), small_dim(w), zoomed));
+        let zoomed = (zoomed_dim(size.0, MAP_ZOOM) * zoom_pct / 100).clamp(16, 8192);
+        let small = (small_dim(w) * size_pct / 100 / 4 * 4).clamp(16, zoomed);
+        self.small = Some((texture(&map_image(map, zoomed)), small, zoomed));
         let full = full_dim(w);
         self.full = Some((texture(&map_image(map, full)), full));
     }
@@ -164,8 +170,8 @@ impl Radar {
         marks: &[((i64, i64), Color)],
     ) {
         let (bx, by) = (
-            screen_width() - CORNER_INSET,
-            screen_height() - CORNER_INSET - MENU_BAR_SPACE,
+            crate::view::ui_w() - CORNER_INSET,
+            crate::view::ui_h() - CORNER_INSET - MENU_BAR_SPACE,
         );
         // Where a world pixel lands: (x0 - ox + px * s, y0 - oy + py * s).
         let (top_left, (ox, oy, s)) = if full {
@@ -219,7 +225,7 @@ impl Radar {
         draw_rectangle(dot.0.floor() - 1.0, dot.1.floor() - 1.0, 2.0, 2.0, YELLOW);
         // Clock and map square, right-aligned above the radar.
         let label = format!("{clock}  {}", map_square(ship_px.0, ship_px.1));
-        let x = screen_width() - 5.0 - label.len() as f32 * BitmapFont::W;
+        let x = crate::view::ui_w() - 5.0 - label.len() as f32 * BitmapFont::W;
         font.draw(&label, x, top_left.1 - 16.0, TextColour::White);
     }
 }

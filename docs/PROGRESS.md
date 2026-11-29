@@ -396,3 +396,38 @@ Next:
   and off as energy trickles back). The `thrust` loop now follows the
   Shift key while thrusting, not the afterburner's state; physics
   unchanged. Version 0.0.9.
+
+### Session 4, continued: small items, Settings, light effects (v0.0.10)
+
+Owner chose the small items first and asked for an Options menu after
+nine mockups (`docs/mockups/settings-*.png`). Details in DESIGN ("Small
+items built", "Settings window", "Light effects").
+
+Done:
+- `sim`: wormhole gravity and travel for ships, death greens (with
+  `UseTeamkillPrize`/`TeamkillPrize`), weapons' radar visibility
+  (`SeeBombLevel`, `SeeMines`). 102 sim library tests + the zone flights
+  (now allowing `GravityTopSpeed` near wormholes).
+- Client: weapons and portal on the radar, camera shake, the Options
+  button and Settings window (Video, HUD, Audio, Keys, Gamepad, Macros;
+  owner dropped Accessibility), key/gamepad bindings driving all input,
+  chat macros, zoom and HUD size, screenshot key, fps display, light
+  effects. 45 client tests. Screenshots compared against the mockups.
+- CI and release workflows install `libudev-dev` (gamepad library).
+- Workspace tip: the client links here with stand-in `libasound`/`libudev`
+  libraries (built in the session, not in the repo), so client tests and
+  screenshots run under `xvfb-run`.
+- Version 0.0.10.
+
+Next:
+- Owner tries v0.0.10: Esc then O, every section; light effects at a few
+  strengths; a gamepad if they have one.
+- Then Milestone 3 (server).
+
+Open questions:
+- Light effects default is 50%; owner may prefer another default.
+- Keys with no game feature yet (Statbox, Attach, Detach turrets,
+  Spectate, Graphics) are kept in the list for later milestones.
+- Note: during this session another copy of the same work edited the
+  files at the same moment once (duplicated changes, cleaned up). If files
+  change unexpectedly in a session, stop and check before continuing.
