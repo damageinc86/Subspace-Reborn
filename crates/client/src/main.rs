@@ -15,6 +15,7 @@ mod controls;
 mod fullscreen;
 mod game;
 mod hangar;
+mod join;
 mod lighting;
 mod options;
 mod radar;
