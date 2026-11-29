@@ -1,0 +1,18 @@
+# Hangar layout (placeholder positions; tuned with the art).
+door 320 70
+runway 320,70 320,250
+spot 0 200 200 0 2
+spot 1 250 200 0 2
+spot 2 390 200 0 2
+spot 3 440 200 0 2
+spot 4 160 260 0 2
+spot 5 220 260 0 2
+spot 6 420 260 0 2
+spot 7 480 260 0 2
+spot 8 540 260 0 2
+station "Workshop" 10 100 60 60 40 95
+station "Map Making" 80 60 60 50 110 55
+station "Engineering" 150 30 50 40 175 25
+station "Archive & Records" 440 30 50 40 465 25
+station "Storage Depot" 500 60 60 50 530 55
+station "Deployment" 570 100 60 60 600 95
