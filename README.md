@@ -23,6 +23,8 @@ Shift+Delete burst, Home stealth, Shift+Home cloak, End X-radar, Shift+End
 antiwarp, Insert warp, Shift+Insert portal, F3 rocket, F4 brick, F5 decoy,
 F6 thor; Esc then 1-9 changes ship; typing chats. Until prizes can be
 picked up, type `?prize all` in chat to get every weapon and item.
+Alone there is only one green on the map at a time (as in SVS); type
+`?players 20` to see greens as in a busy arena.
 
 To see the original graphics, put the `graphics` folder from SubSpace /
 Continuum (with `tiles.bm2` and `ships.bm2`) next to the program.

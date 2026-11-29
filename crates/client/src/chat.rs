@@ -93,8 +93,9 @@ pub struct Chat {
 
 /// Commands the game handles itself for now (testing until the server and
 /// prize pickups exist): `?kill`, `?shutdown`, `?sound` / `?sound NAME`
-/// to list or play the original sounds, `?prize` / `?prize all`.
-pub const LOCAL_COMMANDS: [&str; 4] = ["?kill", "?shutdown", "?sound", "?prize"];
+/// to list or play the original sounds, `?prize` / `?prize all`,
+/// `?players N`.
+pub const LOCAL_COMMANDS: [&str; 5] = ["?kill", "?shutdown", "?sound", "?prize", "?players"];
 
 /// Whether `line` is one of [`LOCAL_COMMANDS`] (with or without a word
 /// after it).

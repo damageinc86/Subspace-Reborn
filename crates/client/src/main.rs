@@ -327,8 +327,9 @@ fn full_loadout(s: &sim::settings::ShipSettings, ship: &mut sim::ship::Ship) {
 /// Temporary test commands typed in chat, until the server and prize
 /// pickups exist: `?kill` blows up your ship, `?shutdown` shuts its engines
 /// down as an Engine Shutdown prize would, `?prize` gives a random prize
-/// and `?prize all` every weapon and item the ship may have, `?sound`
-/// lists the original sounds and `?sound NAME` plays one.
+/// and `?prize all` every weapon and item the ship may have, `?players N`
+/// spawns greens as if N players were in the arena, `?sound` lists the
+/// original sounds and `?sound NAME` plays one.
 fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, command: &str) {
     let arena = game.world.arena;
     let mut words = command.split_whitespace();
@@ -395,6 +396,23 @@ fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, 
                     _ => chat.add(chat::Kind::Arena, "", "Test prize: nothing."),
                 }
             }
+        }
+        "?players" => {
+            let n = words
+                .next()
+                .and_then(|w| w.parse::<u32>().ok())
+                .unwrap_or(1)
+                .clamp(1, 250);
+            game.world.green_players = n;
+            let max = arena.weapons.prize_factor.max(0) as u32 * n / 1000;
+            chat.add(
+                chat::Kind::Arena,
+                "",
+                &format!(
+                    "Test: greens as if {n} player{} were here (up to {max} at a time).",
+                    if n == 1 { "" } else { "s" }
+                ),
+            );
         }
         "?kill" => {
             game.player_mut().kill(&arena);
@@ -789,7 +807,7 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
     );
     text(
         font,
-        "Arrows fly  Shift afterburner  Ctrl guns  Tab bombs  Esc menus  Alt map  Test: ?prize all  ?kill  ?sound",
+        "Arrows fly  Shift afterburner  Ctrl guns  Tab bombs  Esc menus  Alt map  Test: ?prize all  ?players 20  ?kill",
         16.0,
         96.0,
         14,

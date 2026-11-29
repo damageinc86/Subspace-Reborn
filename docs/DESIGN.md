@@ -267,7 +267,10 @@ screenshots). Not yet: death prizes (`DeathPrizeTime`, server-sent).
 
 Note for the owner: SVS gives one green per player in the arena, so
 alone there is only ever one green at a time; with 20 players there are
-20. The game-mode editor will be able to change `PrizeFactor`.
+20. The game-mode editor will be able to change `PrizeFactor`. The test
+command `?players N` (owner found the single green too hard to spot,
+2026-11-28) spawns greens as if N players were there (`World::green_players`,
+test only; `?players 1` back to normal).
 
 **Starting weapons (checked 2026-11-28, owner asked):** SVS ships start
 with `InitialGuns` (L1 for most; Terrier L2) and `InitialBombs` 0, except

@@ -326,3 +326,10 @@ Open questions:
 
 Next: owner tries v0.0.6; then Milestone 3 (server) or ship gravity,
 weapons on radar, death prizes.
+
+### Session 3, continued: `?players N` (v0.0.7)
+
+- Owner couldn't find a green in v0.0.6. Checked: greens do appear with
+  clock seeds, but SVS allows one per player, so alone there is one tiny
+  green (2 x 2 px on the radar) in a ~260-tile square. Kept the rule; added
+  the test command `?players N` to see a busy arena's greens.

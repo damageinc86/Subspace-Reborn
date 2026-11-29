@@ -96,6 +96,9 @@ pub struct World {
     pub weapons: Weapons,
     /// Prizes on the map (none until a seed is set: `greens.set_seed`).
     pub greens: Greens,
+    /// Test only: count this many players for greens (0 = the real count),
+    /// to see a busy arena's greens when playing alone.
+    pub green_players: u32,
     pub tick: u32,
     /// What happened during the last tick.
     pub events: Vec<Event>,
@@ -111,6 +114,7 @@ impl World {
             players: Vec::new(),
             weapons: Weapons::default(),
             greens: Greens::default(),
+            green_players: 0,
             tick: 0,
             events: Vec::new(),
         }
@@ -242,7 +246,14 @@ impl World {
                 radius: self.ships[p.kind.index()].radius_pixels(),
             })
             .collect();
-        let taken = self.greens.tick(&collectors, &self.arena, &self.map, count);
+        let green_count = if self.green_players > 0 {
+            self.green_players
+        } else {
+            count
+        };
+        let taken = self
+            .greens
+            .tick(&collectors, &self.arena, &self.map, green_count);
         for (player, id) in taken {
             self.take_prize(player as usize, id);
         }
