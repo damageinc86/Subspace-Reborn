@@ -15,3 +15,4 @@ pub mod tree;
 pub mod behaviours;
 pub mod nodes;
 pub mod set;
+pub mod lineup;
