@@ -345,7 +345,7 @@ mod tests {
     use super::*;
     use crate::behaviours::Behaviour;
     use crate::lineup::{Lineup, State, Teams};
-    use crate::set::{builtin_sets, Freq};
+    use crate::set::builtin_sets;
     use crate::skill::Skill;
     use sim::settings::ShipKind;
 

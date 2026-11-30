@@ -1,0 +1,234 @@
+//! Runs an arena's bots: brings them in and out as the lineup says, and
+//! asks each one for its keys every tick.
+//!
+//! The runner is the only part that changes the `World`, and only as an
+//! arena manager would: players enter, change ship and leave. Bots fly
+//! through [`Brain::think`], which only reads the world.
+
+use crate::brain::{Brain, MapCache};
+use crate::lineup::{plan, Action, Lineup, State};
+use crate::set::Freq;
+use sim::ship::Input;
+use sim::world::World;
+
+/// An arena's bots at work.
+pub struct Runner {
+    pub lineup: Lineup,
+    /// Brains by player id.
+    brains: Vec<Option<Brain>>,
+    cache: MapCache,
+    last_entry_tick: u32,
+    seed: i32,
+    /// Why the lineup's wish can't be met right now (for Zone Admin).
+    pub note: Option<String>,
+}
+
+impl Runner {
+    pub fn new(seed: i32) -> Self {
+        Self {
+            lineup: Lineup::default(),
+            brains: Vec::new(),
+            cache: MapCache::new(),
+            last_entry_tick: 0,
+            seed,
+            note: None,
+        }
+    }
+
+    fn brain_mut(&mut self, id: u16) -> &mut Option<Brain> {
+        let i = id as usize;
+        if self.brains.len() <= i {
+            self.brains.resize_with(i + 1, || None);
+        }
+        &mut self.brains[i]
+    }
+
+    /// A bot leaves: its player goes, everyone forgets it.
+    fn leave(&mut self, world: &mut World, id: u16) {
+        world.remove_player(id);
+        *self.brain_mut(id) = None;
+        for b in self.brains.iter_mut().flatten() {
+            b.bb.forget(id);
+        }
+    }
+
+    /// Bring the arena in line with the lineup. Call once per tick, before
+    /// [`Runner::inputs`]. `humans` are the people's player ids.
+    pub fn manage(&mut self, world: &mut World, humans: &[u16]) {
+        self.cache.searches = 0;
+        let tick = world.tick;
+
+        // Players we run whose lineup entry is gone (a new set was loaded).
+        let ours: Vec<u16> = (0..self.brains.len() as u16).filter(|&id| self.brains[id as usize].is_some()).collect();
+        for id in ours {
+            if self.lineup.bot_of(id).is_none() {
+                self.leave(world, id);
+            }
+        }
+
+        // Changes to bots in play.
+        for i in 0..self.lineup.bots.len() {
+            let State::InPlay { id, freq, .. } = self.lineup.bots[i].state else { continue };
+            let spec = self.lineup.bots[i].spec.clone();
+            if matches!(spec.freq, Freq::Fixed(f) if f != freq) {
+                self.leave(world, id);
+                self.lineup.left(i);
+                continue;
+            }
+            if world.players[id as usize].kind != spec.ship {
+                world.change_ship(id, spec.ship);
+            }
+            let seed = self.seed ^ ((id as i32) << 16) ^ tick as i32;
+            let brain = self.brain_mut(id);
+            if brain.as_ref().is_none_or(|b| b.skill != spec.skill || b.behaviour != Some(spec.behaviour)) {
+                *brain = Some(Brain::new(spec.behaviour, spec.skill, seed));
+            }
+        }
+
+        let human_freqs: Vec<u16> = humans.iter().filter_map(|&h| world.players.get(h as usize)).map(|p| p.frequency).collect();
+        let max = (world.arena.flags.max_per_team > 0).then_some(world.arena.flags.max_per_team as u16);
+        let (actions, note) = plan(&self.lineup, &human_freqs, max, tick, self.last_entry_tick);
+        self.note = note;
+        for a in actions {
+            match a {
+                Action::Leave { bot } => {
+                    if let State::InPlay { id, .. } = self.lineup.bots[bot].state {
+                        self.leave(world, id);
+                    }
+                    self.lineup.left(bot);
+                }
+                Action::Enter { bot, freq } => {
+                    let spec = self.lineup.bots[bot].spec.clone();
+                    let id = world.add_player(spec.ship, freq);
+                    for b in self.brains.iter_mut().flatten() {
+                        b.bb.forget(id);
+                    }
+                    let seed = self.seed ^ ((id as i32) << 16) ^ tick as i32;
+                    *self.brain_mut(id) = Some(Brain::new(spec.behaviour, spec.skill, seed));
+                    self.lineup.entered(bot, id, freq, tick);
+                    self.last_entry_tick = tick.max(1);
+                }
+            }
+        }
+    }
+
+    /// Every bot's keys for this tick, by player id.
+    pub fn inputs(&mut self, world: &World) -> Vec<(u16, Input)> {
+        let mut out = Vec::new();
+        for (id, brain) in self.brains.iter_mut().enumerate() {
+            if let Some(b) = brain {
+                out.push((id as u16, b.think(world, id as u16, &mut self.cache)));
+            }
+        }
+        out
+    }
+
+    /// The name of the bot playing as player `id`.
+    pub fn name_of(&self, id: u16) -> Option<&str> {
+        self.lineup.bot_of(id).map(|i| self.lineup.bots[i].spec.name.as_str())
+    }
+
+    /// Every bot out now, and held until deployed again.
+    pub fn recall_all(&mut self, world: &mut World) {
+        self.lineup.deploy_all = false;
+        self.lineup.dispersal.keep = None;
+        for i in 0..self.lineup.bots.len() {
+            self.lineup.bots[i].held = true;
+            if let State::InPlay { id, .. } = self.lineup.bots[i].state {
+                self.leave(world, id);
+                self.lineup.left(i);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lineup::BringIn;
+    use crate::set::builtin_sets;
+    use sim::map::TileMap;
+    use sim::settings::ShipKind;
+    use sim::ship::Input;
+    use sim::world::World;
+
+    fn arena() -> (World, u16) {
+        let mut w = World::new(TileMap::empty());
+        let me = w.add_player(ShipKind::Warbird, 0);
+        w.step(&[Input::NONE]);
+        (w, me)
+    }
+
+    fn deployed(n_set: usize) -> (World, u16, Runner) {
+        let (mut w, me) = arena();
+        let mut r = Runner::new(42);
+        r.lineup.load(&builtin_sets()[n_set]);
+        r.lineup.dispersal.bring_in = BringIn::AllAtOnce;
+        r.lineup.deploy_all = true;
+        r.manage(&mut w, &[me]);
+        (w, me, r)
+    }
+
+    #[test]
+    fn deploy_adds_players_with_names() {
+        let (w, me, r) = deployed(0);
+        assert_eq!(w.players.len(), 9);
+        assert_eq!(r.name_of(me), None);
+        let names: Vec<&str> = (1..9).map(|id| r.name_of(id).unwrap()).collect();
+        assert_eq!(names, ["Raptor", "Viper", "Hornet", "Ghost", "Brick", "Sting", "Moth", "Lance"]);
+        assert_eq!(w.players[1].kind, ShipKind::Warbird);
+        assert_eq!(w.players[1].frequency, 1);
+    }
+
+    #[test]
+    fn recall_removes_players_and_keeps_human_id() {
+        let (mut w, me, mut r) = deployed(0);
+        r.recall_all(&mut w);
+        assert!(w.players[1..].iter().all(|p| p.left));
+        assert!(!w.players[me as usize].left);
+        assert_eq!(r.lineup.in_play(), 0);
+        r.manage(&mut w, &[me]);
+        assert!(w.players[1..].iter().all(|p| p.left), "held bots stay out");
+    }
+
+    #[test]
+    fn ship_change_in_play_calls_change_ship() {
+        let (mut w, me, mut r) = deployed(1);
+        let id = 1;
+        assert_eq!(w.players[id].kind, ShipKind::Warbird);
+        r.lineup.bots[0].spec.ship = ShipKind::Shark;
+        r.manage(&mut w, &[me]);
+        assert_eq!(w.players[id].kind, ShipKind::Shark);
+    }
+
+    #[test]
+    fn inputs_only_for_in_play_bots() {
+        let (mut w, me, mut r) = deployed(0);
+        w.step(&vec![Input::NONE; w.players.len()]); // bots appear
+        r.lineup.bots[0].held = true;
+        r.manage(&mut w, &[me]);
+        let ids: Vec<u16> = r.inputs(&w).into_iter().map(|(id, _)| id).collect();
+        assert_eq!(ids, [2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn load_replaces_players() {
+        let (mut w, me, mut r) = deployed(0);
+        r.lineup.load(&builtin_sets()[1]);
+        r.lineup.deploy_all = true;
+        r.manage(&mut w, &[me]);
+        let alive: Vec<usize> = (1..w.players.len()).filter(|&i| !w.players[i].left).collect();
+        assert_eq!(alive.len(), 1);
+        assert_eq!(r.name_of(alive[0] as u16), Some("Duelist"));
+    }
+
+    #[test]
+    fn freq_change_moves_bot_to_new_team() {
+        let (mut w, me, mut r) = deployed(1);
+        r.lineup.bots[0].spec.freq = crate::set::Freq::Fixed(7);
+        r.manage(&mut w, &[me]); // leaves
+        r.manage(&mut w, &[me]); // comes back
+        let id = (1..w.players.len()).find(|&i| !w.players[i].left).unwrap();
+        assert_eq!(w.players[id].frequency, 7);
+    }
+}
