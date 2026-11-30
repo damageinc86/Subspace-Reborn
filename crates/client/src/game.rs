@@ -31,6 +31,11 @@ pub struct Game {
     pub bounce_sound: bool,
     /// Events of the ticks run since the caller last took them.
     pub events: Vec<Event>,
+    /// The arena's bots (they fly with the same keys a player has).
+    pub bots: bots::runner::Runner,
+    /// Who may control the bots (the person who launched the zone always
+    /// may).
+    pub permissions: bots::admin::Permissions,
     /// Key presses waiting for the next tick (each acts once).
     pressed: Input,
     accumulator: f64,
@@ -54,6 +59,8 @@ impl Game {
             tick: 0,
             bounce_sound: false,
             events: Vec::new(),
+            bots: bots::runner::Runner::new(0),
+            permissions: bots::admin::Permissions::launcher("You"),
             pressed: Input::NONE,
             accumulator: 0.0,
         };
@@ -67,6 +74,11 @@ impl Game {
             ship.y = at.y;
         }
         game
+    }
+
+    /// Whether `who` may use `?bot <sub>` (the zone's launcher always may).
+    pub fn allowed(&self, who: &str, is_launcher: bool, sub: &str) -> bool {
+        self.permissions.may(who, is_launcher, sub)
     }
 
     pub fn map(&self) -> &TileMap {
@@ -99,7 +111,14 @@ impl Game {
     /// Run exactly one tick with `input` (plus any waiting key presses).
     pub fn run_tick(&mut self, input: Input) {
         let input = merge_pressed(input, std::mem::replace(&mut self.pressed, Input::NONE));
-        self.world.step(&[input]);
+        // Bots come and go as the lineup says, then choose their keys.
+        self.bots.manage(&mut self.world, &[self.me]);
+        let mut inputs = vec![Input::NONE; self.world.players.len()];
+        inputs[self.me as usize] = input;
+        for (id, i) in self.bots.inputs(&self.world) {
+            inputs[id as usize] = i;
+        }
+        self.world.step(&inputs);
         self.events.extend(self.world.events.iter().cloned());
         let p = self.player();
         let ship = &p.ship;
@@ -192,6 +211,59 @@ mod tests {
 
     fn svs_game() -> Game {
         Game::new(TileMap::from_lvl(include_bytes!("../../../assets/maps/svs.lvl")).unwrap())
+    }
+
+    #[test]
+    fn bots_step_with_the_world() {
+        let mut g = svs_game();
+        g.bots.lineup.load(&bots::set::builtin_sets()[0]);
+        g.bots.lineup.dispersal.bring_in = bots::lineup::BringIn::AllAtOnce;
+        g.bots.lineup.deploy_all = true;
+        g.run_tick(Input::NONE);
+        let starts: Vec<(i64, i64)> = g
+            .world
+            .players
+            .iter()
+            .map(|p| (p.ship.x, p.ship.y))
+            .collect();
+        for _ in 0..1000 {
+            g.run_tick(Input::NONE);
+        }
+        let in_game = g
+            .world
+            .players
+            .iter()
+            .filter(|p| p.in_game && !p.left)
+            .count();
+        assert!(in_game >= 8, "{in_game} in game");
+        let moved = (1..9)
+            .filter(|&i| (g.world.players[i].ship.x, g.world.players[i].ship.y) != starts[i])
+            .count();
+        assert!(moved >= 6, "only {moved} bots moved");
+    }
+
+    #[test]
+    fn human_id_never_changes() {
+        let mut g = svs_game();
+        g.bots.lineup.load(&bots::set::builtin_sets()[0]);
+        g.bots.lineup.deploy_all = true;
+        g.bots.lineup.dispersal.bring_in = bots::lineup::BringIn::AllAtOnce;
+        g.run_tick(Input::NONE);
+        g.bots.recall_all(&mut g.world);
+        g.bots.lineup.deploy_all = true;
+        g.bots.lineup.bots.iter_mut().for_each(|b| b.held = false);
+        g.run_tick(Input::NONE);
+        assert_eq!(g.me, 0);
+        assert!(!g.player().left);
+        assert_eq!(g.bots.name_of(0), None, "slot 0 is still the human");
+    }
+
+    #[test]
+    fn bot_command_refused_for_non_admin() {
+        let mut g = svs_game();
+        g.permissions = bots::admin::Permissions::from_text("Admin=Someone\n");
+        assert!(!g.allowed("You", false, "add"));
+        assert!(g.allowed("You", true, "add"), "the launcher always may");
     }
 
     #[test]

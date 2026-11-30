@@ -98,8 +98,9 @@ pub struct Chat {
 /// Commands the game handles itself for now (testing until the server and
 /// prize pickups exist): `?kill`, `?shutdown`, `?sound` / `?sound NAME`
 /// to list or play the original sounds, `?prize` / `?prize all`,
-/// `?players N`.
-pub const LOCAL_COMMANDS: [&str; 6] = [
+/// `?players N`, and `?bot ...` (bot controls for the zone admin).
+pub const LOCAL_COMMANDS: [&str; 7] = [
+    "?bot",
     "?kill",
     "?shutdown",
     "?sound",
@@ -293,6 +294,13 @@ impl Chat {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bot_commands_are_local() {
+        assert!(super::is_local_command("?bot list"));
+        assert!(super::is_local_command("?BOT add 2 warbird"));
+        assert!(!super::is_local_command("?botany"));
+    }
+
     use super::*;
 
     #[test]

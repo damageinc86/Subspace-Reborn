@@ -9,6 +9,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod art;
+mod bot_files;
 mod chat;
 mod combat;
 mod controls;
@@ -72,18 +73,20 @@ fn texture(img: &art::Rgba) -> Texture2D {
     t
 }
 
-/// The stat box's roster: everyone in the arena (just you in the local
-/// test zone).
+/// The stat box's roster: everyone in the arena (you and the bots).
 fn roster(game: &Game) -> Vec<statbox::RosterPlayer> {
     let me = game.player().id;
     game.world
         .players
         .iter()
+        .filter(|p| !p.left)
         .map(|p| statbox::RosterPlayer {
             name: if p.id == me {
                 "You".into()
             } else {
-                format!("Player {}", p.id)
+                game.bots
+                    .name_of(p.id)
+                    .map_or_else(|| format!("Player {}", p.id), str::to_owned)
             },
             freq: p.frequency,
             points: p.points,
@@ -97,6 +100,27 @@ fn roster(game: &Game) -> Vec<statbox::RosterPlayer> {
 /// A new local game (the local test zone) in this ship.
 fn new_game(map: TileMap, kind: ShipKind, start: Option<(i64, i64)>) -> Game {
     let mut game = Game::with(map, kind, start);
+    // The zone's saved bots and who may control them.
+    let (lineup, permissions, problems) = bot_files::load_zone();
+    for p in problems {
+        eprintln!("zone file: {p}");
+    }
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |d| d.as_millis() as i32);
+    game.bots = bots::runner::Runner::new(seed);
+    game.bots.lineup = lineup;
+    game.permissions = permissions;
+    // Developer option SSR_BOTS=<set name>: start with that set, all in
+    // at once (screenshots and testing).
+    if let Ok(name) = std::env::var("SSR_BOTS") {
+        let (library, _) = bot_files::library();
+        if let Some(set) = library.iter().find(|s| s.name.eq_ignore_ascii_case(&name)) {
+            game.bots.lineup.load(set);
+            game.bots.lineup.dispersal.bring_in = bots::lineup::BringIn::AllAtOnce;
+            game.bots.lineup.deploy_all = true;
+        }
+    }
     // Greens: the server will send the seeds. Until then a local stand-in
     // starts from the clock and changes the seed every minute, as a server
     // does. Developer option SSR_SEED=n: one fixed seed (screenshots).
@@ -787,6 +811,46 @@ fn full_loadout(s: &sim::settings::ShipSettings, ship: &mut sim::ship::Ship) {
     ship.energy = ship.max_energy;
 }
 
+/// `?bot ...`: the zone admin's quick bot controls (see `bots::command`).
+fn bot_command(game: &mut Game, chat: &mut chat::Chat, line: &str) {
+    let cmd = match bots::command::parse(line) {
+        Ok(c) => c,
+        Err(e) => {
+            chat.add(chat::Kind::Arena, "", &e);
+            return;
+        }
+    };
+    // In the local test zone you are the person who launched it.
+    if !game.allowed("You", true, bots::command::sub_name(&cmd)) {
+        chat.add(chat::Kind::Arena, "", "Only zone admins can use ?bot.");
+        return;
+    }
+    let (library, _) = bot_files::library();
+    let (replies, effect) = bots::command::apply(&cmd, &mut game.bots.lineup, &library);
+    for r in replies {
+        chat.add(chat::Kind::Arena, "", &r);
+    }
+    let saved = match effect {
+        bots::command::Effect::None => Ok(()),
+        bots::command::Effect::SaveZone => {
+            bot_files::save_zone(&game.bots.lineup, &game.permissions)
+        }
+        bots::command::Effect::SaveSet(name) => bot_files::save_set(&bots::set::BotSet {
+            name,
+            bots: game
+                .bots
+                .lineup
+                .bots
+                .iter()
+                .map(|b| b.spec.clone())
+                .collect(),
+        }),
+    };
+    if let Err(e) = saved {
+        chat.add(chat::Kind::Arena, "", &e);
+    }
+}
+
 /// Temporary test commands typed in chat, until the server and prize
 /// pickups exist: `?kill` blows up your ship, `?shutdown` shuts its engines
 /// down as an Engine Shutdown prize would, `?prize` gives a random prize
@@ -797,6 +861,10 @@ fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, 
     let arena = game.world.arena;
     let mut words = command.split_whitespace();
     let first = words.next().unwrap_or("").to_lowercase();
+    if first == "?bot" {
+        bot_command(game, chat, command);
+        return;
+    }
     if first == "?sound" {
         match words.next() {
             None => {
@@ -1146,6 +1214,7 @@ fn draw_ship(
         view::world_h() / 2.0 - shake.1,
     );
     let p = game.player();
+    draw_others(game, art, ships, nightwasp, effects, font, (cx, cy), names);
     // While exploding: the explosion instead of the ship. Afterwards
     // nothing until the ship comes back.
     if p.explosion_ticks > 0 {
@@ -1192,6 +1261,87 @@ fn draw_ship(
         (cy + half - 2.0).round(),
         ui::TextColour::Yellow,
     );
+}
+
+/// Everyone else's ships (the bots), where they are relative to ours at
+/// the screen centre `(cx, cy)`, with their name tags: your team yellow,
+/// enemies blue. Cloaked enemies aren't drawn.
+#[allow(clippy::too_many_arguments)]
+fn draw_others(
+    game: &Game,
+    art: &Art,
+    ships: &Texture2D,
+    nightwasp: &Texture2D,
+    effects: &[Texture2D],
+    font: &ui::BitmapFont,
+    (cx, cy): (f32, f32),
+    names: options::Names,
+) {
+    let me = game.player();
+    let frame = art.ship_frame();
+    let half = frame as f32 / 2.0;
+    let size = frame as f32;
+    let (vw, vh) = (view::world_w(), view::world_h());
+    for p in &game.world.players {
+        if p.id == me.id || p.left {
+            continue;
+        }
+        let x = cx + (p.ship.x - me.ship.x) as f32 / 1000.0;
+        let y = cy + (p.ship.y - me.ship.y) as f32 / 1000.0;
+        if x < -size || y < -size || x > vw + size || y > vh + size {
+            continue;
+        }
+        if p.explosion_ticks > 0 {
+            let sheet = art.effect(Effect::Explosion);
+            let f = one_shot_frame(sheet, sim::player::EXPLOSION_TICKS, p.explosion_ticks);
+            draw_effect(art, effects, Effect::Explosion, f, x, y);
+        }
+        if p.is_dead() || !p.in_game {
+            continue;
+        }
+        let team = p.frequency == me.frequency;
+        if !team && p.ship.status & sim::ship::flags::CLOAK != 0 {
+            continue;
+        }
+        let (tex, index) = if p.kind == ShipKind::Nightwasp {
+            (nightwasp, 0)
+        } else {
+            (ships, p.kind.index() as u32)
+        };
+        let (sx, sy, w, h) = art::ship_rect(frame, index, p.ship.direction());
+        draw_texture_ex(
+            tex,
+            (x - half).round(),
+            (y - half).round(),
+            WHITE,
+            DrawTextureParams {
+                source: Some(Rect::new(sx as f32, sy as f32, w as f32, h as f32)),
+                ..Default::default()
+            },
+        );
+        if p.flash_ticks > 0 {
+            let sheet = art.effect(Effect::Flash);
+            let f = one_shot_frame(sheet, sim::player::FLASH_TICKS, p.flash_ticks);
+            draw_effect(art, effects, Effect::Flash, f, x, y);
+        }
+        let name = game
+            .bots
+            .name_of(p.id)
+            .map_or_else(|| format!("Player {}", p.id), str::to_owned);
+        if let Some(label) = names.tag(&name, p.ship.bounty, p.ship.flags) {
+            let colour = if team {
+                ui::TextColour::Yellow
+            } else {
+                ui::TextColour::Blue
+            };
+            font.draw(
+                &label,
+                (x + half - 4.0).round(),
+                (y + half - 2.0).round(),
+                colour,
+            );
+        }
+    }
 }
 
 /// Energy number (top right) and energy bar (top centre), drawn as the
@@ -1382,4 +1532,26 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
         14,
         GRAY,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roster_lists_bots_by_name_and_skips_left() {
+        let mut g = Game::new(TileMap::empty());
+        g.bots.lineup.load(&bots::set::builtin_sets()[1]);
+        g.bots.lineup.add_set(&bots::set::builtin_sets()[2]);
+        g.bots.lineup.deploy_all = true;
+        g.bots.lineup.dispersal.bring_in = bots::lineup::BringIn::AllAtOnce;
+        g.run_tick(sim::ship::Input::NONE);
+        g.bots.lineup.bots[1].held = true; // Turret 1 recalled
+        g.run_tick(sim::ship::Input::NONE);
+        let names: Vec<String> = roster(&g).into_iter().map(|p| p.name).collect();
+        assert_eq!(
+            names,
+            ["You", "Duelist", "Turret 2", "Turret 3", "Turret 4"]
+        );
+    }
 }

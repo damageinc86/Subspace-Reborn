@@ -127,6 +127,7 @@ dependencies = [
 name = "client"
 version = "0.0.21"
 dependencies = [
+ "bots",
  "chrono",
  "gilrs",
  "image 0.25.10",

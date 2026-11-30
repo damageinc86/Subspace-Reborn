@@ -488,6 +488,26 @@ pub fn draw_greens(game: &Game, art: &Art, tex: &[Texture2D], cam: (f32, f32)) {
 
 /// Greens for the radar: their centres with the prize colour
 /// (`colors.bm2` row 23, cycling with the tick, as the reference).
+/// Other ships the radar shows: (player id, pixel position, same team).
+/// Cloaked enemies never show; stealthed ones only with X-radar.
+pub fn ship_marks(game: &Game) -> Vec<(u16, (i64, i64), bool)> {
+    let me = game.player();
+    let xradar = me.ship.status & sim::ship::flags::XRADAR != 0;
+    game.world
+        .players
+        .iter()
+        .filter(|p| p.id != me.id && p.in_game && !p.left && !p.is_dead())
+        .filter_map(|p| {
+            let team = p.frequency == me.frequency;
+            let st = p.ship.status;
+            let hidden = !team
+                && (st & sim::ship::flags::CLOAK != 0
+                    || (st & sim::ship::flags::STEALTH != 0 && !xradar));
+            (!hidden).then_some((p.id, (p.ship.x / 1000, p.ship.y / 1000), team))
+        })
+        .collect()
+}
+
 pub fn radar_marks(game: &Game, art: &Art) -> Vec<((i64, i64), Color)> {
     let colours = &art.effect(Effect::Colors).image;
     let width = colours.width.max(1) as u64;
@@ -524,6 +544,15 @@ pub fn radar_marks(game: &Game, art: &Art) -> Vec<((i64, i64), Color)> {
                 ));
             }
         }
+    }
+    // Other ships: your team yellow, enemies blue (as decoys show).
+    for (_, at, team) in ship_marks(game) {
+        let c = if team {
+            Color::from_rgba(255, 255, 57, 255)
+        } else {
+            Color::from_rgba(82, 82, 214, 255)
+        };
+        marks.push((at, c));
     }
     // Your portal, light blue.
     if let Some((x, y)) = me.ship.portal {
@@ -787,6 +816,22 @@ fn bomb_icon(s: &sim::ship::Ship) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn other_ships_on_radar() {
+        use sim::ship::flags;
+        let mut g = crate::game::Game::new(sim::map::TileMap::empty());
+        let mate = g.world.add_player(sim::settings::ShipKind::Warbird, 0);
+        let foe = g.world.add_player(sim::settings::ShipKind::Warbird, 1);
+        let sneak = g.world.add_player(sim::settings::ShipKind::Warbird, 1);
+        g.run_tick(sim::ship::Input::NONE);
+        g.world.players[sneak as usize].ship.status |= flags::STEALTH;
+        let marks = super::ship_marks(&g);
+        let ids: Vec<(u16, bool)> = marks.iter().map(|m| (m.0, m.2)).collect();
+        assert_eq!(ids, [(mate, true), (foe, false)]);
+        g.player_mut().ship.status |= flags::XRADAR;
+        assert_eq!(super::ship_marks(&g).len(), 3);
+    }
+
     use super::*;
     use sim::weapon::{BombWeapon, BulletWeapon};
 
