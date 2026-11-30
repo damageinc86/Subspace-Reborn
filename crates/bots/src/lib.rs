@@ -4,3 +4,4 @@
 //! Rules for this crate (as for `sim`): no dependencies but `sim`, no
 //! floating point, deterministic (the same world and seeds give the same
 //! fight, tick for tick).
+pub mod maths;
