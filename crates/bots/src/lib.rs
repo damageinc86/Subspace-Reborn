@@ -12,3 +12,4 @@ pub mod brain;
 pub mod skill;
 pub mod steer;
 pub mod tree;
+pub mod behaviours;

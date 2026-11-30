@@ -1,8 +1,69 @@
 //! One bot's brain: its tree, its memory and its dice.
 
+use crate::behaviours::Behaviour;
 use crate::path::Pathfinder;
 use crate::reach::Reach;
+use crate::skill::Skill;
+use crate::steer::{steer, Wish};
+use crate::tree::{Blackboard, Ctx, Node};
 use sim::map::TileMap;
+use sim::rng::VieRng;
+use sim::ship::Input;
+use sim::world::World;
+
+/// One bot's brain.
+pub struct Brain {
+    pub behaviour: Option<Behaviour>,
+    pub skill: Skill,
+    tree: Node,
+    pub bb: Blackboard,
+    rng: VieRng,
+}
+
+impl Brain {
+    /// A brain running a built-in behaviour. `seed` makes its dice repeat.
+    pub fn new(behaviour: Behaviour, skill: Skill, seed: i32) -> Self {
+        let mut b = Self::with_tree(behaviour.tree(), skill, seed);
+        b.behaviour = Some(behaviour);
+        b
+    }
+
+    /// A brain running any tree (for tests and future custom behaviours).
+    pub fn with_tree(tree: Node, skill: Skill, seed: i32) -> Self {
+        Self {
+            behaviour: None,
+            skill,
+            tree,
+            bb: Blackboard::default(),
+            rng: VieRng::new(seed),
+        }
+    }
+
+    /// Decide this tick's keys for player `me`. Nothing while the ship is
+    /// dead, gone or not on the map.
+    pub fn think(&mut self, world: &World, me: u16, cache: &mut MapCache) -> Input {
+        let Some(p) = world.players.get(me as usize) else {
+            return Input::NONE;
+        };
+        if p.left || !p.in_game || p.is_dead() {
+            return Input::NONE;
+        }
+        for t in self.bb.timers.iter_mut() {
+            *t = t.saturating_sub(1);
+        }
+        self.bb.wish = Wish::default();
+        let mut ctx = Ctx {
+            world,
+            me,
+            bb: &mut self.bb,
+            rng: &mut self.rng,
+            skill: self.skill,
+            cache,
+        };
+        self.tree.run(&mut ctx);
+        steer(&p.ship, &world.ships[p.kind.index()], &self.bb.wish)
+    }
+}
 
 /// Map knowledge shared by every bot in an arena: reach and a path finder
 /// per ship radius, built when first needed.
@@ -29,5 +90,70 @@ impl MapCache {
         };
         let e = &mut self.entries[i];
         (&e.1, &mut e.2)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::skill::Skill;
+    use crate::tree::{leaf, Ctx, Status};
+    use sim::settings::ShipKind;
+    use sim::ship::Input;
+    use sim::world::World;
+
+    fn repel_on_tick_5(c: &mut Ctx) -> Status {
+        if c.world.tick == 5 {
+            c.bb.wish.press.repel = true;
+        }
+        Status::Success
+    }
+
+    fn always_fire(c: &mut Ctx) -> Status {
+        c.bb.wish.fire_bullet = true;
+        Status::Success
+    }
+
+    fn world() -> World {
+        let mut w = World::new(TileMap::empty());
+        w.add_player(ShipKind::Warbird, 0);
+        w.step(&[Input::NONE]);
+        w
+    }
+
+    #[test]
+    fn press_lasts_one_tick() {
+        let mut w = world();
+        let mut b = Brain::with_tree(leaf(repel_on_tick_5), Skill::Normal, 1);
+        let mut cache = MapCache::new();
+        while w.tick < 7 {
+            let i = b.think(&w, 0, &mut cache);
+            assert_eq!(i.repel, w.tick == 5, "tick {}", w.tick);
+            w.step(&[i]);
+        }
+    }
+
+    #[test]
+    fn dead_bot_thinks_nothing() {
+        let mut w = world();
+        let mut b = Brain::with_tree(leaf(always_fire), Skill::Normal, 1);
+        let mut cache = MapCache::new();
+        assert!(b.think(&w, 0, &mut cache).bullet);
+        w.players[0].enter_delay = 50;
+        assert_eq!(b.think(&w, 0, &mut cache), Input::NONE);
+        w.players[0].enter_delay = 0;
+        w.remove_player(0);
+        assert_eq!(b.think(&w, 0, &mut cache), Input::NONE);
+        assert_eq!(b.think(&w, 9, &mut cache), Input::NONE);
+    }
+
+    #[test]
+    fn timers_count_down() {
+        let w = world();
+        let mut b = Brain::with_tree(leaf(always_fire), Skill::Normal, 1);
+        b.bb.set_timer(crate::tree::Timer::Defense, 3);
+        let mut cache = MapCache::new();
+        b.think(&w, 0, &mut cache);
+        assert_eq!(b.bb.timer(crate::tree::Timer::Defense), 2);
     }
 }
