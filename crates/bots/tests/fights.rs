@@ -50,7 +50,16 @@ fn same_seed_same_fight() {
                 out.push(
                     w.players
                         .iter()
-                        .map(|p| (p.ship.x, p.ship.y, p.ship.vx, p.ship.vy, p.ship.rotation, p.ship.energy))
+                        .map(|p| {
+                            (
+                                p.ship.x,
+                                p.ship.y,
+                                p.ship.vx,
+                                p.ship.vy,
+                                p.ship.rotation,
+                                p.ship.energy,
+                            )
+                        })
                         .collect::<Vec<_>>(),
                 );
             }
@@ -69,7 +78,10 @@ fn two_v_two_has_kills_and_respawns() {
         skill: Skill::Normal,
         behaviour: Behaviour::PubFighter,
     };
-    let set = BotSet { name: "2v2".into(), bots: vec![bot("A1", 1), bot("A2", 1), bot("B1", 2), bot("B2", 2)] };
+    let set = BotSet {
+        name: "2v2".into(),
+        bots: vec![bot("A1", 1), bot("A2", 1), bot("B1", 2), bot("B2", 2)],
+    };
     let mut w = arena(5);
     // The human watches from far away in spectator-like idleness: put him
     // out of the way by removing him (bots fight each other only).
@@ -93,11 +105,16 @@ fn two_v_two_has_kills_and_respawns() {
         }
     }
     // The human's slot was freed, so the bots are players 0-3.
-    let bots: Vec<usize> = (0..w.players.len()).filter(|&i| r.name_of(i as u16).is_some()).collect();
+    let bots: Vec<usize> = (0..w.players.len())
+        .filter(|&i| r.name_of(i as u16).is_some())
+        .collect();
     assert_eq!(bots.len(), 4);
     println!("kills: {kills}, died: {died:?}, back: {back:?}");
     assert!(kills >= 4, "only {kills} kills in 3 minutes");
-    assert!(bots.iter().all(|&i| back[i]), "every bot should die and come back: {back:?}");
+    assert!(
+        bots.iter().all(|&i| back[i]),
+        "every bot should die and come back: {back:?}"
+    );
 }
 
 #[test]
@@ -112,7 +129,10 @@ fn thirty_two_bots_timing() {
             behaviour: Behaviour::ALL[i % 2],
         })
         .collect();
-    let set = BotSet { name: "32".into(), bots };
+    let set = BotSet {
+        name: "32".into(),
+        bots,
+    };
     let mut w = arena(9);
     let mut r = runner_with(&set, 9);
     // Warm up: bots appear, map knowledge gets built.
@@ -133,5 +153,8 @@ fn thirty_two_bots_timing() {
     }
     let per_tick = spent / 1000;
     println!("32 bots: {per_tick:?} per tick");
-    assert!(per_tick.as_micros() < 2000, "{per_tick:?} per tick is over the 2 ms budget");
+    assert!(
+        per_tick.as_micros() < 2000,
+        "{per_tick:?} per tick is over the 2 ms budget"
+    );
 }

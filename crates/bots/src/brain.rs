@@ -84,7 +84,11 @@ impl MapCache {
         let i = match self.entries.iter().position(|e| e.0 == radius_px) {
             Some(i) => i,
             None => {
-                self.entries.push((radius_px, Reach::build(map, radius_px), Pathfinder::new(radius_px)));
+                self.entries.push((
+                    radius_px,
+                    Reach::build(map, radius_px),
+                    Pathfinder::new(radius_px),
+                ));
                 self.entries.len() - 1
             }
         };

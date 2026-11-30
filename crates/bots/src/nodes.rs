@@ -69,10 +69,16 @@ fn to_px(p: (i64, i64)) -> (i64, i64) {
 /// A tile near position `p` (position units) that a ship of this reach
 /// fits on, trying the four tile corners around it.
 fn fitting_tile(reach: &Reach, p: (i64, i64)) -> Option<(u16, u16)> {
-    let (tx, ty) = (p.0.div_euclid(UNITS_PER_TILE), p.1.div_euclid(UNITS_PER_TILE));
+    let (tx, ty) = (
+        p.0.div_euclid(UNITS_PER_TILE),
+        p.1.div_euclid(UNITS_PER_TILE),
+    );
     for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1), (-1, 0), (0, -1)] {
         let (x, y) = (tx + dx, ty + dy);
-        if (0..1024).contains(&x) && (0..1024).contains(&y) && reach.area(x as u16, y as u16).is_some() {
+        if (0..1024).contains(&x)
+            && (0..1024).contains(&y)
+            && reach.area(x as u16, y as u16).is_some()
+        {
             return Some((x as u16, y as u16));
         }
     }
@@ -234,7 +240,9 @@ fn weapon_damage(c: &Ctx, kind: &WeaponKind) -> u32 {
         WeaponKind::Bullet(b) | WeaponKind::BouncingBullet(b) => {
             a.bullet_damage_level as i64 + a.bullet_damage_upgrade as i64 * b.level as i64
         }
-        WeaponKind::Bomb(_) | WeaponKind::ProximityBomb(_) | WeaponKind::Thor(_) => a.bomb_damage_level as i64,
+        WeaponKind::Bomb(_) | WeaponKind::ProximityBomb(_) | WeaponKind::Thor(_) => {
+            a.bomb_damage_level as i64
+        }
         WeaponKind::Burst { .. } => a.burst_damage_level as i64,
         _ => 0,
     };
@@ -260,7 +268,11 @@ pub fn danger(c: &mut Ctx) -> Status {
         let (rx, ry) = ((w.x - mx) as i128, (w.y - my) as i128);
         let (vx, vy) = ((w.vx - mvx) as i128, (w.vy - mvy) as i128);
         let vv = vx * vx + vy * vy;
-        let t = if vv == 0 { 0 } else { (-(rx * vx + ry * vy) * 1).clamp(0, horizon * vv) / vv };
+        let t = if vv == 0 {
+            0
+        } else {
+            (-(rx * vx + ry * vy)).clamp(0, horizon * vv) / vv
+        };
         let (cx, cy) = (rx + vx * t, ry + vy * t);
         if cx * cx + cy * cy <= reach {
             total = total.saturating_add(dmg);
@@ -292,14 +304,21 @@ fn path_to(c: &mut Ctx, goal: (i64, i64)) -> Status {
         return Failure;
     }
     let moved = match c.bb.path_goal {
-        Some(g) => (g.0 as i64 - to.0 as i64).abs().max((g.1 as i64 - to.1 as i64).abs()) > 3,
+        Some(g) => {
+            (g.0 as i64 - to.0 as i64)
+                .abs()
+                .max((g.1 as i64 - to.1 as i64).abs())
+                > 3
+        }
         None => true,
     };
     let stale = tick.wrapping_sub(c.bb.path_tick) >= REPLAN_TICKS;
     if (c.bb.path.is_empty() || moved || stale) && c.cache.searches < SEARCHES_PER_TICK {
         c.cache.searches += 1;
         let (reach, finder) = c.cache.for_radius(&c.world.map, radius);
-        c.bb.path = finder.find(&c.world.map, reach, from, to).unwrap_or_default();
+        c.bb.path = finder
+            .find(&c.world.map, reach, from, to)
+            .unwrap_or_default();
         c.bb.path_goal = Some(to);
         c.bb.path_tick = tick;
     }
@@ -349,7 +368,10 @@ pub fn hover_leash(c: &mut Ctx) -> Status {
     }
     let side = c.bb.timer(Timer::Spare3) as i64 - 1;
     let dir = direction_to(dx, dy) + side * FULL_TURN / 16;
-    let (ox, oy) = scaled(((dir.rem_euclid(FULL_TURN)) / 1000) as u32, LEASH_TILES * 16);
+    let (ox, oy) = scaled(
+        ((dir.rem_euclid(FULL_TURN)) / 1000) as u32,
+        LEASH_TILES * 16,
+    );
     c.bb.wish.move_to = Some((tp.0 + ox * UNITS_PER_PIXEL, tp.1 + oy * UNITS_PER_PIXEL));
     Success
 }
@@ -388,7 +410,10 @@ pub fn dodge_line_of_fire(c: &mut Ctx) -> Status {
     // Move sideways (away from the line) and back.
     let s = if side >= 0 { 1 } else { -1 };
     let (px, py) = (-heading.1 * s, heading.0 * s);
-    let to = (p.ship.x + (px + heading.0) * 10 * 16, p.ship.y + (py + heading.1) * 10 * 16);
+    let to = (
+        p.ship.x + (px + heading.0) * 10 * 16,
+        p.ship.y + (py + heading.1) * 10 * 16,
+    );
     c.bb.dodge_to = Some(to);
     c.bb.wish.move_to = Some(to);
     Success
@@ -460,7 +485,9 @@ pub fn roam(c: &mut Ctx) -> Status {
             }
         }
     }
-    let Some(g) = c.bb.roam_to else { return Failure };
+    let Some(g) = c.bb.roam_to else {
+        return Failure;
+    };
     path_to(c, g)
 }
 
@@ -522,7 +549,10 @@ fn shot_hits(c: &Ctx, speed: i64, life: i64) -> bool {
     if cx.abs() > box_ || cy.abs() > box_ {
         return false;
     }
-    let hit = (t.ship.x + t.ship.vx * tt as i64, t.ship.y + t.ship.vy * tt as i64);
+    let hit = (
+        t.ship.x + t.ship.vx * tt as i64,
+        t.ship.y + t.ship.vy * tt as i64,
+    );
     line_clear(&c.world.map, to_px(pos(p)), to_px(hit))
 }
 
@@ -665,10 +695,22 @@ mod tests {
 
     impl Bot {
         fn new(skill: Skill) -> Self {
-            Bot { bb: Blackboard::default(), rng: VieRng::new(5), cache: MapCache::new(), skill }
+            Bot {
+                bb: Blackboard::default(),
+                rng: VieRng::new(5),
+                cache: MapCache::new(),
+                skill,
+            }
         }
         fn run(&mut self, w: &World, me: u16, f: fn(&mut Ctx) -> Status) -> Status {
-            let mut ctx = Ctx { world: w, me, bb: &mut self.bb, rng: &mut self.rng, skill: self.skill, cache: &mut self.cache };
+            let mut ctx = Ctx {
+                world: w,
+                me,
+                bb: &mut self.bb,
+                rng: &mut self.rng,
+                skill: self.skill,
+                cache: &mut self.cache,
+            };
             f(&mut ctx)
         }
     }
@@ -694,7 +736,10 @@ mod tests {
         let mut b = targeting(Skill::Hard);
         assert_eq!(b.run(&w, 0, compute_aim), Status::Success);
         let (_, ay) = b.bb.aim.unwrap();
-        assert!(ay > 8000 * UNITS_PER_PIXEL + 10 * UNITS_PER_PIXEL, "aim should lead downward: {ay}");
+        assert!(
+            ay > 8000 * UNITS_PER_PIXEL + 10 * UNITS_PER_PIXEL,
+            "aim should lead downward: {ay}"
+        );
     }
 
     #[test]
@@ -791,7 +836,10 @@ mod tests {
     fn danger_counts_bullets_heading_at_us() {
         let mut w = duel(10_000, (8200, 8000));
         w.players[1].ship.rotation = 30_000; // enemy faces us
-        let fire = Input { bullet: true, ..Input::NONE };
+        let fire = Input {
+            bullet: true,
+            ..Input::NONE
+        };
         w.step(&[Input::NONE, fire]);
         let mut b = Bot::new(Skill::Normal);
         assert_eq!(b.run(&w, 0, danger), Status::Failure);

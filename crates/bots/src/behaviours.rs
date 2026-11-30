@@ -64,7 +64,12 @@ fn pub_fighter() -> Node {
     sel(vec![
         // Defence first: repel, or warp to our portal when we can't.
         seq(vec![leaf(danger), leaf(use_repel)]),
-        seq(vec![leaf(danger), not(leaf(has_repel)), leaf(portal_laid), leaf(warp_out)]),
+        seq(vec![
+            leaf(danger),
+            not(leaf(has_repel)),
+            leaf(portal_laid),
+            leaf(warp_out),
+        ]),
         seq(vec![
             leaf(pick_nearest_enemy),
             ok(leaf(multifire_by_range)),
@@ -76,8 +81,16 @@ fn pub_fighter() -> Node {
                     leaf(compute_aim),
                     par(vec![
                         seq(vec![leaf(hover_leash), leaf(face_aim)]),
-                        ok(seq(vec![leaf(near_wall), leaf(target_near_15), leaf(use_burst)])),
-                        ok(seq(vec![leaf(energy_above_65), leaf(target_near_10), leaf(fire_bomb_if_hits)])),
+                        ok(seq(vec![
+                            leaf(near_wall),
+                            leaf(target_near_15),
+                            leaf(use_burst),
+                        ])),
+                        ok(seq(vec![
+                            leaf(energy_above_65),
+                            leaf(target_near_10),
+                            leaf(fire_bomb_if_hits),
+                        ])),
                         ok(seq(vec![leaf(energy_above_30), leaf(fire_bullet_if_hits)])),
                     ]),
                 ]),
@@ -109,7 +122,10 @@ fn duelist() -> Node {
                         leaf(hover_leash),
                     ]),
                     ok(seq(vec![leaf(energy_above_90), leaf(fire_bullet_if_hits)])),
-                    ok(sel(vec![seq(vec![not(leaf(energy_above_65)), leaf(face_sideways)]), leaf(face_aim)])),
+                    ok(sel(vec![
+                        seq(vec![not(leaf(energy_above_65)), leaf(face_sideways)]),
+                        leaf(face_aim),
+                    ])),
                 ]),
             ]),
         ]),
@@ -145,7 +161,13 @@ mod tests {
 
     /// Step `w` for `ticks`, player 0 driven by `brain`, everyone else by
     /// `others`. Returns player 0's position every tick.
-    fn run(w: &mut World, brain: &mut Brain, cache: &mut MapCache, ticks: u32, others: Input) -> Vec<(i64, i64)> {
+    fn run(
+        w: &mut World,
+        brain: &mut Brain,
+        cache: &mut MapCache,
+        ticks: u32,
+        others: Input,
+    ) -> Vec<(i64, i64)> {
         let mut trail = Vec::new();
         for _ in 0..ticks {
             cache.searches = 0;
@@ -172,10 +194,18 @@ mod tests {
         let start = pos(&w, 0);
         let mut b = Brain::new(Behaviour::Turret, Skill::Normal, 1);
         let mut cache = MapCache::new();
-        let circle = Input { forward: true, right: true, ..Input::NONE };
+        let circle = Input {
+            forward: true,
+            right: true,
+            ..Input::NONE
+        };
         let trail = run(&mut w, &mut b, &mut cache, 600, circle);
         for p in trail {
-            assert!(dist(p, start) <= UNITS_PER_TILE, "turret drifted {} px", dist(p, start) / UNITS_PER_PIXEL);
+            assert!(
+                dist(p, start) <= UNITS_PER_TILE,
+                "turret drifted {} px",
+                dist(p, start) / UNITS_PER_PIXEL
+            );
         }
     }
 
@@ -197,7 +227,10 @@ mod tests {
         let mut cache = MapCache::new();
         run(&mut w, &mut b, &mut cache, 500, Input::NONE);
         let picked = w.greens.list.is_empty();
-        assert!(picked || dist(pos(&w, 0), g) < before / 2, "should close in on the green");
+        assert!(
+            picked || dist(pos(&w, 0), g) < before / 2,
+            "should close in on the green"
+        );
     }
 
     #[test]
@@ -257,7 +290,12 @@ mod tests {
                 let mut w = world_with(&[(0, (8000, 8000)), (1, (8300, 8100))]);
                 w.change_ship(0, kind);
                 let mut b = Brain::new(behaviour, Skill::Hard, 3);
-                let wiggle = Input { forward: true, left: true, bullet: true, ..Input::NONE };
+                let wiggle = Input {
+                    forward: true,
+                    left: true,
+                    bullet: true,
+                    ..Input::NONE
+                };
                 run(&mut w, &mut b, &mut cache, 500, wiggle);
             }
         }

@@ -59,7 +59,9 @@ impl Runner {
         let tick = world.tick;
 
         // Players we run whose lineup entry is gone (a new set was loaded).
-        let ours: Vec<u16> = (0..self.brains.len() as u16).filter(|&id| self.brains[id as usize].is_some()).collect();
+        let ours: Vec<u16> = (0..self.brains.len() as u16)
+            .filter(|&id| self.brains[id as usize].is_some())
+            .collect();
         for id in ours {
             if self.lineup.bot_of(id).is_none() {
                 self.leave(world, id);
@@ -68,7 +70,9 @@ impl Runner {
 
         // Changes to bots in play.
         for i in 0..self.lineup.bots.len() {
-            let State::InPlay { id, freq, .. } = self.lineup.bots[i].state else { continue };
+            let State::InPlay { id, freq, .. } = self.lineup.bots[i].state else {
+                continue;
+            };
             let spec = self.lineup.bots[i].spec.clone();
             if matches!(spec.freq, Freq::Fixed(f) if f != freq) {
                 self.leave(world, id);
@@ -80,13 +84,21 @@ impl Runner {
             }
             let seed = self.seed ^ ((id as i32) << 16) ^ tick as i32;
             let brain = self.brain_mut(id);
-            if brain.as_ref().is_none_or(|b| b.skill != spec.skill || b.behaviour != Some(spec.behaviour)) {
+            if brain
+                .as_ref()
+                .is_none_or(|b| b.skill != spec.skill || b.behaviour != Some(spec.behaviour))
+            {
                 *brain = Some(Brain::new(spec.behaviour, spec.skill, seed));
             }
         }
 
-        let human_freqs: Vec<u16> = humans.iter().filter_map(|&h| world.players.get(h as usize)).map(|p| p.frequency).collect();
-        let max = (world.arena.flags.max_per_team > 0).then_some(world.arena.flags.max_per_team as u16);
+        let human_freqs: Vec<u16> = humans
+            .iter()
+            .filter_map(|&h| world.players.get(h as usize))
+            .map(|p| p.frequency)
+            .collect();
+        let max =
+            (world.arena.flags.max_per_team > 0).then_some(world.arena.flags.max_per_team as u16);
         let (actions, note) = plan(&self.lineup, &human_freqs, max, tick, self.last_entry_tick);
         self.note = note;
         for a in actions {
@@ -125,7 +137,9 @@ impl Runner {
 
     /// The name of the bot playing as player `id`.
     pub fn name_of(&self, id: u16) -> Option<&str> {
-        self.lineup.bot_of(id).map(|i| self.lineup.bots[i].spec.name.as_str())
+        self.lineup
+            .bot_of(id)
+            .map(|i| self.lineup.bots[i].spec.name.as_str())
     }
 
     /// Every bot out now, and held until deployed again.
@@ -175,7 +189,10 @@ mod tests {
         assert_eq!(w.players.len(), 9);
         assert_eq!(r.name_of(me), None);
         let names: Vec<&str> = (1..9).map(|id| r.name_of(id).unwrap()).collect();
-        assert_eq!(names, ["Raptor", "Viper", "Hornet", "Ghost", "Brick", "Sting", "Moth", "Lance"]);
+        assert_eq!(
+            names,
+            ["Raptor", "Viper", "Hornet", "Ghost", "Brick", "Sting", "Moth", "Lance"]
+        );
         assert_eq!(w.players[1].kind, ShipKind::Warbird);
         assert_eq!(w.players[1].frequency, 1);
     }
@@ -217,7 +234,9 @@ mod tests {
         r.lineup.load(&builtin_sets()[1]);
         r.lineup.deploy_all = true;
         r.manage(&mut w, &[me]);
-        let alive: Vec<usize> = (1..w.players.len()).filter(|&i| !w.players[i].left).collect();
+        let alive: Vec<usize> = (1..w.players.len())
+            .filter(|&i| !w.players[i].left)
+            .collect();
         assert_eq!(alive.len(), 1);
         assert_eq!(r.name_of(alive[0] as u16), Some("Duelist"));
     }

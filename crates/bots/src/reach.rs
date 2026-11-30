@@ -88,14 +88,22 @@ impl Reach {
 
     /// Whether a ship fits at tile `(x, y)`.
     pub fn fits(&self, x: i32, y: i32) -> bool {
-        x >= 0 && y >= 0 && (x as usize) < N && (y as usize) < N && self.area[y as usize * N + x as usize] != NONE
+        x >= 0
+            && y >= 0
+            && (x as usize) < N
+            && (y as usize) < N
+            && self.area[y as usize * N + x as usize] != NONE
     }
 }
 
 /// The tile one step `(dx, dy)` from `(x, y)` if a ship can make that step.
 fn step(fits: &[bool], x: i32, y: i32, dx: i32, dy: i32) -> Option<usize> {
     let ok = |x: i32, y: i32| {
-        x >= 0 && y >= 0 && (x as usize) < N && (y as usize) < N && fits[y as usize * N + x as usize]
+        x >= 0
+            && y >= 0
+            && (x as usize) < N
+            && (y as usize) < N
+            && fits[y as usize * N + x as usize]
     };
     let (nx, ny) = (x + dx, y + dy);
     if !ok(nx, ny) {
@@ -128,7 +136,12 @@ pub fn ship_line_clear(map: &TileMap, from: (i64, i64), to: (i64, i64), radius_p
         let px = from.0 + dx * k / n;
         let py = from.1 + dy * k / n;
         let t = |a: i64| a.div_euclid(16);
-        let (l, r, top, bot) = (t(px - radius_px), t(px + radius_px), t(py - radius_px), t(py + radius_px));
+        let (l, r, top, bot) = (
+            t(px - radius_px),
+            t(px + radius_px),
+            t(py - radius_px),
+            t(py + radius_px),
+        );
         (top..=bot).all(|ty| (l..=r).all(|tx| !map.is_solid(tx, ty)))
     })
 }

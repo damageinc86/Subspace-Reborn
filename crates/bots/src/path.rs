@@ -121,7 +121,9 @@ impl Pathfinder {
         let mut i = 0;
         while i + 1 < tiles.len() {
             let mut j = i + 1;
-            while j + 1 < tiles.len() && ship_line_clear(map, px(tiles[i]), px(tiles[j + 1]), self.radius_px) {
+            while j + 1 < tiles.len()
+                && ship_line_clear(map, px(tiles[i]), px(tiles[j + 1]), self.radius_px)
+            {
                 j += 1;
             }
             out.push(tiles[j]);
@@ -145,7 +147,12 @@ mod tests {
         for w in path.windows(2) {
             let a = (w[0].0 as i64 * 16, w[0].1 as i64 * 16);
             let b = (w[1].0 as i64 * 16, w[1].1 as i64 * 16);
-            assert!(line_clear(m, a, b), "{:?} -> {:?} crosses a wall", w[0], w[1]);
+            assert!(
+                line_clear(m, a, b),
+                "{:?} -> {:?} crosses a wall",
+                w[0],
+                w[1]
+            );
         }
     }
 
@@ -199,7 +206,10 @@ mod tests {
                 (a.1 < 60) != (c.1 < 60) && a.0.min(c.0) <= x1 && a.0.max(c.0) >= x0
             }) || p.iter().any(|t| t.1 == 60 && t.0 >= x0 && t.0 <= x1)
         };
-        assert!(crosses(&s, 50, 50), "small ship should use the narrow gap: {s:?}");
+        assert!(
+            crosses(&s, 50, 50),
+            "small ship should use the narrow gap: {s:?}"
+        );
         assert!(crosses(&b, 80, 83), "big ship must use the wide gap: {b:?}");
     }
 
@@ -242,6 +252,9 @@ mod tests {
                 near += 1;
             }
         }
-        println!("{near} near paths, {:?} each", start.elapsed() / near.max(1));
+        println!(
+            "{near} near paths, {:?} each",
+            start.elapsed() / near.max(1)
+        );
     }
 }

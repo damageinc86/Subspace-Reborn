@@ -33,7 +33,7 @@ impl Skill {
             Skill::Normal => r % 2001 - 1000,
             Skill::Hard => {
                 let e = r % 1001;
-                if rng.next() % 2 == 0 {
+                if rng.next().is_multiple_of(2) {
                     e
                 } else {
                     -e
@@ -66,7 +66,9 @@ impl Skill {
 
     /// Read a skill name, any letter case.
     pub fn parse(s: &str) -> Option<Skill> {
-        Skill::ALL.into_iter().find(|k| k.name().eq_ignore_ascii_case(s.trim()))
+        Skill::ALL
+            .into_iter()
+            .find(|k| k.name().eq_ignore_ascii_case(s.trim()))
     }
 }
 
@@ -101,7 +103,10 @@ mod tests {
             let h = Skill::Hard.aim_error(&mut rng).abs();
             assert!(h <= 1000);
         }
-        assert!(lo < -2500 && hi > 2500, "easy errors should spread: {lo}..{hi}");
+        assert!(
+            lo < -2500 && hi > 2500,
+            "easy errors should spread: {lo}..{hi}"
+        );
     }
 
     #[test]

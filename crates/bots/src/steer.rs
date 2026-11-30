@@ -35,7 +35,9 @@ pub struct Wish {
 pub fn steer(ship: &Ship, settings: &ShipSettings, wish: &Wish) -> Input {
     let mut input = Input::NONE;
     let toward = wish.move_to.map(|(x, y)| (x - ship.x, y - ship.y));
-    let face = wish.face.or_else(|| toward.map(|(dx, dy)| direction_to(dx, dy)));
+    let face = wish
+        .face
+        .or_else(|| toward.map(|(dx, dy)| direction_to(dx, dy)));
     if let Some(face) = face {
         // Turn unless within half a tick's turn (stops shaking back and forth).
         let half = (ship.rotation_rate as i64 / 2).max(1);
@@ -45,7 +47,8 @@ pub fn steer(ship: &Ship, settings: &ShipSettings, wish: &Wish) -> Input {
     }
     if let Some((dx, dy)) = toward {
         let radius = settings.radius_pixels().max(1) * sim::UNITS_PER_PIXEL;
-        let far = (dx as i128 * dx as i128 + dy as i128 * dy as i128) > (radius as i128 * radius as i128);
+        let far =
+            (dx as i128 * dx as i128 + dy as i128 * dy as i128) > (radius as i128 * radius as i128);
         if wish.away {
             input.backward = true;
         } else if far {
@@ -59,7 +62,8 @@ pub fn steer(ship: &Ship, settings: &ShipSettings, wish: &Wish) -> Input {
     }
     // Afterburner only with energy to spare (a quarter or more), so a bot
     // never drains itself to nothing by burning.
-    input.afterburner = wish.afterburner && (input.forward || input.backward) && ship.energy > ship.max_energy / 4;
+    input.afterburner =
+        wish.afterburner && (input.forward || input.backward) && ship.energy > ship.max_energy / 4;
     input.bullet = wish.fire_bullet;
     input.bomb = wish.fire_bomb;
     let p = wish.press;
@@ -89,14 +93,35 @@ mod tests {
     #[test]
     fn steer_turns_shortest_way() {
         let (sh, s) = ship(39_000);
-        let i = steer(&sh, &s, &Wish { face: Some(1_000), ..Default::default() });
+        let i = steer(
+            &sh,
+            &s,
+            &Wish {
+                face: Some(1_000),
+                ..Default::default()
+            },
+        );
         assert!(i.right && !i.left);
         let (sh, s) = ship(1_000);
-        let i = steer(&sh, &s, &Wish { face: Some(39_000), ..Default::default() });
+        let i = steer(
+            &sh,
+            &s,
+            &Wish {
+                face: Some(39_000),
+                ..Default::default()
+            },
+        );
         assert!(i.left && !i.right);
         // Already facing it: no turn.
         let (sh, s) = ship(10_000);
-        let i = steer(&sh, &s, &Wish { face: Some(10_050), ..Default::default() });
+        let i = steer(
+            &sh,
+            &s,
+            &Wish {
+                face: Some(10_050),
+                ..Default::default()
+            },
+        );
         assert!(!i.left && !i.right);
     }
 
@@ -104,10 +129,26 @@ mod tests {
     fn steer_thrusts_toward_point_ahead() {
         let (sh, s) = ship(10_000); // facing right
         let ahead = (sh.x + 300 * UNITS_PER_PIXEL, sh.y);
-        let i = steer(&sh, &s, &Wish { move_to: Some(ahead), face: Some(10_000), ..Default::default() });
+        let i = steer(
+            &sh,
+            &s,
+            &Wish {
+                move_to: Some(ahead),
+                face: Some(10_000),
+                ..Default::default()
+            },
+        );
         assert!(i.forward && !i.backward);
         let behind = (sh.x - 300 * UNITS_PER_PIXEL, sh.y);
-        let i = steer(&sh, &s, &Wish { move_to: Some(behind), face: Some(10_000), ..Default::default() });
+        let i = steer(
+            &sh,
+            &s,
+            &Wish {
+                move_to: Some(behind),
+                face: Some(10_000),
+                ..Default::default()
+            },
+        );
         assert!(i.backward && !i.forward);
     }
 
@@ -115,7 +156,16 @@ mod tests {
     fn backs_off_when_away() {
         let (sh, s) = ship(10_000);
         let ahead = (sh.x + 300 * UNITS_PER_PIXEL, sh.y);
-        let i = steer(&sh, &s, &Wish { move_to: Some(ahead), away: true, face: Some(10_000), ..Default::default() });
+        let i = steer(
+            &sh,
+            &s,
+            &Wish {
+                move_to: Some(ahead),
+                away: true,
+                face: Some(10_000),
+                ..Default::default()
+            },
+        );
         assert!(i.backward && !i.forward);
     }
 
@@ -123,7 +173,11 @@ mod tests {
     fn steer_no_afterburner_when_low_energy() {
         let (mut sh, s) = ship(10_000);
         let ahead = (sh.x + 300 * UNITS_PER_PIXEL, sh.y);
-        let w = Wish { move_to: Some(ahead), afterburner: true, ..Default::default() };
+        let w = Wish {
+            move_to: Some(ahead),
+            afterburner: true,
+            ..Default::default()
+        };
         assert!(steer(&sh, &s, &w).afterburner);
         sh.energy = sh.max_energy / 5;
         assert!(!steer(&sh, &s, &w).afterburner);
@@ -135,7 +189,11 @@ mod tests {
         let w = Wish {
             fire_bullet: true,
             fire_bomb: true,
-            press: Press { repel: true, warp: true, ..Default::default() },
+            press: Press {
+                repel: true,
+                warp: true,
+                ..Default::default()
+            },
             ..Default::default()
         };
         let i = steer(&sh, &s, &w);

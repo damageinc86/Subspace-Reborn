@@ -27,7 +27,10 @@ impl Freq {
         if s.eq_ignore_ascii_case("auto") {
             return Some(Freq::Auto);
         }
-        s.parse::<u16>().ok().filter(|f| *f <= 9999).map(Freq::Fixed)
+        s.parse::<u16>()
+            .ok()
+            .filter(|f| *f <= 9999)
+            .map(Freq::Fixed)
     }
 
     pub fn text(self) -> String {
@@ -73,7 +76,9 @@ pub fn parse_ship(s: &str) -> Option<ShipKind> {
     if let Ok(n) = s.parse::<usize>() {
         return (1..=8).contains(&n).then(|| SHIPS[n - 1]);
     }
-    SHIPS.into_iter().find(|k| k.section_name().eq_ignore_ascii_case(s))
+    SHIPS
+        .into_iter()
+        .find(|k| k.section_name().eq_ignore_ascii_case(s))
 }
 
 /// Cut a name to [`MAX_NAME`] letters.
@@ -84,7 +89,10 @@ pub fn cut_name(s: &str) -> String {
 /// Read a set file. Bad lines are skipped, each with a message
 /// ("Line N: ...").
 pub fn parse_set(text: &str) -> (BotSet, Vec<String>) {
-    let mut set = BotSet { name: String::new(), bots: Vec::new() };
+    let mut set = BotSet {
+        name: String::new(),
+        bots: Vec::new(),
+    };
     let mut msgs = Vec::new();
     for (i, raw) in text.lines().enumerate() {
         let n = i + 1;
@@ -121,19 +129,33 @@ fn parse_bot(value: &str) -> Result<(BotSpec, Option<String>), String> {
         f.pop();
     }
     if f.len() != 5 {
-        return Err(format!("a bot needs name, ship, freq, skill, behaviour; got: {value}"));
+        return Err(format!(
+            "a bot needs name, ship, freq, skill, behaviour; got: {value}"
+        ));
     }
     if f[0].is_empty() {
         return Err("a bot needs a name".into());
     }
     let ship = parse_ship(f[1]).ok_or_else(|| format!("unknown ship \"{}\"", f[1]))?;
-    let freq = Freq::parse(f[2]).ok_or_else(|| format!("frequency must be a number or auto, not \"{}\"", f[2]))?;
-    let skill = Skill::parse(f[3]).ok_or_else(|| format!("skill must be Easy, Normal or Hard, not \"{}\"", f[3]))?;
-    let behaviour = Behaviour::parse(f[4]).ok_or_else(|| format!("unknown behaviour \"{}\"", f[4]))?;
+    let freq = Freq::parse(f[2])
+        .ok_or_else(|| format!("frequency must be a number or auto, not \"{}\"", f[2]))?;
+    let skill = Skill::parse(f[3])
+        .ok_or_else(|| format!("skill must be Easy, Normal or Hard, not \"{}\"", f[3]))?;
+    let behaviour =
+        Behaviour::parse(f[4]).ok_or_else(|| format!("unknown behaviour \"{}\"", f[4]))?;
     let name = cut_name(f[0]);
     let note = (name.chars().count() < f[0].chars().count())
         .then(|| format!("name cut to {MAX_NAME} letters: {name}"));
-    Ok((BotSpec { name, ship, freq, skill, behaviour }, note))
+    Ok((
+        BotSpec {
+            name,
+            ship,
+            freq,
+            skill,
+            behaviour,
+        },
+        note,
+    ))
 }
 
 /// Write a set in the file format [`parse_set`] reads.
@@ -163,14 +185,25 @@ pub fn bot_line(b: &BotSpec) -> String {
 pub fn file_name(set_name: &str) -> String {
     let words: Vec<String> = set_name
         .split_whitespace()
-        .map(|w| w.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_lowercase())
+        .map(|w| {
+            w.chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .collect::<String>()
+                .to_lowercase()
+        })
         .filter(|w| !w.is_empty())
         .collect();
     format!("{}.txt", words.join("-"))
 }
 
 fn bot(name: &str, ship: ShipKind, freq: Freq, skill: Skill, behaviour: Behaviour) -> BotSpec {
-    BotSpec { name: name.into(), ship, freq, skill, behaviour }
+    BotSpec {
+        name: name.into(),
+        ship,
+        freq,
+        skill,
+        behaviour,
+    }
 }
 
 /// The sets that come with the game.
@@ -193,7 +226,10 @@ pub fn builtin_sets() -> Vec<BotSet> {
                 bot("Lance", Lancaster, Auto, Hard, Duelist),
             ],
         },
-        BotSet { name: "1v1 duelist".into(), bots: vec![bot("Duelist", Warbird, Auto, Hard, Duelist)] },
+        BotSet {
+            name: "1v1 duelist".into(),
+            bots: vec![bot("Duelist", Warbird, Auto, Hard, Duelist)],
+        },
         BotSet {
             name: "Target practice".into(),
             bots: vec![
@@ -235,7 +271,10 @@ mod tests {
         assert_eq!(pub8.bots[6].freq, Freq::Auto);
         assert_eq!(pub8.bots[7].behaviour, Behaviour::Duelist);
         assert_eq!(sets[2].bots.len(), 4);
-        assert!(sets[2].bots.iter().all(|b| b.behaviour == Behaviour::Turret));
+        assert!(sets[2]
+            .bots
+            .iter()
+            .all(|b| b.behaviour == Behaviour::Turret));
     }
 
     #[test]
@@ -256,7 +295,11 @@ mod tests {
         assert_eq!(names, ["Good", "Extra", "Num"]);
         assert_eq!(set.bots[2].ship, ShipKind::Spider);
         assert_eq!(msgs.len(), 4, "{msgs:?}");
-        assert!(msgs[0].starts_with("Line 5:") && msgs[0].contains("Zeppelin"), "{}", msgs[0]);
+        assert!(
+            msgs[0].starts_with("Line 5:") && msgs[0].contains("Zeppelin"),
+            "{}",
+            msgs[0]
+        );
         assert!(msgs[1].starts_with("Line 6:"));
         assert!(msgs[2].starts_with("Line 7:") && msgs[2].contains("many"));
         assert!(msgs[3].starts_with("Line 10:"));

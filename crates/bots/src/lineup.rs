@@ -8,7 +8,11 @@ use crate::set::{BotSet, BotSpec, Freq, MAX_NAME};
 pub enum State {
     Waiting,
     /// In the arena as player `id` on frequency `freq`, since tick `since`.
-    InPlay { id: u16, freq: u16, since: u32 },
+    InPlay {
+        id: u16,
+        freq: u16,
+        since: u32,
+    },
 }
 
 /// One bot of an arena's lineup.
@@ -54,7 +58,9 @@ impl Teams {
 
     pub fn parse(s: &str) -> Option<Teams> {
         let s = s.trim();
-        Teams::ALL.into_iter().find(|t| t.word().eq_ignore_ascii_case(s) || t.name().eq_ignore_ascii_case(s))
+        Teams::ALL
+            .into_iter()
+            .find(|t| t.word().eq_ignore_ascii_case(s) || t.name().eq_ignore_ascii_case(s))
     }
 }
 
@@ -86,7 +92,11 @@ pub struct Dispersal {
 
 impl Default for Dispersal {
     fn default() -> Self {
-        Self { teams: Teams::Even, keep: None, bring_in: BringIn::Every(3) }
+        Self {
+            teams: Teams::Even,
+            keep: None,
+            bring_in: BringIn::Every(3),
+        }
     }
 }
 
@@ -123,13 +133,21 @@ impl Lineup {
     /// Add one bot (waiting), renamed if its name is taken. Returns its index.
     pub fn add(&mut self, mut spec: BotSpec) -> usize {
         spec.name = self.unique_name(&spec.name);
-        self.bots.push(LineupBot { spec, state: State::Waiting, held: false });
+        self.bots.push(LineupBot {
+            spec,
+            state: State::Waiting,
+            held: false,
+        });
         self.bots.len() - 1
     }
 
     /// `name`, or `name 2`, `name 3`... (cut to fit 12 letters) if taken.
     pub fn unique_name(&self, name: &str) -> String {
-        let taken = |n: &str| self.bots.iter().any(|b| b.spec.name.eq_ignore_ascii_case(n));
+        let taken = |n: &str| {
+            self.bots
+                .iter()
+                .any(|b| b.spec.name.eq_ignore_ascii_case(n))
+        };
         if !taken(name) {
             return name.to_string();
         }
@@ -146,23 +164,40 @@ impl Lineup {
     /// The bot whose name is `prefix` or starts with it (any letter case).
     pub fn find(&self, prefix: &str) -> Result<usize, String> {
         let p = prefix.trim().to_lowercase();
-        if let Some(i) = self.bots.iter().position(|b| b.spec.name.to_lowercase() == p) {
+        if let Some(i) = self
+            .bots
+            .iter()
+            .position(|b| b.spec.name.to_lowercase() == p)
+        {
             return Ok(i);
         }
-        let hits: Vec<usize> = (0..self.bots.len()).filter(|&i| self.bots[i].spec.name.to_lowercase().starts_with(&p)).collect();
+        let hits: Vec<usize> = (0..self.bots.len())
+            .filter(|&i| self.bots[i].spec.name.to_lowercase().starts_with(&p))
+            .collect();
         match hits.as_slice() {
             [] => Err(format!("No bot called {}.", prefix.trim())),
             [one] => Ok(*one),
             many => {
-                let names: Vec<&str> = many.iter().map(|&i| self.bots[i].spec.name.as_str()).collect();
-                Err(format!("{} matches {}: type more of the name.", prefix.trim(), names.join(", ")))
+                let names: Vec<&str> = many
+                    .iter()
+                    .map(|&i| self.bots[i].spec.name.as_str())
+                    .collect();
+                Err(format!(
+                    "{} matches {}: type more of the name.",
+                    prefix.trim(),
+                    names.join(", ")
+                ))
             }
         }
     }
 
     /// Bot `bot` entered as player `id` on `freq` at `tick`.
     pub fn entered(&mut self, bot: usize, id: u16, freq: u16, tick: u32) {
-        self.bots[bot].state = State::InPlay { id, freq, since: tick };
+        self.bots[bot].state = State::InPlay {
+            id,
+            freq,
+            since: tick,
+        };
     }
 
     /// Bot `bot` left the arena.
@@ -171,7 +206,10 @@ impl Lineup {
     }
 
     pub fn in_play(&self) -> usize {
-        self.bots.iter().filter(|b| matches!(b.state, State::InPlay { .. })).count()
+        self.bots
+            .iter()
+            .filter(|b| matches!(b.state, State::InPlay { .. }))
+            .count()
     }
 
     pub fn waiting(&self) -> usize {
@@ -180,7 +218,9 @@ impl Lineup {
 
     /// The bot playing as player `id`.
     pub fn bot_of(&self, id: u16) -> Option<usize> {
-        self.bots.iter().position(|b| matches!(b.state, State::InPlay { id: i, .. } if i == id))
+        self.bots
+            .iter()
+            .position(|b| matches!(b.state, State::InPlay { id: i, .. } if i == id))
     }
 }
 
@@ -206,7 +246,11 @@ pub fn plan(
         return (actions, note);
     }
     let in_play = lineup.in_play();
-    let available = lineup.bots.iter().filter(|b| !b.held || matches!(b.state, State::InPlay { .. })).count();
+    let available = lineup
+        .bots
+        .iter()
+        .filter(|b| !b.held || matches!(b.state, State::InPlay { .. }))
+        .count();
     let target = match lineup.dispersal.keep {
         Some(k) => {
             let want = (k as usize).saturating_sub(humans.len());
@@ -296,7 +340,13 @@ mod tests {
     use sim::settings::ShipKind;
 
     fn spec(name: &str, freq: Freq) -> BotSpec {
-        BotSpec { name: name.into(), ship: ShipKind::Warbird, freq, skill: Skill::Normal, behaviour: Behaviour::PubFighter }
+        BotSpec {
+            name: name.into(),
+            ship: ShipKind::Warbird,
+            freq,
+            skill: Skill::Normal,
+            behaviour: Behaviour::PubFighter,
+        }
     }
 
     fn lineup(n: usize, teams: Teams, bring_in: BringIn) -> Lineup {
@@ -306,7 +356,11 @@ mod tests {
         };
         let mut l = Lineup::default();
         l.load(&set);
-        l.dispersal = Dispersal { teams, keep: None, bring_in };
+        l.dispersal = Dispersal {
+            teams,
+            keep: None,
+            bring_in,
+        };
         l
     }
 
@@ -353,7 +407,10 @@ mod tests {
     #[test]
     fn as_set_keeps_fixed() {
         let mut l = lineup(0, Teams::AsSet, BringIn::AllAtOnce);
-        l.add_set(&BotSet { name: "x".into(), bots: vec![spec("A", Freq::Fixed(7)), spec("B", Freq::Auto)] });
+        l.add_set(&BotSet {
+            name: "x".into(),
+            bots: vec![spec("A", Freq::Fixed(7)), spec("B", Freq::Auto)],
+        });
         l.deploy_all = true;
         let (a, _) = plan(&l, &[0], None, 0, 0);
         assert_eq!(apply(&mut l, &a, 0), vec![7, 1]);
@@ -374,7 +431,10 @@ mod tests {
         l.dispersal.keep = Some(12);
         let (a, note) = plan(&l, &[0], None, 0, 0);
         assert_eq!(a.len(), 8);
-        assert_eq!(note.as_deref(), Some("Only 8 bots in the lineup; keeping 12 pilots needs 11."));
+        assert_eq!(
+            note.as_deref(),
+            Some("Only 8 bots in the lineup; keeping 12 pilots needs 11.")
+        );
     }
 
     #[test]
@@ -420,7 +480,10 @@ mod tests {
     #[test]
     fn fixed_freq_kept_whatever_the_rule() {
         let mut l = lineup(0, Teams::One, BringIn::AllAtOnce);
-        l.add_set(&BotSet { name: "x".into(), bots: vec![spec("A", Freq::Fixed(5)), spec("B", Freq::Auto)] });
+        l.add_set(&BotSet {
+            name: "x".into(),
+            bots: vec![spec("A", Freq::Fixed(5)), spec("B", Freq::Auto)],
+        });
         l.deploy_all = true;
         let (a, _) = plan(&l, &[0], None, 0, 0);
         assert_eq!(apply(&mut l, &a, 0), vec![5, 1]);
@@ -441,7 +504,10 @@ mod tests {
     fn find_prefix() {
         let l = lineup(0, Teams::Even, BringIn::AllAtOnce);
         let mut l = l;
-        l.add_set(&BotSet { name: "x".into(), bots: vec![spec("Raptor", Freq::Auto), spec("Viper", Freq::Auto)] });
+        l.add_set(&BotSet {
+            name: "x".into(),
+            bots: vec![spec("Raptor", Freq::Auto), spec("Viper", Freq::Auto)],
+        });
         assert_eq!(l.find("rap"), Ok(0));
         assert_eq!(l.find("VIPER"), Ok(1));
         assert_eq!(l.find("zed"), Err("No bot called zed.".to_string()));
@@ -450,21 +516,39 @@ mod tests {
     #[test]
     fn ambiguous_name_is_reported() {
         let mut l = lineup(0, Teams::Even, BringIn::AllAtOnce);
-        l.add_set(&BotSet { name: "x".into(), bots: vec![spec("Raptor", Freq::Auto), spec("Ranger", Freq::Auto)] });
-        assert_eq!(l.find("ra"), Err("ra matches Raptor, Ranger: type more of the name.".to_string()));
+        l.add_set(&BotSet {
+            name: "x".into(),
+            bots: vec![spec("Raptor", Freq::Auto), spec("Ranger", Freq::Auto)],
+        });
+        assert_eq!(
+            l.find("ra"),
+            Err("ra matches Raptor, Ranger: type more of the name.".to_string())
+        );
         // An exact name wins even if it starts another name.
-        l.add_set(&BotSet { name: "y".into(), bots: vec![spec("Ra", Freq::Auto)] });
+        l.add_set(&BotSet {
+            name: "y".into(),
+            bots: vec![spec("Ra", Freq::Auto)],
+        });
         assert_eq!(l.find("ra"), Ok(2));
     }
 
     #[test]
     fn duplicate_names_get_numbers() {
         let mut l = lineup(0, Teams::Even, BringIn::AllAtOnce);
-        let set = BotSet { name: "x".into(), bots: vec![spec("Raptor", Freq::Auto)] };
+        let set = BotSet {
+            name: "x".into(),
+            bots: vec![spec("Raptor", Freq::Auto)],
+        };
         l.add_set(&set);
         l.add_set(&set);
-        l.add_set(&BotSet { name: "y".into(), bots: vec![spec("Abcdefghijkl", Freq::Auto); 2] });
+        l.add_set(&BotSet {
+            name: "y".into(),
+            bots: vec![spec("Abcdefghijkl", Freq::Auto); 2],
+        });
         let names: Vec<&str> = l.bots.iter().map(|b| b.spec.name.as_str()).collect();
-        assert_eq!(names, ["Raptor", "Raptor 2", "Abcdefghijkl", "Abcdefghij 2"]);
+        assert_eq!(
+            names,
+            ["Raptor", "Raptor 2", "Abcdefghijkl", "Abcdefghij 2"]
+        );
     }
 }

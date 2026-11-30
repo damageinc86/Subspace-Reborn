@@ -242,7 +242,10 @@ mod tests {
         assert_eq!(s, Status::Success);
         assert_eq!(calls, [1, 1, 0]);
         assert_eq!(run(&sel(vec![leaf(no), leaf(no)])).0, Status::Failure);
-        assert_eq!(run(&sel(vec![leaf(no), leaf(wait), leaf(yes)])).1, [0, 1, 1]);
+        assert_eq!(
+            run(&sel(vec![leaf(no), leaf(wait), leaf(yes)])).1,
+            [0, 1, 1]
+        );
     }
 
     #[test]

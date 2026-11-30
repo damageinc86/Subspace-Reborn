@@ -21,7 +21,13 @@ pub enum BotCommand {
     Sets,
     Load(String),
     AddSet(String),
-    Add { count: u8, ship: ShipKind, freq: BotFreq, skill: Level, behaviour: Behaviour },
+    Add {
+        count: u8,
+        ship: ShipKind,
+        freq: BotFreq,
+        skill: Level,
+        behaviour: Behaviour,
+    },
     Remove(String),
     RecallAll,
     DeployAll,
@@ -63,10 +69,15 @@ const ADD_USAGE: &str = "Usage: ?bot add [n] <ship> [freq f] [easy/normal/hard] 
 /// Read a `?bot ...` line.
 pub fn parse(line: &str) -> Result<BotCommand, String> {
     let words: Vec<&str> = line.split_whitespace().collect();
-    if words.first().is_none_or(|w| !w.eq_ignore_ascii_case("?bot")) {
+    if words
+        .first()
+        .is_none_or(|w| !w.eq_ignore_ascii_case("?bot"))
+    {
         return Err("Not a ?bot command.".into());
     }
-    let Some(sub) = words.get(1) else { return Ok(BotCommand::Help) };
+    let Some(sub) = words.get(1) else {
+        return Ok(BotCommand::Help);
+    };
     let rest = &words[2..];
     let joined = rest.join(" ");
     let sub = sub.to_lowercase();
@@ -79,7 +90,11 @@ pub fn parse(line: &str) -> Result<BotCommand, String> {
             if joined.is_empty() {
                 return Err(usage(&format!("{sub} <set>")));
             }
-            Ok(if sub == "load" { BotCommand::Load(joined) } else { BotCommand::AddSet(joined) })
+            Ok(if sub == "load" {
+                BotCommand::Load(joined)
+            } else {
+                BotCommand::AddSet(joined)
+            })
         }
         "add" => parse_add(rest).ok_or_else(|| ADD_USAGE.to_string()),
         "remove" => {
@@ -97,12 +112,18 @@ pub fn parse(line: &str) -> Result<BotCommand, String> {
         }
         "freq" => {
             let (t, v) = split_last(rest, 1).ok_or_else(|| usage("freq <name or all> <number>"))?;
-            let f = v.parse::<u16>().ok().filter(|f| *f <= 9999).ok_or_else(|| usage("freq <name or all> <number>"))?;
+            let f = v
+                .parse::<u16>()
+                .ok()
+                .filter(|f| *f <= 9999)
+                .ok_or_else(|| usage("freq <name or all> <number>"))?;
             Ok(BotCommand::Freq(t, f))
         }
         "skill" => {
-            let (t, v) = split_last(rest, 1).ok_or_else(|| usage("skill <name or all> <easy/normal/hard>"))?;
-            let k = Level::parse(&v).ok_or_else(|| usage("skill <name or all> <easy/normal/hard>"))?;
+            let (t, v) = split_last(rest, 1)
+                .ok_or_else(|| usage("skill <name or all> <easy/normal/hard>"))?;
+            let k =
+                Level::parse(&v).ok_or_else(|| usage("skill <name or all> <easy/normal/hard>"))?;
             Ok(BotCommand::Skill(t, k))
         }
         "do" => {
@@ -117,12 +138,21 @@ pub fn parse(line: &str) -> Result<BotCommand, String> {
         }
         "keep" => match rest {
             [w] if w.eq_ignore_ascii_case("off") => Ok(BotCommand::Keep(None)),
-            [w] => w.parse::<u8>().ok().filter(|n| (1..=32).contains(n)).map(|n| BotCommand::Keep(Some(n))).ok_or_else(|| usage("keep <1-32 or off>")),
+            [w] => w
+                .parse::<u8>()
+                .ok()
+                .filter(|n| (1..=32).contains(n))
+                .map(|n| BotCommand::Keep(Some(n)))
+                .ok_or_else(|| usage("keep <1-32 or off>")),
             _ => Err(usage("keep <1-32 or off>")),
         },
-        "teams" => TeamRule::parse(&joined).map(BotCommand::Teams).ok_or_else(|| usage("teams <even/one/own/set>")),
+        "teams" => TeamRule::parse(&joined)
+            .map(BotCommand::Teams)
+            .ok_or_else(|| usage("teams <even/one/own/set>")),
         "save" => Ok(BotCommand::Save((!joined.is_empty()).then_some(joined))),
-        _ => Err(format!("Unknown ?bot command \"{sub}\". Type ?bot for the list.")),
+        _ => Err(format!(
+            "Unknown ?bot command \"{sub}\". Type ?bot for the list."
+        )),
     }
 }
 
@@ -134,7 +164,11 @@ fn split_last(rest: &[&str], n: usize) -> Option<(Target, String)> {
     }
     let (t, v) = rest.split_at(rest.len() - n);
     let name = t.join(" ");
-    let target = if name.eq_ignore_ascii_case("all") { Target::All } else { Target::Name(name) };
+    let target = if name.eq_ignore_ascii_case("all") {
+        Target::All
+    } else {
+        Target::Name(name)
+    };
     Some((target, v.join(" ")))
 }
 
@@ -161,17 +195,24 @@ fn parse_add(rest: &[&str]) -> Option<BotCommand> {
         } else if let Some(k) = Level::parse(w) {
             skill = k;
             i += 1;
-        } else if let Some(b) = rest.get(i + 1).and_then(|n| Behaviour::parse(&format!("{w} {n}"))) {
+        } else if let Some(b) = rest
+            .get(i + 1)
+            .and_then(|n| Behaviour::parse(&format!("{w} {n}")))
+        {
             behaviour = b;
             i += 2;
-        } else if let Some(b) = Behaviour::parse(w) {
-            behaviour = b;
-            i += 1;
         } else {
-            return None;
+            behaviour = Behaviour::parse(w)?;
+            i += 1;
         }
     }
-    Some(BotCommand::Add { count, ship, freq, skill, behaviour })
+    Some(BotCommand::Add {
+        count,
+        ship,
+        freq,
+        skill,
+        behaviour,
+    })
 }
 
 /// The bots a target names, or a message.
@@ -188,7 +229,10 @@ fn find_set<'a>(library: &'a [BotSet], name: &str) -> Option<&'a BotSet> {
     if let Some(s) = library.iter().find(|s| s.name.to_lowercase() == n) {
         return Some(s);
     }
-    let hits: Vec<&BotSet> = library.iter().filter(|s| s.name.to_lowercase().starts_with(&n)).collect();
+    let hits: Vec<&BotSet> = library
+        .iter()
+        .filter(|s| s.name.to_lowercase().starts_with(&n))
+        .collect();
     (hits.len() == 1).then(|| hits[0])
 }
 
@@ -239,21 +283,44 @@ pub fn apply(cmd: &BotCommand, lineup: &mut Lineup, library: &[BotSet]) -> (Vec<
             };
             if matches!(cmd, BotCommand::Load(_)) {
                 lineup.load(set);
-                one(format!("Loaded {}: {} bots waiting. Type ?bot deploy all to bring them in.", set.name, set.bots.len()))
+                one(format!(
+                    "Loaded {}: {} bots waiting. Type ?bot deploy all to bring them in.",
+                    set.name,
+                    set.bots.len()
+                ))
             } else {
                 lineup.add_set(set);
                 one(format!("Added {} bots from {}.", set.bots.len(), set.name))
             }
         }
-        BotCommand::Add { count, ship, freq, skill, behaviour } => {
+        BotCommand::Add {
+            count,
+            ship,
+            freq,
+            skill,
+            behaviour,
+        } => {
             let mut names = Vec::new();
             for _ in 0..*count {
                 let base = ship.section_name();
-                let name = (1..).map(|k| format!("{base} {k}")).find(|n| lineup.unique_name(n) == *n).expect("free");
-                lineup.add(BotSpec { name: name.clone(), ship: *ship, freq: *freq, skill: *skill, behaviour: *behaviour });
+                let name = (1..)
+                    .map(|k| format!("{base} {k}"))
+                    .find(|n| lineup.unique_name(n) == *n)
+                    .expect("free");
+                lineup.add(BotSpec {
+                    name: name.clone(),
+                    ship: *ship,
+                    freq: *freq,
+                    skill: *skill,
+                    behaviour: *behaviour,
+                });
                 names.push(name);
             }
-            let then = if lineup.deploy_all { "coming in" } else { "waiting; ?bot deploy all brings them in" };
+            let then = if lineup.deploy_all {
+                "coming in"
+            } else {
+                "waiting; ?bot deploy all brings them in"
+            };
             one(format!("Added {} ({then}).", names.join(", ")))
         }
         BotCommand::Remove(n) => match lineup.find(n) {
@@ -277,13 +344,18 @@ pub fn apply(cmd: &BotCommand, lineup: &mut Lineup, library: &[BotSet]) -> (Vec<
         BotCommand::Ship(t, ship) => match targets(lineup, t) {
             Ok(ids) => {
                 ids.iter().for_each(|&i| lineup.bots[i].spec.ship = *ship);
-                one(format!("{} now fly {}.", who(lineup, &ids), ship.section_name()))
+                one(format!(
+                    "{} now fly {}.",
+                    who(lineup, &ids),
+                    ship.section_name()
+                ))
             }
             Err(e) => one(e),
         },
         BotCommand::Freq(t, f) => match targets(lineup, t) {
             Ok(ids) => {
-                ids.iter().for_each(|&i| lineup.bots[i].spec.freq = BotFreq::Fixed(*f));
+                ids.iter()
+                    .for_each(|&i| lineup.bots[i].spec.freq = BotFreq::Fixed(*f));
                 one(format!("{} now on freq {f}.", who(lineup, &ids)))
             }
             Err(e) => one(e),
@@ -314,7 +386,10 @@ pub fn apply(cmd: &BotCommand, lineup: &mut Lineup, library: &[BotSet]) -> (Vec<
             one(format!("Teams: {}.", t.name()))
         }
         BotCommand::Save(None) => (vec!["Saved this arena's lineup.".into()], Effect::SaveZone),
-        BotCommand::Save(Some(n)) => (vec![format!("Saved as set \"{n}\".")], Effect::SaveSet(n.clone())),
+        BotCommand::Save(Some(n)) => (
+            vec![format!("Saved as set \"{n}\".")],
+            Effect::SaveSet(n.clone()),
+        ),
     }
 }
 
@@ -358,27 +433,60 @@ mod tests {
             ("?bot list", List),
             ("?bot sets", Sets),
             ("?bot load svs pub (8)", Load("svs pub (8)".into())),
-            ("?bot addset Target practice", AddSet("Target practice".into())),
+            (
+                "?bot addset Target practice",
+                AddSet("Target practice".into()),
+            ),
             (
                 "?bot add warbird",
-                Add { count: 1, ship: ShipKind::Warbird, freq: crate::set::Freq::Auto, skill: crate::skill::Skill::Normal, behaviour: Behaviour::PubFighter },
+                Add {
+                    count: 1,
+                    ship: ShipKind::Warbird,
+                    freq: crate::set::Freq::Auto,
+                    skill: crate::skill::Skill::Normal,
+                    behaviour: Behaviour::PubFighter,
+                },
             ),
             (
                 "?bot add 3 shark freq 1 hard duelist",
-                Add { count: 3, ship: ShipKind::Shark, freq: crate::set::Freq::Fixed(1), skill: crate::skill::Skill::Hard, behaviour: Behaviour::Duelist },
+                Add {
+                    count: 3,
+                    ship: ShipKind::Shark,
+                    freq: crate::set::Freq::Fixed(1),
+                    skill: crate::skill::Skill::Hard,
+                    behaviour: Behaviour::Duelist,
+                },
             ),
             (
                 "?BOT ADD 2 Javelin Easy Pub Fighter",
-                Add { count: 2, ship: ShipKind::Javelin, freq: crate::set::Freq::Auto, skill: crate::skill::Skill::Easy, behaviour: Behaviour::PubFighter },
+                Add {
+                    count: 2,
+                    ship: ShipKind::Javelin,
+                    freq: crate::set::Freq::Auto,
+                    skill: crate::skill::Skill::Easy,
+                    behaviour: Behaviour::PubFighter,
+                },
             ),
             ("?bot remove Raptor", Remove("Raptor".into())),
             ("?bot recall all", RecallAll),
             ("?bot deploy all", DeployAll),
-            ("?bot ship Raptor shark", Ship(Target::Name("Raptor".into()), ShipKind::Shark)),
+            (
+                "?bot ship Raptor shark",
+                Ship(Target::Name("Raptor".into()), ShipKind::Shark),
+            ),
             ("?bot ship all 1", Ship(Target::All, ShipKind::Warbird)),
-            ("?bot freq Turret 1 0", Freq(Target::Name("Turret 1".into()), 0)),
-            ("?bot skill all hard", Skill(Target::All, crate::skill::Skill::Hard)),
-            ("?bot do Raptor pub fighter", Do(Target::Name("Raptor".into()), Behaviour::PubFighter)),
+            (
+                "?bot freq Turret 1 0",
+                Freq(Target::Name("Turret 1".into()), 0),
+            ),
+            (
+                "?bot skill all hard",
+                Skill(Target::All, crate::skill::Skill::Hard),
+            ),
+            (
+                "?bot do Raptor pub fighter",
+                Do(Target::Name("Raptor".into()), Behaviour::PubFighter),
+            ),
             ("?bot do all turret", Do(Target::All, Behaviour::Turret)),
             ("?bot keep 8", Keep(Some(8))),
             ("?bot keep off", Keep(None)),
@@ -430,14 +538,22 @@ mod tests {
     #[test]
     fn apply_skill_all() {
         let mut l = lineup();
-        apply(&parse("?bot skill all easy").unwrap(), &mut l, &builtin_sets());
+        apply(
+            &parse("?bot skill all easy").unwrap(),
+            &mut l,
+            &builtin_sets(),
+        );
         assert!(l.bots.iter().all(|b| b.spec.skill == Skill::Easy));
     }
 
     #[test]
     fn apply_load_unknown_set_says_so() {
         let mut l = lineup();
-        let (r, _) = apply(&parse("?bot load nonsense").unwrap(), &mut l, &builtin_sets());
+        let (r, _) = apply(
+            &parse("?bot load nonsense").unwrap(),
+            &mut l,
+            &builtin_sets(),
+        );
         assert_eq!(r, ["No set called nonsense. Type ?bot sets."]);
         assert_eq!(l.bots.len(), 8, "lineup unchanged");
         let (r, _) = apply(&parse("?bot load target").unwrap(), &mut l, &builtin_sets());
@@ -449,7 +565,10 @@ mod tests {
         let mut l = lineup();
         l.add_set(&crate::set::BotSet {
             name: "x".into(),
-            bots: vec![crate::set::BotSpec { name: "Rascal".into(), ..l.bots[0].spec.clone() }],
+            bots: vec![crate::set::BotSpec {
+                name: "Rascal".into(),
+                ..l.bots[0].spec.clone()
+            }],
         });
         let (r, _) = apply(&parse("?bot remove ra").unwrap(), &mut l, &builtin_sets());
         assert_eq!(r, ["ra matches Raptor, Rascal: type more of the name."]);
@@ -464,10 +583,16 @@ mod tests {
         l.entered(0, 3, 1, 10);
         let (r, _) = apply(&BotCommand::List, &mut l, &builtin_sets());
         assert_eq!(r[0], "Raptor  Warbird  freq 1  Hard  Pub fighter  In play");
-        assert_eq!(r[6], "Moth  Weasel  freq auto  Normal  Pub fighter  Waiting");
+        assert_eq!(
+            r[6],
+            "Moth  Weasel  freq auto  Normal  Pub fighter  Waiting"
+        );
         assert_eq!(r.len(), 8);
         let (r, _) = apply(&BotCommand::List, &mut Lineup::default(), &builtin_sets());
-        assert_eq!(r, ["No bots in this arena. Type ?bot sets, then ?bot load <set>."]);
+        assert_eq!(
+            r,
+            ["No bots in this arena. Type ?bot sets, then ?bot load <set>."]
+        );
     }
 
     #[test]
@@ -479,12 +604,26 @@ mod tests {
         l.entered(0, 3, 1, 10);
         apply(&BotCommand::RecallAll, &mut l, &lib);
         assert!(!l.deploy_all && l.bots.iter().all(|b| b.held));
-        assert_eq!(l.bots[0].state, State::InPlay { id: 3, freq: 1, since: 10 }, "the runner moves it out");
+        assert_eq!(
+            l.bots[0].state,
+            State::InPlay {
+                id: 3,
+                freq: 1,
+                since: 10
+            },
+            "the runner moves it out"
+        );
         apply(&parse("?bot keep 6").unwrap(), &mut l, &lib);
         assert_eq!(l.dispersal.keep, Some(6));
         apply(&parse("?bot teams one").unwrap(), &mut l, &lib);
         assert_eq!(l.dispersal.teams, Teams::One);
-        assert_eq!(apply(&parse("?bot save").unwrap(), &mut l, &lib).1, Effect::SaveZone);
-        assert_eq!(apply(&parse("?bot save Mine").unwrap(), &mut l, &lib).1, Effect::SaveSet("Mine".into()));
+        assert_eq!(
+            apply(&parse("?bot save").unwrap(), &mut l, &lib).1,
+            Effect::SaveZone
+        );
+        assert_eq!(
+            apply(&parse("?bot save Mine").unwrap(), &mut l, &lib).1,
+            Effect::SaveSet("Mine".into())
+        );
     }
 }

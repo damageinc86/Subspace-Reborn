@@ -18,7 +18,12 @@ impl Level {
         } else if s.eq_ignore_ascii_case("everyone") {
             Level::Everyone
         } else {
-            Level::Named(s.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect())
+            Level::Named(
+                s.split(',')
+                    .map(|n| n.trim().to_string())
+                    .filter(|n| !n.is_empty())
+                    .collect(),
+            )
         }
     }
 
@@ -51,7 +56,11 @@ pub struct Permissions {
 impl Permissions {
     /// Only `name` (the launcher) is an admin; nothing is opened.
     pub fn launcher(name: &str) -> Self {
-        Self { admins: vec![name.to_string()], zone_admin_section: Level::Admin, commands: Vec::new() }
+        Self {
+            admins: vec![name.to_string()],
+            zone_admin_section: Level::Admin,
+            commands: Vec::new(),
+        }
     }
 
     fn is_admin(&self, who: &str, is_launcher: bool) -> bool {
@@ -61,7 +70,10 @@ impl Permissions {
     /// Whether `who` may use `?bot <sub>`.
     pub fn may(&self, who: &str, is_launcher: bool, sub: &str) -> bool {
         self.is_admin(who, is_launcher)
-            || self.commands.iter().any(|(c, l)| c.eq_ignore_ascii_case(sub) && l.lets(who))
+            || self
+                .commands
+                .iter()
+                .any(|(c, l)| c.eq_ignore_ascii_case(sub) && l.lets(who))
     }
 
     /// Whether `who` sees the Zone Admin section.
@@ -87,9 +99,15 @@ impl Permissions {
     /// Read the lines [`Permissions::to_text`] writes; other lines are
     /// ignored (the zone file holds other settings too).
     pub fn from_text(text: &str) -> Self {
-        let mut p = Self { admins: Vec::new(), zone_admin_section: Level::Admin, commands: Vec::new() };
+        let mut p = Self {
+            admins: Vec::new(),
+            zone_admin_section: Level::Admin,
+            commands: Vec::new(),
+        };
         for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
             match k.trim().to_lowercase().as_str() {
                 "admin" if !v.trim().is_empty() => p.admins.push(v.trim().to_string()),
                 "section" => p.zone_admin_section = Level::parse(v),
@@ -114,7 +132,10 @@ mod tests {
         let p = Permissions::launcher("Damage");
         assert!(p.may("Damage", true, "add"));
         assert!(p.may("anyone", true, "load"));
-        assert!(p.may("damage", false, "add"), "admins by name, any letter case");
+        assert!(
+            p.may("damage", false, "add"),
+            "admins by name, any letter case"
+        );
         assert!(p.may_see_zone_admin("Damage", false));
     }
 

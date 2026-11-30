@@ -16,7 +16,10 @@ pub fn is_enemy(world: &World, me: u16, other: u16) -> bool {
     if me == other {
         return false;
     }
-    let (Some(a), Some(b)) = (world.players.get(me as usize), world.players.get(other as usize)) else {
+    let (Some(a), Some(b)) = (
+        world.players.get(me as usize),
+        world.players.get(other as usize),
+    ) else {
         return false;
     };
     a.frequency != b.frequency && b.in_game && !b.is_dead() && !b.left
@@ -26,7 +29,10 @@ pub fn is_enemy(world: &World, me: u16, other: u16) -> bool {
 /// unless cloaked; on radar unless cloaked or stealthed (X-radar shows
 /// stealthed ships, never cloaked ones).
 pub fn can_see(world: &World, me: u16, other: u16) -> bool {
-    let (Some(a), Some(b)) = (world.players.get(me as usize), world.players.get(other as usize)) else {
+    let (Some(a), Some(b)) = (
+        world.players.get(me as usize),
+        world.players.get(other as usize),
+    ) else {
         return false;
     };
     if !b.in_game || b.left {
