@@ -1,0 +1,190 @@
+//! Which open areas a ship can get between, and straight lines of sight.
+//!
+//! Tile `(x, y)` stands for a ship centred on that tile's top-left corner,
+//! as `sim::spawn::can_fit` does. Doors are walls here: `sim` treats them
+//! as solid for now, and bots plan as if they stay shut.
+
+use sim::map::{TileMap, MAP_TILES};
+use sim::spawn::can_fit;
+
+const N: usize = MAP_TILES as usize;
+const NONE: u32 = u32::MAX;
+
+/// The connected open areas for one ship radius (flood fill, as zero's
+/// region registry does).
+pub struct Reach {
+    radius_px: i64,
+    area: Vec<u32>,
+}
+
+/// The 8 neighbours of a tile, with the two straight neighbours a
+/// diagonal step must also pass (no cutting corners).
+pub(crate) const STEPS: [(i32, i32); 8] = [
+    (0, -1),
+    (1, 0),
+    (0, 1),
+    (-1, 0),
+    (1, -1),
+    (1, 1),
+    (-1, 1),
+    (-1, -1),
+];
+
+impl Reach {
+    /// Find every open area a ship of `radius_px` pixels fits in.
+    pub fn build(map: &TileMap, radius_px: i64) -> Reach {
+        let mut fits = vec![false; N * N];
+        for y in 0..N {
+            for x in 0..N {
+                fits[y * N + x] = can_fit(map, x as u16, y as u16, radius_px);
+            }
+        }
+        let mut area = vec![NONE; N * N];
+        let mut next = 0u32;
+        let mut stack = Vec::new();
+        for start in 0..N * N {
+            if !fits[start] || area[start] != NONE {
+                continue;
+            }
+            area[start] = next;
+            stack.push(start);
+            while let Some(i) = stack.pop() {
+                let (x, y) = ((i % N) as i32, (i / N) as i32);
+                for (dx, dy) in STEPS {
+                    let Some(j) = step(&fits, x, y, dx, dy) else {
+                        continue;
+                    };
+                    if area[j] == NONE {
+                        area[j] = next;
+                        stack.push(j);
+                    }
+                }
+            }
+            next += 1;
+        }
+        Reach { radius_px, area }
+    }
+
+    /// The ship radius this was built for, in pixels.
+    pub fn radius_px(&self) -> i64 {
+        self.radius_px
+    }
+
+    /// The area a ship centred on tile `(x, y)`'s corner is in, or `None`
+    /// if it can't be there.
+    pub fn area(&self, x: u16, y: u16) -> Option<u32> {
+        let (x, y) = (x as usize, y as usize);
+        if x >= N || y >= N {
+            return None;
+        }
+        let a = self.area[y * N + x];
+        (a != NONE).then_some(a)
+    }
+
+    /// Whether a ship can fly from tile `a` to tile `b`.
+    pub fn connected(&self, a: (u16, u16), b: (u16, u16)) -> bool {
+        matches!((self.area(a.0, a.1), self.area(b.0, b.1)), (Some(p), Some(q)) if p == q)
+    }
+
+    /// Whether a ship fits at tile `(x, y)`.
+    pub fn fits(&self, x: i32, y: i32) -> bool {
+        x >= 0 && y >= 0 && (x as usize) < N && (y as usize) < N && self.area[y as usize * N + x as usize] != NONE
+    }
+}
+
+/// The tile one step `(dx, dy)` from `(x, y)` if a ship can make that step.
+fn step(fits: &[bool], x: i32, y: i32, dx: i32, dy: i32) -> Option<usize> {
+    let ok = |x: i32, y: i32| {
+        x >= 0 && y >= 0 && (x as usize) < N && (y as usize) < N && fits[y as usize * N + x as usize]
+    };
+    let (nx, ny) = (x + dx, y + dy);
+    if !ok(nx, ny) {
+        return None;
+    }
+    if dx != 0 && dy != 0 && !(ok(x + dx, y) && ok(x, y + dy)) {
+        return None;
+    }
+    Some(ny as usize * N + nx as usize)
+}
+
+/// Whether the straight line between two points (in pixels) crosses no
+/// solid tile. Checked every 2 pixels.
+pub fn line_clear(map: &TileMap, from: (i64, i64), to: (i64, i64)) -> bool {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let n = (dx.abs().max(dy.abs()) / 2).max(1);
+    (0..=n).all(|k| {
+        let px = from.0 + dx * k / n;
+        let py = from.1 + dy * k / n;
+        !map.is_solid(px.div_euclid(16), py.div_euclid(16))
+    })
+}
+
+/// Whether a ship of `radius_px` can slide in a straight line between two
+/// points (in pixels) without touching a solid tile. Checked every 4 pixels.
+pub fn ship_line_clear(map: &TileMap, from: (i64, i64), to: (i64, i64), radius_px: i64) -> bool {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let n = (dx.abs().max(dy.abs()) / 4).max(1);
+    (0..=n).all(|k| {
+        let px = from.0 + dx * k / n;
+        let py = from.1 + dy * k / n;
+        let t = |a: i64| a.div_euclid(16);
+        let (l, r, top, bot) = (t(px - radius_px), t(px + radius_px), t(py - radius_px), t(py + radius_px));
+        (top..=bot).all(|ty| (l..=r).all(|tx| !map.is_solid(tx, ty)))
+    })
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use sim::map::TileMap;
+
+    /// A 1024x1024 map, empty but for walls: a box of walls around
+    /// (100..=140, 100..=140) with one gap, and a closed room at
+    /// (200..=210, 200..=210).
+    pub(crate) fn maze() -> TileMap {
+        let mut m = TileMap::empty();
+        for i in 100..=140 {
+            m.set(i, 100, 1);
+            m.set(i, 140, 1);
+            m.set(100, i, 1);
+            m.set(140, i, 1);
+        }
+        // A wall across the middle of the box, with a gap at its right end.
+        for x in 100..=135 {
+            m.set(x, 120, 1);
+        }
+        // The way in: a 3-tile gap in the top wall.
+        for x in 118..=120 {
+            m.set(x, 100, 0);
+        }
+        for i in 200..=210 {
+            m.set(i, 200, 1);
+            m.set(i, 210, 1);
+            m.set(200, i, 1);
+            m.set(210, i, 1);
+        }
+        m
+    }
+
+    #[test]
+    fn closed_room_is_not_connected() {
+        let r = Reach::build(&maze(), 7);
+        assert!(r.area(50, 50).is_some());
+        assert!(r.connected((50, 50), (130, 110)));
+        assert!(!r.connected((50, 50), (205, 205)));
+        // Inside a wall: no area.
+        assert_eq!(r.area(100, 110), None);
+    }
+
+    #[test]
+    fn line_clear_in_open_space_and_blocked_by_wall() {
+        let m = maze();
+        let px = |t: i64| t * 16 + 8;
+        assert!(line_clear(&m, (px(10), px(10)), (px(60), px(40))));
+        assert!(!line_clear(&m, (px(90), px(110)), (px(110), px(110))));
+        // Diagonal through a single wall tile.
+        let mut one = TileMap::empty();
+        one.set(20, 20, 1);
+        assert!(!line_clear(&one, (px(18), px(18)), (px(22), px(22))));
+    }
+}
