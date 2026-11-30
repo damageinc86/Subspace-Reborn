@@ -1,0 +1,9 @@
+[package]
+name = "bots"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+repository.workspace = true
+
+[dependencies]
+sim = { path = "../sim" }

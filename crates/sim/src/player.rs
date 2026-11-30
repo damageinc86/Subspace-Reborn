@@ -56,6 +56,10 @@ pub struct Player {
     pub flagging_delay: u32,
     /// Points (score): flag game wins so far.
     pub points: i64,
+    /// Left the arena: the slot keeps its id (so no other player's id
+    /// changes) but the player takes no part in the game until the slot is
+    /// reused by [`crate::world::World::add_player`].
+    pub left: bool,
 }
 
 impl Player {
@@ -77,6 +81,7 @@ impl Player {
             notice_cooldown: 0,
             flagging_delay: 0,
             points: 0,
+            left: false,
         }
     }
 
@@ -140,6 +145,9 @@ impl Player {
     /// First half of a tick (`integrate_player`): timers, the enter delay
     /// and the move.
     pub fn move_tick(&mut self, settings: &ShipSettings, arena: &ArenaSettings, map: &TileMap) {
+        if self.left {
+            return;
+        }
         let delay = arena.enter_delay;
         self.ship.tick_cooldowns();
         self.notice_cooldown = self.notice_cooldown.saturating_sub(1);
@@ -173,6 +181,9 @@ impl Player {
         tick: u32,
         player_count: u32,
     ) -> bool {
+        if self.left {
+            return false;
+        }
         let delay = arena.enter_delay;
         if self.enter_delay > 0 && delay > 0 {
             if self.enter_delay < delay as u32 {

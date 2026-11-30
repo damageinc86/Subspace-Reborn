@@ -157,13 +157,42 @@ impl World {
 
     /// Add a player about to enter in `kind` on team `frequency`; returns
     /// its id.
+    ///
+    /// The lowest slot of a player who left is reused (same id), so ids of
+    /// everyone else never change.
     pub fn add_player(&mut self, kind: ShipKind, frequency: u16) -> u16 {
-        let id = self.players.len() as u16;
+        let free = self.players.iter().position(|p| p.left);
+        let id = free.unwrap_or(self.players.len()) as u16;
         let mut p = Player::new(kind, frequency, &self.ships[kind.index()]);
         p.id = id;
         p.flagging_delay = self.arena.flags.enter_game_flagging_delay.max(0) as u32;
-        self.players.push(p);
+        match free {
+            Some(i) => self.players[i] = p,
+            None => self.players.push(p),
+        }
         id
+    }
+
+    /// Player `id` leaves the arena: its weapons vanish and its flags drop
+    /// belonging to nobody (as on a ship change). Its slot keeps the id, so
+    /// no other player's id changes, and may be reused by `add_player`.
+    pub fn remove_player(&mut self, id: u16) {
+        let i = id as usize;
+        if i >= self.players.len() || self.players[i].left {
+            return;
+        }
+        self.drop_flags(i, false);
+        self.weapons.clear_owner(id);
+        let p = &mut self.players[i];
+        p.in_game = false;
+        p.enter_delay = 0;
+        p.explosion_ticks = 0;
+        p.left = true;
+    }
+
+    /// Players in the arena (not counting those who left).
+    pub fn player_count(&self) -> u32 {
+        self.players.iter().filter(|p| !p.left).count() as u32
     }
 
     /// Change a player's ship: its weapons vanish and the new ship appears
@@ -188,7 +217,7 @@ impl World {
         // 1. Timers and movement. A ship whose centre lands on a wormhole's
         // centre goes through: to a start position with 20% of its energy
         // (C nullspace / zero `PlayerManager`).
-        let count = self.players.len() as u32;
+        let count = self.player_count();
         for i in 0..self.players.len() {
             let s = self.settings_of(i);
             self.players[i].move_tick(&s, &self.arena, &self.map);
@@ -239,7 +268,7 @@ impl World {
         }
 
         // 4. Controls and firing.
-        let count = self.players.len() as u32;
+        let count = self.player_count();
         for i in 0..self.players.len() {
             let input = inputs.get(i).copied().unwrap_or_default();
             let s = self.settings_of(i);
@@ -715,7 +744,7 @@ impl World {
         };
         p.ship.bounty = p.ship.bounty.wrapping_add(1);
         if r.prize == Prize::Warp && !r.negative {
-            let count = self.players.len() as u32;
+            let count = self.player_count();
             let (tx, ty) = spawn_tile(
                 &self.arena,
                 &self.map,
@@ -742,7 +771,7 @@ impl World {
     /// The warp key: to the portal if one is set (free), otherwise to a
     /// start position, which needs full energy and leaves 1 point.
     fn warp(&mut self, i: usize, cd_bomb: &mut u32, cd_item: &mut u32, cd_bullet: &mut u32) {
-        let count = self.players.len() as u32;
+        let count = self.player_count();
         let s = self.settings_of(i);
         let p = &self.players[i];
         let (target, use_energy) = match p.ship.portal {
@@ -1003,6 +1032,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flaggame::FlagState;
 
     fn world() -> World {
         let mut w = World::new(TileMap::empty());
@@ -1015,6 +1045,67 @@ mod tests {
         let mut i = Input::NONE;
         f(&mut i);
         i
+    }
+
+    fn three_players() -> World {
+        let mut w = World::new(TileMap::empty());
+        for f in 0..3 {
+            w.add_player(ShipKind::Warbird, f);
+        }
+        w.step(&[]); // appear
+        w
+    }
+
+    #[test]
+    fn remove_keeps_other_ids() {
+        let mut w = three_players();
+        w.remove_player(1);
+        assert_eq!(w.players.len(), 3);
+        assert_eq!(w.players[2].id, 2);
+        assert!(w.players[1].left);
+        assert!(!w.players[1].in_game);
+        assert!(!w.players[0].left && !w.players[2].left);
+    }
+
+    #[test]
+    fn remove_clears_weapons_and_drops_flags() {
+        let mut w = three_players();
+        let fire = press(|i| i.bullet = true);
+        w.step(&[Input::NONE, fire]);
+        assert!(w.weapons.list.iter().any(|x| x.owner == 1));
+        w.flag_game.flags = vec![FlagState::Carried { player: 1 }; 2];
+        w.players[1].ship.flags = 2;
+        w.remove_player(1);
+        assert!(!w.weapons.list.iter().any(|x| x.owner == 1));
+        for f in &w.flag_game.flags {
+            assert!(matches!(f, FlagState::OnMap { owner: None, .. }), "{f:?}");
+        }
+    }
+
+    #[test]
+    fn add_reuses_left_slot() {
+        let mut w = three_players();
+        w.remove_player(1);
+        let id = w.add_player(ShipKind::Spider, 5);
+        assert_eq!(id, 1);
+        assert_eq!(w.players.len(), 3);
+        let p = &w.players[1];
+        assert!(!p.left);
+        assert_eq!((p.id, p.kind, p.frequency), (1, ShipKind::Spider, 5));
+    }
+
+    #[test]
+    fn left_player_is_skipped() {
+        let mut w = three_players();
+        w.remove_player(1);
+        let (x, y) = (w.players[1].ship.x, w.players[1].ship.y);
+        let go = press(|i| i.forward = true);
+        for _ in 0..100 {
+            w.step(&[Input::NONE, go, Input::NONE]);
+        }
+        let p = &w.players[1];
+        assert!(!p.in_game, "a left player must not come back");
+        assert_eq!((p.ship.x, p.ship.y), (x, y));
     }
 
     #[test]

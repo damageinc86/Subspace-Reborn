@@ -356,7 +356,11 @@ impl World {
     fn win_flag_game(&mut self, team: u16) {
         let fs = self.arena.flags;
         let in_game = self.players.iter().filter(|p| p.in_game).count() as i64;
-        let members = self.players.iter().filter(|p| p.frequency == team).count() as i64;
+        let members = self
+            .players
+            .iter()
+            .filter(|p| !p.left && p.frequency == team)
+            .count() as i64;
         let mut points = in_game * in_game * fs.flag_reward as i64 / 1000;
         if fs.flag_reward_mode == 1 {
             let max = if fs.max_per_team > 0 {
