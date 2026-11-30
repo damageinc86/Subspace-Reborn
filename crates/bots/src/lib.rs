@@ -8,3 +8,7 @@ pub mod maths;
 pub mod path;
 pub mod reach;
 pub mod perceive;
+pub mod brain;
+pub mod skill;
+pub mod steer;
+pub mod tree;
