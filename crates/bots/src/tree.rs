@@ -57,6 +57,25 @@ pub struct Blackboard {
     /// Toggle states the bot last asked for (to press only on change).
     pub want_multifire: Option<bool>,
     pub want_antiwarp: Option<bool>,
+    /// Where a dodge is heading, while dodging.
+    pub dodge_to: Option<(i64, i64)>,
+    /// Where roaming is heading.
+    pub roam_to: Option<(i64, i64)>,
+    /// The current aiming mistake (rotation units), changed now and then.
+    pub aim_err: i64,
+}
+
+impl Blackboard {
+    /// Forget player `id` (it left; its slot may soon hold someone else).
+    pub fn forget(&mut self, id: u16) {
+        if self.target == Some(id) {
+            self.target = None;
+            self.aim = None;
+        }
+        if matches!(self.noticed, Some((n, _)) if n == id) {
+            self.noticed = None;
+        }
+    }
 }
 
 impl Blackboard {
