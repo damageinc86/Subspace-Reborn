@@ -17,3 +17,4 @@ pub mod nodes;
 pub mod set;
 pub mod lineup;
 pub mod admin;
+pub mod command;

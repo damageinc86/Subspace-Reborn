@@ -196,6 +196,15 @@ pub fn plan(
 ) -> (Vec<Action>, Option<String>) {
     let mut actions = Vec::new();
     let mut note = None;
+    // Recalled bots that are still in the arena leave first.
+    for (i, b) in lineup.bots.iter().enumerate() {
+        if b.held && matches!(b.state, State::InPlay { .. }) {
+            actions.push(Action::Leave { bot: i });
+        }
+    }
+    if !actions.is_empty() {
+        return (actions, note);
+    }
     let in_play = lineup.in_play();
     let available = lineup.bots.iter().filter(|b| !b.held || matches!(b.state, State::InPlay { .. })).count();
     let target = match lineup.dispersal.keep {
@@ -256,8 +265,9 @@ pub fn plan(
         if b.state != State::Waiting || b.held {
             continue;
         }
+        // A bot with a fixed team keeps it; the rule fills `auto` ones.
         let rule = match (lineup.dispersal.teams, b.spec.freq) {
-            (Teams::AsSet, Freq::Fixed(f)) => Some(f),
+            (_, Freq::Fixed(f)) => Some(f),
             (Teams::AsSet, Freq::Auto) | (Teams::Even, _) => {
                 let (a, c) = (count(&freqs, 0), count(&freqs, 1));
                 let order = if c < a { [1, 0] } else { [0, 1] };
@@ -405,6 +415,26 @@ mod tests {
         l.bots[0].held = true;
         let (a, _) = plan(&l, &[], None, 0, 0);
         assert_eq!(a, vec![Action::Enter { bot: 1, freq: 0 }]);
+    }
+
+    #[test]
+    fn fixed_freq_kept_whatever_the_rule() {
+        let mut l = lineup(0, Teams::One, BringIn::AllAtOnce);
+        l.add_set(&BotSet { name: "x".into(), bots: vec![spec("A", Freq::Fixed(5)), spec("B", Freq::Auto)] });
+        l.deploy_all = true;
+        let (a, _) = plan(&l, &[0], None, 0, 0);
+        assert_eq!(apply(&mut l, &a, 0), vec![5, 1]);
+    }
+
+    #[test]
+    fn held_bot_in_play_leaves() {
+        let mut l = lineup(2, Teams::Even, BringIn::AllAtOnce);
+        l.deploy_all = true;
+        l.entered(0, 10, 0, 5);
+        l.entered(1, 11, 1, 6);
+        l.bots[0].held = true;
+        let (a, _) = plan(&l, &[], None, 10, 6);
+        assert_eq!(a, vec![Action::Leave { bot: 0 }]);
     }
 
     #[test]
