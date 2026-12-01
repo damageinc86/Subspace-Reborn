@@ -103,8 +103,15 @@ pub fn parse(line: &str) -> Result<BotCommand, String> {
             }
             Ok(BotCommand::Remove(joined))
         }
-        "recall" => Ok(BotCommand::RecallAll),
-        "deploy" => Ok(BotCommand::DeployAll),
+        // "recall all" (or nothing) is everyone; "recall <name>" one bot.
+        "recall" if joined.is_empty() || joined.eq_ignore_ascii_case("all") => {
+            Ok(BotCommand::RecallAll)
+        }
+        "recall" => Ok(BotCommand::Remove(joined)),
+        "deploy" if joined.is_empty() || joined.eq_ignore_ascii_case("all") => {
+            Ok(BotCommand::DeployAll)
+        }
+        "deploy" => Err(usage("deploy all")),
         "ship" => {
             let (t, v) = split_last(rest, 1).ok_or_else(|| usage("ship <name or all> <ship>"))?;
             let ship = parse_ship(&v).ok_or_else(|| usage("ship <name or all> <ship>"))?;
@@ -469,6 +476,9 @@ mod tests {
             ),
             ("?bot remove Raptor", Remove("Raptor".into())),
             ("?bot recall all", RecallAll),
+            ("?bot recall", RecallAll),
+            ("?bot recall Raptor", Remove("Raptor".into())),
+            ("?bot deploy", DeployAll),
             ("?bot deploy all", DeployAll),
             (
                 "?bot ship Raptor shark",
@@ -511,6 +521,7 @@ mod tests {
             ("?bot ship Raptor", "Usage: ?bot ship"),
             ("?bot fly", "Unknown ?bot command"),
             ("?bot load", "Usage: ?bot load"),
+            ("?bot deploy Raptor", "Usage: ?bot deploy all"),
         ] {
             let e = parse(line).unwrap_err();
             assert!(e.starts_with(starts), "{line}: {e}");

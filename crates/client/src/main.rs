@@ -104,9 +104,17 @@ fn new_game(map: TileMap, kind: ShipKind, start: Option<(i64, i64)>) -> Game {
     let mut game = Game::with(map, kind, start);
     // The zone's saved bots and who may control them.
     let (lineup, permissions, problems) = bot_files::load_zone();
-    for p in problems {
-        eprintln!("zone file: {p}");
-    }
+    // Problems in the zone file and the bots folder go to the chat.
+    game.bot_notices = problems
+        .into_iter()
+        .map(|p| format!("Zone file: {p}"))
+        .collect();
+    game.bot_notices.extend(
+        bot_files::library()
+            .1
+            .into_iter()
+            .map(|p| format!("Bot sets: {p}")),
+    );
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(1, |d| d.as_millis() as i32);
@@ -337,6 +345,9 @@ async fn main() {
         // Controls through the player's bindings: keys held, and keys
         // pressed this frame (act once). The Settings window takes the
         // keyboard (and stops the ship) while it is open.
+        for n in game.bot_notices.drain(..) {
+            chat.add(chat::Kind::Arena, "", &n);
+        }
         let keyboard = controls::Keyboard::now();
         let pad_pressed = pads.poll();
         let settings_was_open = settings.open;
@@ -355,7 +366,9 @@ async fn main() {
             settings.update(&mut options, &keyboard, &pad_pressed);
             if settings.on_zone_admin() {
                 if !was_admin {
-                    bot_library = bot_files::library().0;
+                    let (lib, problems) = bot_files::library();
+                    bot_library = lib;
+                    zone_admin.show_problems(&problems);
                 }
                 zone_admin_keys(&mut zone_admin, &keyboard, &mut game, &mut bot_library);
             }
@@ -498,7 +511,10 @@ async fn main() {
                         Some(hangar::HangarEvent::OpenSettings) => settings.show(),
                         Some(hangar::HangarEvent::PeekSettings) => settings.show_from_bar(),
                         Some(hangar::HangarEvent::OpenBotEditor) => {
-                            bot_editor = Some(bot_editor::BotEditor::new(bot_files::library().0));
+                            let (lib, problems) = bot_files::library();
+                            let mut ed = bot_editor::BotEditor::new(lib);
+                            ed.show_problems(&problems);
+                            bot_editor = Some(ed);
                         }
                         Some(hangar::HangarEvent::Quit) => break,
                         None => {}
@@ -912,10 +928,24 @@ fn bot_editor_keys(
                 *library = bot_files::library().0;
                 return true;
             }
-            EditorResult::Save(i) => match bot_files::save_set(&ed.sets[i]) {
-                Ok(()) => ed.saved(),
-                Err(e) => ed.set_status(e),
-            },
+            EditorResult::Save(which) => {
+                let mut done = Vec::new();
+                let mut error = None;
+                for i in which {
+                    // A renamed set: its old file goes, so it isn't listed twice.
+                    if let Some(old) = ed.old_file(i) {
+                        let _ = std::fs::remove_file(bot_files::bots_dir().join(old));
+                    }
+                    match bot_files::save_set(&ed.sets[i]) {
+                        Ok(()) => done.push(i),
+                        Err(e) => error = Some(e),
+                    }
+                }
+                ed.saved(&done);
+                if let Some(e) = error {
+                    ed.set_status(e);
+                }
+            }
             EditorResult::None => {}
         }
     }
@@ -1467,13 +1497,10 @@ fn draw_others(
             let f = one_shot_frame(sheet, sim::player::EXPLOSION_TICKS, p.explosion_ticks);
             draw_effect(art, effects, Effect::Explosion, f, x, y);
         }
-        if p.is_dead() || !p.in_game {
+        if !combat::ship_drawn(game, p.id) {
             continue;
         }
         let team = p.frequency == me.frequency;
-        if !team && p.ship.status & sim::ship::flags::CLOAK != 0 {
-            continue;
-        }
         let (tex, index) = if p.kind == ShipKind::Nightwasp {
             (nightwasp, 0)
         } else {

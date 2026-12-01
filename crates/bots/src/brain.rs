@@ -46,7 +46,20 @@ impl Brain {
             return Input::NONE;
         };
         if p.left || !p.in_game || p.is_dead() {
+            self.bb.was_alive = false;
             return Input::NONE;
+        }
+        if !self.bb.was_alive {
+            // A new life somewhere else: a turret's post, paths and wanted
+            // toggles belong to the old one.
+            self.bb.was_alive = true;
+            self.bb.goal = None;
+            self.bb.path.clear();
+            self.bb.path_goal = None;
+            self.bb.roam_to = None;
+            self.bb.dodge_to = None;
+            self.bb.want_multifire = None;
+            self.bb.want_antiwarp = None;
         }
         for t in self.bb.timers.iter_mut() {
             *t = t.saturating_sub(1);

@@ -132,9 +132,6 @@ impl ZoneAdmin {
                     (self.row + 1).min(count - 1)
                 };
                 self.column = 0;
-                if let Row::Bot(i) = self.current(lineup) {
-                    self.last_bot = Some(i);
-                }
                 return AdminResult::None;
             }
             _ => {}
@@ -243,6 +240,15 @@ impl ZoneAdmin {
         AdminResult::SaveSet(name)
     }
 
+    /// Problems found in the bot files, shown on the help line.
+    pub fn show_problems(&mut self, problems: &[String]) {
+        if let Some(first) = problems.first() {
+            let n = problems.len();
+            let s = if n == 1 { "" } else { "s" };
+            self.status = Some(format!("{n} problem{s} in bot files: {first}"));
+        }
+    }
+
     /// Show a message on the help line (until the next key).
     pub fn set_status(&mut self, message: String) {
         self.status = Some(message);
@@ -271,7 +277,7 @@ impl ZoneAdmin {
                     self.status = Some(format!("{} removed from the lineup.", b.spec.name));
                     self.last_bot = None;
                 }
-                None => self.status = Some("Choose a bot first (Up/Down), then Remove.".into()),
+                None => self.status = Some("First press Enter on a bot's row, then Remove.".into()),
             },
             _ => {}
         }
@@ -315,6 +321,15 @@ impl ZoneAdmin {
             Row::Keep => "Keep this many pilots (you + bots) in the arena.".into(),
             Row::BringIn => "How fast bots come in.".into(),
             Row::EnterAt => "Where bots appear (more places come with map sectors).".into(),
+            Row::Buttons if self.column == 3 => {
+                match self.last_bot.and_then(|i| lineup.bots.get(i)) {
+                    Some(b) => format!(
+                        "Remove takes {} (the bot you last worked on) out of the lineup.",
+                        b.spec.name
+                    ),
+                    None => "Remove: first press Enter on a bot's row, then come back here.".into(),
+                }
+            }
             Row::Buttons => {
                 "Enter presses the button. Ctrl+S saves the lineup with the zone.".into()
             }
@@ -650,14 +665,36 @@ mod tests {
         z.handle(AdminKey::Enter, &mut l, &lib); // Add bot
         assert_eq!(l.bots.len(), 9);
         assert_eq!(l.bots[8].spec.name, "Warbird 1");
-        // Remove takes the bot row last chosen.
-        admin_on(Row::Bot(2), &mut z, &l);
-        z.handle(AdminKey::Up, &mut l, &lib); // arrive on Viper
+        // Remove takes the bot last worked on.
+        admin_on(Row::Bot(1), &mut z, &l);
+        z.handle(AdminKey::Enter, &mut l, &lib); // working on Viper
         admin_on(Row::Buttons, &mut z, &l);
         z.column = 3;
         z.handle(AdminKey::Enter, &mut l, &lib);
         assert_eq!(l.bots.len(), 8);
         assert!(l.bots.iter().all(|b| b.spec.name != "Viper"));
+    }
+
+    #[test]
+    fn remove_takes_the_bot_worked_on_not_the_last_passed() {
+        let (mut z, mut l, lib) = loaded();
+        admin_on(Row::Bot(0), &mut z, &l);
+        z.handle(AdminKey::Enter, &mut l, &lib); // working on Raptor
+                                                 // Walk down past every other bot to the buttons, as a player would.
+        while rows(&l)[z.row] != Row::Buttons {
+            z.handle(AdminKey::Down, &mut l, &lib);
+        }
+        for _ in 0..3 {
+            z.handle(AdminKey::Right, &mut l, &lib);
+        }
+        assert!(
+            z.help_line(&l, &lib).contains("Raptor"),
+            "{}",
+            z.help_line(&l, &lib)
+        );
+        z.handle(AdminKey::Enter, &mut l, &lib);
+        assert!(l.bots.iter().all(|b| b.spec.name != "Raptor"));
+        assert_eq!(l.bots.len(), 7);
     }
 
     #[test]
@@ -685,6 +722,16 @@ mod tests {
         assert_eq!(
             z.handle(AdminKey::Enter, &mut l, &lib),
             AdminResult::SaveSet("My set 2".into())
+        );
+    }
+
+    #[test]
+    fn library_problems_show_until_a_key() {
+        let (mut z, l, lib) = loaded();
+        z.show_problems(&["foo.txt: Line 2: unknown ship \"Warbrd\"".to_string()]);
+        assert_eq!(
+            z.help_line(&l, &lib),
+            "1 problem in bot files: foo.txt: Line 2: unknown ship \"Warbrd\""
         );
     }
 

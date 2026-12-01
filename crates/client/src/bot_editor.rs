@@ -9,7 +9,7 @@
 
 use crate::ui::{self, BitmapFont, TextColour};
 use bots::behaviours::Behaviour;
-use bots::set::{BotSet, BotSpec, Freq, MAX_NAME, SHIPS};
+use bots::set::{file_name, BotSet, BotSpec, Freq, MAX_NAME, SHIPS};
 use bots::skill::Skill;
 use macroquad::prelude::*;
 
@@ -28,11 +28,12 @@ pub enum EditorKey {
 }
 
 /// What the game must do after a key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EditorResult {
     None,
-    /// Save set number `n` to the `bots` folder (then call `saved`).
-    Save(usize),
+    /// Save these sets (every changed one) to the `bots` folder, then call
+    /// `saved` with the ones that were saved.
+    Save(Vec<usize>),
     /// Back to the hangar.
     Close,
 }
@@ -60,7 +61,11 @@ pub struct BotEditor {
     pub in_bots: bool,
     pub row: usize,
     pub column: usize,
-    pub dirty: bool,
+    /// Changed since last saved, per set.
+    changed_sets: Vec<bool>,
+    /// Each set's name when it was last loaded or saved (`None` for a new
+    /// set): a renamed set's old file is removed when it is saved.
+    original: Vec<Option<String>>,
     last_bot: Option<usize>,
     warned: bool,
     status: Option<String>,
@@ -83,12 +88,13 @@ fn ship_name(set: &BotSet, ship: sim::settings::ShipKind) -> String {
 impl BotEditor {
     pub fn new(library: Vec<BotSet>) -> Self {
         Self {
-            sets: library,
+            sets: library.clone(),
             set: 0,
             in_bots: false,
             row: 0,
             column: 0,
-            dirty: false,
+            changed_sets: vec![false; library.len()],
+            original: library.iter().map(|s| Some(s.name.clone())).collect(),
             last_bot: None,
             warned: false,
             status: None,
@@ -110,15 +116,67 @@ impl BotEditor {
     }
 
     fn changed(&mut self) {
-        self.dirty = true;
+        if let Some(c) = self.changed_sets.get_mut(self.set) {
+            *c = true;
+        }
         self.warned = false;
     }
 
-    /// The set was saved.
-    pub fn saved(&mut self) {
-        self.dirty = false;
+    /// Whether any set has unsaved changes.
+    pub fn dirty(&self) -> bool {
+        self.changed_sets.iter().any(|c| *c)
+    }
+
+    /// These sets were saved.
+    pub fn saved(&mut self, which: &[usize]) {
+        for &i in which {
+            if i < self.sets.len() {
+                self.changed_sets[i] = false;
+                self.original[i] = Some(self.sets[i].name.clone());
+            }
+        }
         self.warned = false;
         self.status = Some("Saved to the bots folder.".into());
+    }
+
+    /// The file a renamed set was saved under before (to remove it when
+    /// the set is saved under its new name).
+    pub fn old_file(&self, i: usize) -> Option<String> {
+        let old = file_name(self.original.get(i)?.as_ref()?);
+        (old != file_name(&self.sets[i].name)).then_some(old)
+    }
+
+    /// Problems found in the bot files, shown on the help line.
+    pub fn show_problems(&mut self, problems: &[String]) {
+        if let Some(first) = problems.first() {
+            let n = problems.len();
+            let s = if n == 1 { "" } else { "s" };
+            self.status = Some(format!("{n} problem{s} in bot files: {first}"));
+        }
+    }
+
+    /// Why set `i` can't be saved yet, if it can't.
+    fn save_problem(&self, i: usize) -> Option<String> {
+        let set = &self.sets[i];
+        let file = file_name(&set.name);
+        if file == ".txt" {
+            return Some("Give the set a name with letters or numbers before saving.".into());
+        }
+        if set.bots.iter().any(|b| b.name.trim().is_empty()) {
+            return Some("Every bot needs a name before saving.".into());
+        }
+        if let Some(other) = self
+            .sets
+            .iter()
+            .enumerate()
+            .find(|(j, o)| *j != i && file_name(&o.name) == file)
+        {
+            return Some(format!(
+                "Another set ({}) saves to the same file name; choose another name.",
+                other.1.name
+            ));
+        }
+        None
     }
 
     /// Show a message on the help line (until the next key).
@@ -130,7 +188,7 @@ impl BotEditor {
         self.status = None;
         match key {
             EditorKey::Back => {
-                if self.dirty && !self.warned {
+                if self.dirty() && !self.warned {
                     self.warned = true;
                     self.status = Some("Unsaved changes: Ctrl+S saves, Esc again leaves.".into());
                     return EditorResult::None;
@@ -138,11 +196,22 @@ impl BotEditor {
                 return EditorResult::Close;
             }
             EditorKey::Save => {
-                return if self.set < self.sets.len() {
-                    EditorResult::Save(self.set)
-                } else {
-                    EditorResult::None
-                };
+                let which: Vec<usize> = (0..self.sets.len())
+                    .filter(|&i| self.changed_sets[i])
+                    .collect();
+                if which.is_empty() {
+                    self.status = Some("No changes to save.".into());
+                    return EditorResult::None;
+                }
+                if let Some((i, why)) = which
+                    .iter()
+                    .find_map(|&i| self.save_problem(i).map(|w| (i, w)))
+                {
+                    self.set = i;
+                    self.status = Some(why);
+                    return EditorResult::None;
+                }
+                return EditorResult::Save(which);
             }
             EditorKey::Tab => {
                 self.in_bots = !self.in_bots && self.set < self.sets.len();
@@ -174,6 +243,9 @@ impl BotEditor {
                             behaviour: Behaviour::PubFighter,
                         });
                         self.sets.push(set);
+                        self.changed_sets.push(false);
+                        self.original.push(None);
+                        self.set = self.sets.len() - 1;
                         self.changed();
                     }
                     self.in_bots = true;
@@ -192,9 +264,7 @@ impl BotEditor {
                 } else {
                     (self.row + 1).min(count - 1)
                 };
-                if let Row::Bot(i) = self.current() {
-                    self.last_bot = Some(i);
-                } else {
+                if !matches!(self.current(), Row::Bot(_)) {
                     self.column = 0;
                 }
                 return EditorResult::None;
@@ -278,11 +348,11 @@ impl BotEditor {
                     s.bots.push(copy);
                     self.changed();
                 }
-                None => self.status = Some("Choose a bot first (Up/Down), then Copy.".into()),
+                None => self.status = Some("First press Enter on a bot's row, then Copy.".into()),
             },
             _ => match self.last_bot {
                 Some(i) => self.remove(i),
-                None => self.status = Some("Choose a bot first (Up/Down), then Remove.".into()),
+                None => self.status = Some("First press Enter on a bot's row, then Remove.".into()),
             },
         }
     }
@@ -339,6 +409,18 @@ impl BotEditor {
         match self.current() {
             Row::Bot(i) => self.sets[self.set].bots[i].behaviour.help().to_string(),
             Row::Name => "Type to rename the set.".into(),
+            Row::Buttons if self.column > 0 => {
+                match self.last_bot.and_then(|i| self.sets[self.set].bots.get(i)) {
+                    Some(b) => format!(
+                        "{} works on {} (the bot you last worked on).",
+                        BUTTONS[self.column], b.name
+                    ),
+                    None => format!(
+                        "{}: first press Enter on a bot's row, then come back here.",
+                        BUTTONS[self.column]
+                    ),
+                }
+            }
             Row::Buttons => "Enter presses the button. Del on a bot removes it.".into(),
         }
     }
@@ -542,7 +624,7 @@ mod tests {
             (b.ship, b.skill, b.behaviour),
             (ShipKind::Warbird, Skill::Normal, Behaviour::PubFighter)
         );
-        assert!(e.dirty && e.in_bots);
+        assert!(e.dirty() && e.in_bots);
     }
 
     #[test]
@@ -554,8 +636,8 @@ mod tests {
         e.handle(EditorKey::Enter); // Add bot
         assert_eq!(e.sets[1].bots.len(), 2);
         assert_eq!(e.sets[1].bots[1].name, "Warbird 1");
-        e.row = 1; // first bot
-        e.handle(EditorKey::Down); // second bot: last chosen
+        e.row = 2; // second bot
+        e.handle(EditorKey::Enter); // working on it
         e.row = e.rows().len() - 1;
         e.column = 1;
         e.handle(EditorKey::Enter); // Copy
@@ -620,10 +702,113 @@ mod tests {
         e.row = 1;
         e.column = 3;
         e.handle(EditorKey::Right);
-        assert!(e.dirty);
-        assert_eq!(e.handle(EditorKey::Save), EditorResult::Save(2));
-        e.saved();
-        assert!(!e.dirty);
+        assert!(e.dirty());
+        assert_eq!(e.handle(EditorKey::Save), EditorResult::Save(vec![2]));
+        e.saved(&[2]);
+        assert!(!e.dirty());
+    }
+
+    #[test]
+    fn edits_to_two_sets_are_both_saved() {
+        let mut e = editor();
+        open_set(&mut e, 0);
+        e.row = 1;
+        e.column = 3;
+        e.handle(EditorKey::Right); // set 0 changed
+        e.handle(EditorKey::Tab);
+        e.handle(EditorKey::Down);
+        e.handle(EditorKey::Enter); // set 1
+        e.row = 1;
+        e.column = 3;
+        e.handle(EditorKey::Right); // set 1 changed
+        assert_eq!(e.handle(EditorKey::Save), EditorResult::Save(vec![0, 1]));
+        e.saved(&[1]);
+        assert!(e.dirty(), "set 0 is still unsaved");
+        assert_eq!(
+            e.handle(EditorKey::Back),
+            EditorResult::None,
+            "warns before losing it"
+        );
+    }
+
+    #[test]
+    fn copy_takes_the_bot_worked_on() {
+        let mut e = editor();
+        open_set(&mut e, 0);
+        e.row = 1;
+        e.column = 3;
+        e.handle(EditorKey::Right); // working on Raptor
+        while e.rows()[e.row] != Row::Buttons {
+            e.handle(EditorKey::Down);
+        }
+        e.handle(EditorKey::Right); // Copy
+        e.handle(EditorKey::Enter);
+        assert_eq!(e.sets[0].bots.last().unwrap().ship, e.sets[0].bots[0].ship);
+        assert_eq!(e.sets[0].bots.len(), 9);
+        assert_eq!(e.sets[0].bots[8].skill, e.sets[0].bots[0].skill);
+    }
+
+    #[test]
+    fn unusable_names_are_not_saved() {
+        let mut e = editor();
+        open_set(&mut e, 1);
+        e.row = 0;
+        for _ in 0..20 {
+            e.backspace();
+        }
+        e.type_char('!');
+        assert_eq!(e.handle(EditorKey::Save), EditorResult::None);
+        assert_eq!(
+            e.help_line(),
+            "Give the set a name with letters or numbers before saving."
+        );
+        e.type_char('A');
+        e.row = 1;
+        e.column = 0;
+        for _ in 0..12 {
+            e.backspace();
+        }
+        assert_eq!(e.handle(EditorKey::Save), EditorResult::None);
+        assert_eq!(e.help_line(), "Every bot needs a name before saving.");
+    }
+
+    #[test]
+    fn same_file_as_another_set_is_refused() {
+        let mut e = editor();
+        open_set(&mut e, 1);
+        e.row = 0;
+        for _ in 0..20 {
+            e.backspace();
+        }
+        for c in "SVS pub 8".chars() {
+            e.type_char(c);
+        }
+        assert_eq!(e.handle(EditorKey::Save), EditorResult::None);
+        assert_eq!(
+            e.help_line(),
+            "Another set (SVS pub (8)) saves to the same file name; choose another name."
+        );
+    }
+
+    #[test]
+    fn renamed_set_remembers_its_old_file() {
+        let mut e = editor();
+        open_set(&mut e, 1);
+        e.row = 0;
+        e.type_char('X');
+        assert_eq!(e.old_file(1), Some("1v1-duelist.txt".to_string()));
+        e.saved(&[1]);
+        assert_eq!(e.old_file(1), None);
+    }
+
+    #[test]
+    fn problems_show_when_opened() {
+        let mut e = editor();
+        e.show_problems(&[
+            "a.txt: Line 1: x".into(),
+            "b.txt: has no Name= line, skipped".into(),
+        ]);
+        assert_eq!(e.help_line(), "2 problems in bot files: a.txt: Line 1: x");
     }
 
     #[test]

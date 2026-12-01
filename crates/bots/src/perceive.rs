@@ -26,8 +26,7 @@ pub fn is_enemy(world: &World, me: u16, other: u16) -> bool {
 }
 
 /// Whether `me` can see `other` right now, as a player would: on screen
-/// unless cloaked; on radar unless cloaked or stealthed (X-radar shows
-/// stealthed ships, never cloaked ones).
+/// unless cloaked; on radar unless stealthed; X-radar shows both.
 pub fn can_see(world: &World, me: u16, other: u16) -> bool {
     let (Some(a), Some(b)) = (
         world.players.get(me as usize),
@@ -38,19 +37,16 @@ pub fn can_see(world: &World, me: u16, other: u16) -> bool {
     if !b.in_game || b.left {
         return false;
     }
+    // As zero (MIT) and Continuum: cloak hides a ship from eyes, stealth
+    // from radar; X-radar shows both.
+    let xradar = a.ship.status & flags::XRADAR != 0;
     let status = b.ship.status;
-    if status & flags::CLOAK != 0 {
-        return false;
-    }
     let dx = (b.ship.x - a.ship.x).abs() / UNITS_PER_PIXEL;
     let dy = (b.ship.y - a.ship.y).abs() / UNITS_PER_PIXEL;
-    if dx <= VIEW_HALF_PX.0 && dy <= VIEW_HALF_PX.1 {
-        return true;
-    }
-    if dx > RADAR_HALF_PX || dy > RADAR_HALF_PX {
-        return false;
-    }
-    status & flags::STEALTH == 0 || a.ship.status & flags::XRADAR != 0
+    let on_screen = dx <= VIEW_HALF_PX.0 && dy <= VIEW_HALF_PX.1;
+    let on_radar = dx <= RADAR_HALF_PX && dy <= RADAR_HALF_PX;
+    (on_screen && (status & flags::CLOAK == 0 || xradar))
+        || (on_radar && (status & flags::STEALTH == 0 || xradar))
 }
 
 /// Enemies `me` can see, nearest first (ties: lower id first).
@@ -109,14 +105,24 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn cloaked_enemy_on_screen_is_hidden() {
+    fn cloaked_and_stealthed_enemy_is_hidden_unless_xradar() {
         let mut w = world_with(&[(0, (8000, 8000)), (1, (8100, 8000))]);
         assert!(can_see(&w, 0, 1));
+        // Cloak alone: off our screen but still a dot on radar.
         w.players[1].ship.status |= flags::CLOAK;
+        assert!(can_see(&w, 0, 1));
+        w.players[1].ship.status |= flags::STEALTH;
         assert!(!can_see(&w, 0, 1));
-        // X-radar does not reveal cloak.
+        // X-radar shows cloaked ships (zero's PlayerManager, as Continuum).
         w.players[0].ship.status |= flags::XRADAR;
-        assert!(!can_see(&w, 0, 1));
+        assert!(can_see(&w, 0, 1));
+    }
+
+    #[test]
+    fn cloaked_enemy_off_screen_still_on_radar() {
+        let mut w = world_with(&[(0, (8000, 8000)), (1, (8800, 8000))]);
+        w.players[1].ship.status |= flags::CLOAK;
+        assert!(can_see(&w, 0, 1), "cloak hides from eyes, not from radar");
     }
 
     #[test]

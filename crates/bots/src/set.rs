@@ -94,6 +94,8 @@ pub fn parse_set(text: &str) -> (BotSet, Vec<String>) {
         bots: Vec::new(),
     };
     let mut msgs = Vec::new();
+    // Notepad may start a file with a byte-order mark.
+    let text = text.trim_start_matches('\u{feff}');
     for (i, raw) in text.lines().enumerate() {
         let n = i + 1;
         let line = raw.trim();
@@ -303,6 +305,14 @@ mod tests {
         assert!(msgs[1].starts_with("Line 6:"));
         assert!(msgs[2].starts_with("Line 7:") && msgs[2].contains("many"));
         assert!(msgs[3].starts_with("Line 10:"));
+    }
+
+    #[test]
+    fn notepad_byte_order_mark_is_ignored() {
+        let (set, msgs) = parse_set("\u{feff}Name=Mine\nBot=A, Warbird, 0, Easy, Pub\n");
+        assert!(msgs.is_empty(), "{msgs:?}");
+        assert_eq!(set.name, "Mine");
+        assert_eq!(set.bots.len(), 1);
     }
 
     #[test]

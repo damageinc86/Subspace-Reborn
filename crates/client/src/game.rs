@@ -36,6 +36,8 @@ pub struct Game {
     /// Who may control the bots (the person who launched the zone always
     /// may).
     pub permissions: bots::admin::Permissions,
+    /// Messages about the bot files for the chat (problems found on load).
+    pub bot_notices: Vec<String>,
     /// Key presses waiting for the next tick (each acts once).
     pressed: Input,
     accumulator: f64,
@@ -61,6 +63,7 @@ impl Game {
             events: Vec::new(),
             bots: bots::runner::Runner::new(0),
             permissions: bots::admin::Permissions::launcher("You"),
+            bot_notices: Vec::new(),
             pressed: Input::NONE,
             accumulator: 0.0,
         };

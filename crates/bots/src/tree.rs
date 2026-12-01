@@ -63,6 +63,8 @@ pub struct Blackboard {
     pub roam_to: Option<(i64, i64)>,
     /// The current aiming mistake (rotation units), changed now and then.
     pub aim_err: i64,
+    /// The ship was alive last tick (a respawn resets places and toggles).
+    pub was_alive: bool,
 }
 
 impl Blackboard {

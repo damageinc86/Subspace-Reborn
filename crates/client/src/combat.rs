@@ -489,7 +489,8 @@ pub fn draw_greens(game: &Game, art: &Art, tex: &[Texture2D], cam: (f32, f32)) {
 /// Greens for the radar: their centres with the prize colour
 /// (`colors.bm2` row 23, cycling with the tick, as the reference).
 /// Other ships the radar shows: (player id, pixel position, same team).
-/// Cloaked enemies never show; stealthed ones only with X-radar.
+/// As zero (MIT) and Continuum: stealthed enemies only show with X-radar;
+/// cloak hides a ship from eyes, not from radar.
 pub fn ship_marks(game: &Game) -> Vec<(u16, (i64, i64), bool)> {
     let me = game.player();
     let xradar = me.ship.status & sim::ship::flags::XRADAR != 0;
@@ -499,13 +500,26 @@ pub fn ship_marks(game: &Game) -> Vec<(u16, (i64, i64), bool)> {
         .filter(|p| p.id != me.id && p.in_game && !p.left && !p.is_dead())
         .filter_map(|p| {
             let team = p.frequency == me.frequency;
-            let st = p.ship.status;
-            let hidden = !team
-                && (st & sim::ship::flags::CLOAK != 0
-                    || (st & sim::ship::flags::STEALTH != 0 && !xradar));
+            let hidden = !team && p.ship.status & sim::ship::flags::STEALTH != 0 && !xradar;
             (!hidden).then_some((p.id, (p.ship.x / 1000, p.ship.y / 1000), team))
         })
         .collect()
+}
+
+/// Whether another player's ship is drawn on screen: alive, and not a
+/// cloaked enemy (X-radar shows cloaked ships).
+pub fn ship_drawn(game: &Game, id: u16) -> bool {
+    let me = game.player();
+    let Some(p) = game.world.players.get(id as usize) else {
+        return false;
+    };
+    let team = p.frequency == me.frequency;
+    let xradar = me.ship.status & sim::ship::flags::XRADAR != 0;
+    p.id != me.id
+        && p.in_game
+        && !p.left
+        && !p.is_dead()
+        && (team || p.ship.status & sim::ship::flags::CLOAK == 0 || xradar)
 }
 
 pub fn radar_marks(game: &Game, art: &Art) -> Vec<((i64, i64), Color)> {
@@ -817,6 +831,24 @@ fn bomb_icon(s: &sim::ship::Ship) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn cloaked_enemy_drawn_only_with_xradar() {
+        use sim::ship::flags;
+        let mut g = crate::game::Game::new(sim::map::TileMap::empty());
+        let mate = g.world.add_player(sim::settings::ShipKind::Warbird, 0);
+        let foe = g.world.add_player(sim::settings::ShipKind::Warbird, 1);
+        g.run_tick(sim::ship::Input::NONE);
+        g.world.players[mate as usize].ship.status |= flags::CLOAK;
+        g.world.players[foe as usize].ship.status |= flags::CLOAK;
+        assert!(
+            super::ship_drawn(&g, mate),
+            "your team's cloaked ships still show"
+        );
+        assert!(!super::ship_drawn(&g, foe));
+        g.player_mut().ship.status |= flags::XRADAR;
+        assert!(super::ship_drawn(&g, foe));
+    }
+
+    #[test]
     fn other_ships_on_radar() {
         use sim::ship::flags;
         let mut g = crate::game::Game::new(sim::map::TileMap::empty());
@@ -825,6 +857,8 @@ mod tests {
         let sneak = g.world.add_player(sim::settings::ShipKind::Warbird, 1);
         g.run_tick(sim::ship::Input::NONE);
         g.world.players[sneak as usize].ship.status |= flags::STEALTH;
+        // Cloak hides from eyes, not from radar (zero, as Continuum).
+        g.world.players[foe as usize].ship.status |= flags::CLOAK;
         let marks = super::ship_marks(&g);
         let ids: Vec<(u16, bool)> = marks.iter().map(|m| (m.0, m.2)).collect();
         assert_eq!(ids, [(mate, true), (foe, false)]);

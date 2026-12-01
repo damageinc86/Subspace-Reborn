@@ -210,6 +210,25 @@ mod tests {
     }
 
     #[test]
+    fn turret_takes_new_post_after_respawn() {
+        let mut w = world_with(&[(0, (8000, 8000)), (1, (9000, 9000))]);
+        let mut b = Brain::new(Behaviour::Turret, Skill::Normal, 1);
+        let mut cache = MapCache::new();
+        run(&mut w, &mut b, &mut cache, 10, Input::NONE);
+        let old_post = b.bb.goal.unwrap();
+        // Dies; the game brings it back at a random start spot.
+        w.players[0].enter_delay = 5;
+        run(&mut w, &mut b, &mut cache, 20, Input::NONE);
+        assert!(w.players[0].in_game && !w.players[0].is_dead());
+        let post = b.bb.goal.unwrap();
+        assert_ne!(post, old_post, "the old post is forgotten");
+        assert!(
+            dist(post, pos(&w, 0)) <= UNITS_PER_TILE,
+            "it holds its new spot"
+        );
+    }
+
+    #[test]
     fn pub_fighter_goes_for_green_when_alone() {
         let mut w = world_with(&[(0, (8000, 8000))]);
         let (gx, gy) = (500 + 30, 500);

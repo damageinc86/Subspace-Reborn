@@ -89,15 +89,21 @@ pub fn load_zone_from(path: &Path) -> (Lineup, Permissions, Vec<String>) {
     let Ok(text) = std::fs::read_to_string(path) else {
         return (Lineup::default(), Permissions::launcher("You"), Vec::new());
     };
+    // Notepad may start the file with a byte-order mark.
+    let text = text.trim_start_matches('\u{feff}');
     let mut lineup = Lineup::default();
     let mut msgs = Vec::new();
-    let mut bot_lines = String::from("Name=zone\n");
+    // Only the Bot= lines go to the set reader, in their own places, so
+    // its "Line N" messages match the file.
+    let mut bot_lines = String::new();
     for line in text.lines() {
         let Some((k, v)) = line.split_once('=') else {
+            bot_lines.push('\n');
             continue;
         };
         let v = v.trim();
-        match k.trim().to_lowercase().as_str() {
+        let key = k.trim().to_lowercase();
+        match key.as_str() {
             "teams" => lineup.dispersal.teams = Teams::parse(v).unwrap_or_default(),
             "keep" => lineup.dispersal.keep = v.parse::<u8>().ok().filter(|n| (1..=32).contains(n)),
             "bringin" => {
@@ -107,17 +113,17 @@ pub fn load_zone_from(path: &Path) -> (Lineup, Permissions, Vec<String>) {
                 }
             }
             "deploy" => lineup.deploy_all = v.eq_ignore_ascii_case("on"),
-            "bot" => {
-                bot_lines += line;
-                bot_lines.push('\n');
-            }
             _ => {}
         }
+        if key == "bot" {
+            bot_lines += line;
+        }
+        bot_lines.push('\n');
     }
     let (set, problems) = parse_set(&bot_lines);
     msgs.extend(problems);
     lineup.add_set(&set);
-    let mut perms = Permissions::from_text(&text);
+    let mut perms = Permissions::from_text(text);
     if perms.admins.is_empty() {
         perms.admins.push("You".into());
     }
@@ -186,6 +192,18 @@ mod tests {
         let (l3, p3, _) = load_zone_from(&d.join("missing.txt"));
         assert!(l3.bots.is_empty());
         assert_eq!(p3, Permissions::launcher("You"));
+    }
+
+    #[test]
+    fn zone_file_with_byte_order_mark_and_real_line_numbers() {
+        let d = temp_dir("bom");
+        let path = d.join("z.txt");
+        std::fs::write(&path, "\u{feff}Teams=one\nKeep=off\nBot=A, Warbird, 0, Easy, Pub\nBot=B, Zeppelin, 0, Easy, Pub\n").unwrap();
+        let (l, _, msgs) = load_zone_from(&path);
+        assert_eq!(l.dispersal.teams, Teams::One);
+        assert_eq!(l.bots.len(), 1);
+        assert_eq!(msgs.len(), 1);
+        assert!(msgs[0].starts_with("Line 4:"), "{msgs:?}");
     }
 
     #[test]
