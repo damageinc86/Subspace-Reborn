@@ -629,3 +629,4 @@ Open / next:
 - Next stage: map sectors (Map Making station) + base, safe-zone and flag
   behaviours (Trench Wars turf, warzone flagging).
 - Exhaust trails for other ships are not drawn yet.
+- v0.0.22 published and delivered (settings.cfg copied from v0.0.21).
