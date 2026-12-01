@@ -427,9 +427,14 @@ impl ZoneAdmin {
         {
             text(h, x, ly, TextColour::Crimson);
         }
-        for i in self.bot_scroll..(self.bot_scroll + BOT_LINES).min(lineup.bots.len()) {
+        for (i, b) in lineup
+            .bots
+            .iter()
+            .enumerate()
+            .skip(self.bot_scroll)
+            .take(BOT_LINES)
+        {
             let ly = line(Some(Row::Bot(i)), &mut y);
-            let b = &lineup.bots[i];
             let is_sel = selected == Row::Bot(i);
             let (freq, state) = match b.state {
                 State::InPlay { freq, .. } => (freq.to_string(), "In play"),
