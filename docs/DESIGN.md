@@ -844,6 +844,61 @@ in grey tones; our own art, not copied). **Milestone 3 (server) waits until
 the owner says so.** On the hangar bar, **Local VS.** means a LAN game (its
 button can exist before networking; it works once networking does).
 
+### Bots, stage 1 (built 2026-12-01, v0.0.22)
+
+Designed with the owner on 2026-11-29: spec
+`docs/superpowers/specs/2026-11-29-bots-stage1-design.md`, plan
+`docs/superpowers/plans/2026-11-29-bots-stage1.md`.
+
+- **Stage 1 = open-space dogfighting.** Next stage: base, safe-zone and
+  flag behaviours (Trench Wars turf, the owner's warzone flagging), built
+  together with the first map-editor tools (sectors painted on a map).
+- **Crate `bots`** (depends only on `sim`, integer maths, deterministic):
+  small behaviour trees (zero-style, MIT ideas), A* paths with ship
+  clearance, flood-filled reachable areas, lead aiming, perception.
+- **Bots press the same keys as a player** (`sim::Input`); physics is
+  untouched. The only world changes outside `Input` are arena management:
+  `add_player`, `change_ship`, `remove_player` (new: a "left" slot keeps its
+  id; the lowest left slot is reused).
+- **Behaviours:** Pub fighter (zero's SVS Warbird), Duelist (zero's Trench
+  Wars solo), Turret (MERVBot/ASSS turret facts). Every behaviour works in
+  every ship.
+- **Skill** (starting values, to be tuned by the owner's playtests):
+
+  | | Easy | Normal | Hard |
+  |---|---|---|---|
+  | Reaction delay | 60 ticks | 30 | 10 |
+  | Aim error (rotation units, re-rolled every 0.5 s) | +/-3000 | +/-1000 | 0-1000 |
+  | Dodge chance | 30% | 60% | 90% |
+  | Repel/burst/portal/warp | no | yes | yes |
+
+- **Perception:** a bot sees what a player in its ship would: on screen
+  (1024x768 view) unless cloaked; on radar (1600 px) unless cloaked or
+  stealthed; X-radar shows stealth. Same frequency = friend.
+- **Bot sets** (Workshop > Bot editor): named lists (name, ship, freq or
+  auto, skill, behaviour), plain text files in `bots/` next to the program;
+  built-in: SVS pub (8), 1v1 duelist, Target practice. Not tied to zones.
+- **Zone Admin** (Settings, last section, admins only, in a zone): arena,
+  bot set Load / Add to current / Save as set, bot list (change ship,
+  freq, skill, behaviour; Del recalls), dispersal (Teams: even out / one
+  freq / own freq / as set, for `auto` bots only, fixed freqs always kept;
+  Keep arena at N pilots; Bring in all at once or one every N s; Enter at
+  normal spawn), Deploy all / Recall all / Add bot / Remove. Ctrl+S saves
+  the lineup to `zones/local-svs.txt` (loaded next launch).
+- **`?bot` commands** (admins): list, sets, load, addset, add, remove,
+  recall all, deploy all, ship/freq/skill/do <name or all>, keep, teams,
+  save. `?bot` alone lists them.
+- **Permissions:** the zone's launcher is always admin; the zone file can
+  name more admins and open single commands to named players or everyone
+  (`Command=list:everyone`). No UI for that until the server milestone.
+- Other players' ships are now drawn (name tags: your team yellow, enemies
+  blue) and shown on the radar.
+- Budget: 32 bots ~1 ms per tick (release), limit 2 ms. At most 2 path
+  searches per tick for all bots.
+- Developer options: `SSR_BOTS=<set name>` (start with that set deployed),
+  `SSR_BOT_EDITOR=1` (open the Workshop's bot editor),
+  `SSR_SETTINGS=Zone Admin`.
+
 1. Workspace skeleton, this doc, `sim` crate (ship movement, rotation, wall
    bounce at 100 Hz) with tests, release workflow.
 2. Minimal client: load a `.lvl` map, fly one ship locally, original graphics.

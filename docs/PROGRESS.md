@@ -600,3 +600,32 @@ time (owner picks the order). The server milestone waits for the owner.
 4. Existing game: `sim` has ships, weapons, prizes/greens, flags
    (`flaggame.rs`), spawns; the client roster (F2) will list bots once they
    exist (it already lists every `world.players` entry).
+
+## 2026-11-29 to 2026-12-01 — Session 6: bots, stage 1 (v0.0.22)
+
+Designed with the owner (brainstorming): stage 1 = open-space
+dogfighting; base/flag behaviours come next together with the map
+editor's sector layer. Owner's calls: Workshop holds a library of bot sets
+not tied to zones; in game, a "Zone Admin" section (last in Settings,
+only for the zone's launcher/admins) loads sets into an arena and
+disperses them; `?bot` chat commands for quick changes; admin rights
+later assignable to others or opened per command. Spec and plan in
+`docs/superpowers/`. Built task by task with tests (see DESIGN "Bots,
+stage 1").
+
+Done:
+- `bots` crate: maths, reach/paths, perception, behaviour trees, skill,
+  steering, Pub fighter / Duelist / Turret, bot sets, lineup and
+  dispersal, permissions, `?bot` commands, runner; fight tests (same seed
+  same fight; 2v2 on SVS: 9 kills in 3 minutes; 32 bots ~1 ms/tick).
+- `sim`: players can leave the arena (`World::remove_player`, slot reuse).
+- Client: bots in the local zone, other ships drawn with name tags and on
+  radar, F2 names, Zone Admin section, Workshop bot editor, `bots/` and
+  `zones/local-svs.txt` files.
+
+Open / next:
+- Owner playtest: are Easy/Normal/Hard right? (skill numbers in
+  `crates/bots/src/skill.rs`, recorded in DESIGN.)
+- Next stage: map sectors (Map Making station) + base, safe-zone and flag
+  behaviours (Trench Wars turf, warzone flagging).
+- Exhaust trails for other ships are not drawn yet.
