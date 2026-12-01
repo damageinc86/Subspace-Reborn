@@ -389,12 +389,9 @@ async fn main() {
             if actions.pressed(A::Statbox) {
                 statbox.next_view();
             }
-            let n = game.world.players.len();
-            if actions.pressed(A::StatboxUp) {
-                statbox.move_selected(false, n);
-            }
-            if actions.pressed(A::StatboxDown) {
-                statbox.move_selected(true, n);
+            if actions.pressed(A::StatboxUp) || actions.pressed(A::StatboxDown) {
+                let list = roster(&game);
+                statbox.move_selected(actions.pressed(A::StatboxDown), &list);
             }
         }
         if !matches!(screen, Screen::Playing) && std::env::var("SSR_HELP").is_err() {

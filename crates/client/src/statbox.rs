@@ -67,8 +67,9 @@ impl Line {
 #[derive(Default)]
 pub struct Statbox {
     pub view: View,
-    /// The ticked (selected) row's player, as an index into the list.
-    pub selected: usize,
+    /// The ticked player, by name (so the tick stays on them while others
+    /// come and go); `None` = the top player.
+    pub selected_name: Option<String>,
 }
 
 impl Statbox {
@@ -85,16 +86,38 @@ impl Statbox {
         };
     }
 
-    /// PgUp / PgDn: move the tick (and bring a hidden box back).
-    pub fn move_selected(&mut self, down: bool, players: usize) {
+    /// The row the tick is on, in the list as shown: the ticked player's
+    /// row, or the first player's if they are gone.
+    pub fn selected_row(&self, players: &[RosterPlayer]) -> Option<usize> {
+        let my_freq = players.iter().find(|p| p.me).map_or(0, |p| p.freq);
+        let rows = lines(self.view, players, my_freq);
+        let named = self.selected_name.as_ref().and_then(|n| {
+            rows.iter()
+                .position(|l| l.player.is_some_and(|i| &players[i].name == n))
+        });
+        named.or_else(|| rows.iter().position(|l| l.player.is_some()))
+    }
+
+    /// PgUp / PgDn: move the tick one player up or down the list as shown
+    /// (headings are skipped), and bring a hidden box back.
+    pub fn move_selected(&mut self, down: bool, players: &[RosterPlayer]) {
         if self.view == View::Hidden {
             self.view = View::Names;
             return;
         }
-        if down {
-            self.selected = (self.selected + 1).min(players.saturating_sub(1));
+        let my_freq = players.iter().find(|p| p.me).map_or(0, |p| p.freq);
+        let rows = lines(self.view, players, my_freq);
+        let Some(at) = self.selected_row(players) else {
+            return;
+        };
+        let next = if down {
+            (at + 1..rows.len()).find(|&r| rows[r].player.is_some())
         } else {
-            self.selected = self.selected.saturating_sub(1);
+            (0..at).rev().find(|&r| rows[r].player.is_some())
+        };
+        let row = next.unwrap_or(at);
+        if let Some(i) = rows[row].player {
+            self.selected_name = Some(players[i].name.clone());
         }
     }
 
@@ -126,10 +149,7 @@ impl Statbox {
         let line_y = y0 + 3.0 + BitmapFont::H + 2.0;
         draw_rectangle(x0 + 1.0, line_y, w - 2.0, 1.0, border);
         // Keep the ticked row in view.
-        let sel_row = rows
-            .iter()
-            .position(|l| l.player == Some(self.selected))
-            .unwrap_or(0);
+        let sel_row = self.selected_row(players).unwrap_or(0);
         let top = sel_row
             .saturating_sub(ROWS - 1)
             .min(rows.len().saturating_sub(ROWS));
@@ -141,7 +161,7 @@ impl Statbox {
                 Colour::Heading => TextColour::Crimson,
             };
             font.draw(&l.text, text_x, y, c);
-            if l.player == Some(self.selected) {
+            if top + n == sel_row && l.player.is_some() {
                 // The roster's red tick (spectate.bm2, frame 0).
                 draw_texture_ex(
                     tick,
@@ -333,6 +353,70 @@ mod tests {
             points,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn pgdn_walks_down_the_list_as_shown() {
+        // The game's own order is not the order shown (sorted by name).
+        let players = vec![
+            p("Zed", 1, 0),
+            p("Amy", 0, 5),
+            p("Moe", 1, 9),
+            p("Bob", 0, 1),
+        ];
+        let mut s = Statbox::default();
+        let shown = |s: &Statbox| s.selected_name.clone();
+        s.move_selected(true, &players);
+        assert_eq!(
+            shown(&s).as_deref(),
+            Some("Bob"),
+            "first PgDn from the top row (Amy)"
+        );
+        s.move_selected(true, &players);
+        assert_eq!(shown(&s).as_deref(), Some("Moe"));
+        s.move_selected(true, &players);
+        assert_eq!(shown(&s).as_deref(), Some("Zed"));
+        s.move_selected(true, &players);
+        assert_eq!(shown(&s).as_deref(), Some("Zed"), "stops at the bottom");
+        s.move_selected(false, &players);
+        assert_eq!(shown(&s).as_deref(), Some("Moe"));
+        // Point Sort: the same keys follow the points order.
+        s.view = View::PointSort;
+        s.move_selected(false, &players);
+        assert_eq!(
+            shown(&s).as_deref(),
+            Some("Moe"),
+            "Moe is already top in points"
+        );
+        s.move_selected(true, &players);
+        assert_eq!(shown(&s).as_deref(), Some("Amy"));
+    }
+
+    #[test]
+    fn tick_follows_the_player_when_others_leave() {
+        let mut players = vec![p("Amy", 0, 0), p("Bob", 0, 0), p("Cal", 0, 0)];
+        let mut s = Statbox::default();
+        s.move_selected(true, &players);
+        s.move_selected(true, &players);
+        assert_eq!(s.selected_row(&players), Some(2)); // Cal
+        players.remove(0); // Amy leaves
+        assert_eq!(s.selected_row(&players), Some(1), "still Cal");
+    }
+
+    #[test]
+    fn team_sort_skips_headings() {
+        let players = vec![p("Amy", 0, 0), p("Bob", 1, 0)];
+        let mut s = Statbox {
+            view: View::TeamSort,
+            ..Default::default()
+        };
+        s.move_selected(true, &players);
+        assert_eq!(s.selected_name.as_deref(), Some("Bob"));
+        assert_eq!(
+            s.selected_row(&players),
+            Some(3),
+            "heading, Amy, heading, Bob"
+        );
     }
 
     #[test]
