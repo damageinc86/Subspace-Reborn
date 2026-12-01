@@ -1016,7 +1016,7 @@ in Claude's workspace between chats; ask the owner to re-attach the ones a
 task needs (e.g. ASSS for prize and damage rules in phases 2-5) rather than
 working without them.
 
-### Reference folder inventory (re-scanned 2026-11-29)
+### Reference folder inventory (re-scanned 2026-11-29, additions 2026-12-01)
 
 Everything below is in the owner's `Documents\Subspace Reborn\reference\`.
 In a session linked to that PC, read it from there (unzip into a scratch
@@ -1034,6 +1034,19 @@ code is read for facts only.
 | `SSCB/SSCC/SSCD.zip` | subspace-continuum (see above) | — | M5, M3, M7 |
 | `dotproduct-master.zip` | Browser SubSpace-like game | — | UI ideas |
 | `Graphics.zip`, `Images.zip` | Ship packs, art, sounds | — | Ship-pack selector (M6) |
+
+Added 2026-12-01 (scanned that day):
+
+| File | What it is | Licence | Use |
+|---|---|---|---|
+| `mervbot-trench.zip` | MERVBot plugin running a **Trench Wars turf flag game** (C++, ~1,300 lines): round timers, flag-touch claims, stats, chevrons | none stated: facts only | Next bot stage (turf flagging). Facts: a touch by another team claims the flag after `FLAG_TOUCH_DELAY` = 3 s (cancelled if the holding team touches it back); the round ends when the holding team keeps the flag for `DEFAULT_FLAG_TIME` = 90 s; then 7 s end-of-round graphics, 10 s announcement, 30 s `ROUND_DELAY` with a 10 s countdown, players warped to safe 2 s before the start. Announcements at ≤30, ≤10 and ≤1 s left. |
+| `Catid_bots_dir_server_etc.zip` | Catid's archive: MERVBot 37/38/39 (+ readmes, Commands/Operators/Spawns), plugin sources (blackjack, duel, dodge, league, teameven, tutorial, …), `dirserver02/04` and `mervserv` (directory/server sources with `protocol.txt`), `ssproxy`, SubBill biller (`subbill2/7/10`), ssbot, sschat | mostly none stated: facts only | Bot plugins' rules (duel, team-even), directory/biller protocol (M5, M7), the `tutorial` plugin as a minimal bot example |
+| `jowie-asss-main.zip` | Newer copy of jowie's ASSS fork (with `dist/conf/svs`, docs, docker, lvltool) | GPL | As ASSS; the `svs` conf and `lvltool` for map facts |
+| `crc8.cpp`, `ctmenc.cpp`, `keygen.c` (Sharvil 2004) | Continuum's packet CRC table, Continuum encryption, and its key generator | none stated: facts only | Only if Continuum clients must connect to our server (M3) |
+| `Images/Hangar 18.png` (1920x1080, see-through background) + `Hangar 18.psd` | **The owner's new hangar art:** a top-down hangar deck, blue energy barrier along the top (open to space), doors on the right side and bottom | owner's own | The hangar screen (owner's request 2026-12-01) |
+| `Images/Pixel Art Sci-Fi Hangar 18.png`, `Bay Doors.psd`, `Program Startup top/bottom panel.png` | Earlier hangar art, bay doors, a start-up screen in two panels | owner's own | Start-up screen ideas |
+| `Images/hugefont.png`, `shrtfont.png` | Continuum fonts | Continuum's | Fonts |
+| `Raptor_Hangar_Font_&_Character_Sheet/` | "Raptor Hangar" font (`.ttf` and mono) with sheets in gold, neon green, orange, red, silver | to check with the owner before shipping | Hangar menu lettering |
 
 Facts already taken from the official server's text files (for M3):
 
