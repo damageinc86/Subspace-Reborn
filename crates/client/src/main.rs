@@ -26,6 +26,7 @@ mod sound;
 mod statbox;
 mod ui;
 mod view;
+mod zone_admin;
 
 use art::{animation_frame, Art, Effect, Object, Source};
 use game::Game;
@@ -197,6 +198,9 @@ async fn main() {
     // The player's settings (Options > Settings), saved next to the program.
     let mut options = options::Options::load();
     let mut settings = settings_screen::SettingsScreen::default();
+    // Options > Settings > Zone Admin (bots), and the Workshop's bot sets.
+    let mut zone_admin = zone_admin::ZoneAdmin::default();
+    let mut bot_library = bot_files::library().0;
     let mut pads = controls::Gamepads::new();
     let mut fullscreen = options.fullscreen && !cfg!(windows);
     let mut fill_screen = false;
@@ -334,8 +338,18 @@ async fn main() {
         if !bar_open {
             pads.add_to(&options, &pad_pressed, &mut actions);
         }
+        // Zone admins see Settings > Zone Admin while in a zone.
+        settings.admin_visible =
+            matches!(screen, Screen::Playing) && game.permissions.may_see_zone_admin("You", true);
         if settings.open {
+            let was_admin = settings.on_zone_admin();
             settings.update(&mut options, &keyboard, &pad_pressed);
+            if settings.on_zone_admin() {
+                if !was_admin {
+                    bot_library = bot_files::library().0;
+                }
+                zone_admin_keys(&mut zone_admin, &keyboard, &mut game, &mut bot_library);
+            }
             // Left/Right on a Settings window reached by arrowing along
             // the bar: it closed itself; the bar moves on below.
             bar_step = settings.bar_step.take();
@@ -510,6 +524,16 @@ async fn main() {
                 &menu.font,
                 (screen_width() / 16.0, screen_height() / 16.0),
             );
+            if settings.on_zone_admin() {
+                let note = game.bots.note.clone();
+                zone_admin.draw(
+                    settings.window_origin(),
+                    &menu.font,
+                    &game.bots.lineup,
+                    &bot_library,
+                    note.as_deref(),
+                );
+            }
             set_default_camera();
             if screenshot {
                 save_screenshot(&mut chat);
@@ -705,6 +729,16 @@ async fn main() {
             &menu.font,
             (screen_width() / 16.0, screen_height() / 16.0),
         );
+        if settings.on_zone_admin() {
+            let note = game.bots.note.clone();
+            zone_admin.draw(
+                settings.window_origin(),
+                &menu.font,
+                &game.bots.lineup,
+                &bot_library,
+                note.as_deref(),
+            );
+        }
         set_default_camera();
         if screenshot {
             save_screenshot(&mut chat);
@@ -809,6 +843,66 @@ fn full_loadout(s: &sim::settings::ShipSettings, ship: &mut sim::ship::Ship) {
         }
     }
     ship.energy = ship.max_energy;
+}
+
+/// This frame's keys for Settings > Zone Admin, and saving what it asks.
+fn zone_admin_keys(
+    za: &mut zone_admin::ZoneAdmin,
+    kb: &controls::Keyboard,
+    game: &mut Game,
+    library: &mut Vec<bots::set::BotSet>,
+) {
+    use options::KeyState;
+    use zone_admin::{AdminKey, AdminResult};
+    let pressed = |k: KeyCode| kb.pressed(options::Key::Code(k));
+    let ctrl = kb.down(options::Key::Ctrl);
+    let keys = [
+        (KeyCode::Up, AdminKey::Up),
+        (KeyCode::Down, AdminKey::Down),
+        (KeyCode::Left, AdminKey::Left),
+        (KeyCode::Right, AdminKey::Right),
+        (KeyCode::Enter, AdminKey::Enter),
+        (KeyCode::KpEnter, AdminKey::Enter),
+        (KeyCode::Delete, AdminKey::Delete),
+    ];
+    let mut todo: Vec<AdminKey> = keys
+        .iter()
+        .filter(|(k, _)| pressed(*k))
+        .map(|(_, a)| *a)
+        .collect();
+    if ctrl && pressed(KeyCode::S) {
+        todo = vec![AdminKey::Save];
+    }
+    for key in todo {
+        let saved = match za.handle(key, &mut game.bots.lineup, library) {
+            AdminResult::SaveZone => Some(
+                bot_files::save_zone(&game.bots.lineup, &game.permissions)
+                    .map(|()| "Lineup saved with the zone.".to_string()),
+            ),
+            AdminResult::SaveSet(name) => {
+                let set = bots::set::BotSet {
+                    name,
+                    bots: game
+                        .bots
+                        .lineup
+                        .bots
+                        .iter()
+                        .map(|b| b.spec.clone())
+                        .collect(),
+                };
+                let r = bot_files::save_set(&set).map(|()| {
+                    format!("Saved as set \"{}\" (rename it in the Workshop).", set.name)
+                });
+                *library = bot_files::library().0;
+                Some(r)
+            }
+            AdminResult::None | AdminResult::Changed => None,
+        };
+        match saved {
+            Some(Ok(m)) | Some(Err(m)) => za.set_status(m),
+            None => {}
+        }
+    }
 }
 
 /// `?bot ...`: the zone admin's quick bot controls (see `bots::command`).

@@ -66,16 +66,19 @@ pub enum Section {
     Keys,
     Gamepad,
     Macros,
+    /// Bots for the arena: only zone admins see it (always last).
+    ZoneAdmin,
 }
 
 impl Section {
-    pub const ALL: [Section; 6] = [
+    pub const ALL: [Section; 7] = [
         Section::Video,
         Section::Hud,
         Section::Audio,
         Section::Keys,
         Section::Gamepad,
         Section::Macros,
+        Section::ZoneAdmin,
     ];
 
     fn label(self) -> &'static str {
@@ -86,6 +89,7 @@ impl Section {
             Section::Keys => "Keys",
             Section::Gamepad => "Gamepad",
             Section::Macros => "Macros",
+            Section::ZoneAdmin => "Zone Admin",
         }
     }
 
@@ -94,6 +98,7 @@ impl Section {
             Section::Keys => ("Action", "Keys"),
             Section::Gamepad => ("Action", "Buttons"),
             Section::Macros => ("Key", "Sends"),
+            Section::ZoneAdmin => ("", ""),
             _ => ("Setting", "Value"),
         }
     }
@@ -329,6 +334,8 @@ fn lines(section: Section, o: &Options) -> Vec<Line> {
             .map(Line::Macro)
             .chain([Line::AddMacro])
             .collect(),
+        // Drawn and handled by `zone_admin`.
+        Section::ZoneAdmin => Vec::new(),
     }
 }
 
@@ -385,6 +392,8 @@ pub struct SettingsScreen {
     /// Left (false) / Right (true) pressed while `from_bar`: the window
     /// closed itself and the bar should move on.
     pub bar_step: Option<bool>,
+    /// Show the Zone Admin section (a zone admin, in a zone).
+    pub admin_visible: bool,
 }
 
 impl Default for SettingsScreen {
@@ -402,6 +411,7 @@ impl Default for SettingsScreen {
             warned_unsaved: false,
             from_bar: false,
             bar_step: None,
+            admin_visible: false,
         }
     }
 }
@@ -459,7 +469,33 @@ impl SettingsScreen {
         }
     }
 
+    /// The sections shown: Zone Admin only for admins.
+    pub fn sections(&self) -> Vec<Section> {
+        Section::ALL[..self.count()].to_vec()
+    }
+
+    fn count(&self) -> usize {
+        if self.admin_visible {
+            Section::ALL.len()
+        } else {
+            Section::ALL.len() - 1
+        }
+    }
+
+    /// Whether the Zone Admin section is showing (its keys go to it).
+    pub fn on_zone_admin(&self) -> bool {
+        self.open && self.section() == Section::ZoneAdmin
+    }
+
+    /// The window's top-left corner on screen.
+    pub fn window_origin(&self) -> (f32, f32) {
+        self.origin()
+    }
+
     pub fn show(&mut self) {
+        if self.section >= self.count() {
+            self.set_section(0);
+        }
         self.from_bar = false;
         self.open = true;
         self.mode = Mode::Browse;
@@ -475,6 +511,10 @@ impl SettingsScreen {
             .iter()
             .position(|s| s.label().eq_ignore_ascii_case(name))
         {
+            if Section::ALL[i] == Section::ZoneAdmin {
+                // Shown only to admins in a zone; the game re-checks each frame.
+                self.admin_visible = true;
+            }
             self.set_section(i);
             self.line = line;
             self.scroll = line.saturating_sub(self.visible() - 1);
@@ -491,7 +531,7 @@ impl SettingsScreen {
     }
 
     fn set_section(&mut self, i: usize) {
-        self.section = i % Section::ALL.len();
+        self.section = i % self.count();
         self.line = 0;
         self.column = 0;
         self.scroll = 0;
@@ -627,6 +667,23 @@ impl SettingsScreen {
 
         // Browsing.
         let section = self.section();
+        if section == Section::ZoneAdmin {
+            // The section's own keys are handled by `zone_admin`; here
+            // only closing, switching section and the mouse on sections.
+            if pressed(KeyCode::Escape) {
+                self.open = false;
+            } else if pressed(KeyCode::Tab) {
+                let n = self.count();
+                self.set_section(if shift {
+                    self.section + n - 1
+                } else {
+                    self.section + 1
+                });
+            } else {
+                self.mouse(o, &[]);
+            }
+            return;
+        }
         let list = lines(section, o);
         let count = list.len();
         if pressed(KeyCode::Escape) {
@@ -652,7 +709,7 @@ impl SettingsScreen {
             return;
         }
         if pressed(KeyCode::Tab) {
-            let n = Section::ALL.len();
+            let n = self.count();
             self.set_section(if shift {
                 self.section + n - 1
             } else {
@@ -932,7 +989,7 @@ impl SettingsScreen {
         }
         let row = row as usize;
         if (0.0..DIVIDER_X).contains(&x) {
-            if row < Section::ALL.len() {
+            if row < self.count() {
                 self.set_section(row);
             }
             return;
@@ -995,7 +1052,7 @@ impl SettingsScreen {
 
         // Sections.
         text("Section", SECTION_X, HEADER_Y, TextColour::Crimson);
-        for (i, s) in Section::ALL.iter().enumerate() {
+        for (i, s) in self.sections().iter().enumerate() {
             let y = FIRST_ROW_Y + i as f32 * ROW;
             if i == self.section {
                 fill(8.0, y - 1.0, DIVIDER_X - 11.0, ROW, HIGHLIGHT);
@@ -1130,6 +1187,11 @@ impl SettingsScreen {
                 .clone()
                 .unwrap_or_else(|| self.help(o, list.get(self.line).copied())),
         };
+        let message = if section == Section::ZoneAdmin {
+            String::new()
+        } else {
+            message
+        };
         for (i, l) in wrap(&message, 71).iter().take(2).enumerate() {
             text(l, SECTION_X, STATUS_Y + i as f32 * ROW, TextColour::Green);
         }
@@ -1176,6 +1238,38 @@ impl SettingsScreen {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zone_admin_hidden_when_not_admin() {
+        let s = SettingsScreen::default();
+        assert!(!s.sections().contains(&Section::ZoneAdmin));
+        assert_eq!(s.sections().len(), 6);
+    }
+
+    #[test]
+    fn zone_admin_is_last() {
+        let s = SettingsScreen {
+            admin_visible: true,
+            ..Default::default()
+        };
+        assert_eq!(s.sections().last(), Some(&Section::ZoneAdmin));
+        assert_eq!(Section::ZoneAdmin.label(), "Zone Admin");
+    }
+
+    #[test]
+    fn hiding_zone_admin_moves_off_it() {
+        let mut s = SettingsScreen {
+            admin_visible: true,
+            open: true,
+            ..Default::default()
+        };
+        s.set_section(6);
+        assert!(s.on_zone_admin());
+        s.admin_visible = false;
+        s.show();
+        assert!(!s.on_zone_admin());
+        assert_eq!(s.section, 0);
+    }
 
     #[test]
     fn values_read_as_in_the_mockups() {
