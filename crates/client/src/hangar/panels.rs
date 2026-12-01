@@ -55,6 +55,13 @@ pub enum PanelResult {
     Stay,
     Close,
     QuitGame,
+    /// Workshop > Bot editor was chosen.
+    OpenBotEditor,
+}
+
+/// Whether an entry opens a real tool (not "Coming soon.").
+fn opens_bot_editor(station: usize, line: usize) -> bool {
+    station == 0 && line == 1
 }
 
 const NOTE_LOCAL_VS: &str = "Will be for LAN play.";
@@ -86,6 +93,9 @@ impl Panel {
                     *soon = false;
                 }
                 if k.enter {
+                    if opens_bot_editor(*index, *line) {
+                        return PanelResult::OpenBotEditor;
+                    }
                     *soon = !*soon;
                 }
                 PanelResult::Stay
@@ -115,6 +125,9 @@ impl Panel {
     pub fn click_line(&mut self, clicked: usize) -> PanelResult {
         match self {
             Panel::Station { index, line, soon } => {
+                if opens_bot_editor(*index, clicked) {
+                    return PanelResult::OpenBotEditor;
+                }
                 if clicked < station_entries(*index).len() {
                     *soon = *line != clicked || !*soon;
                     *line = clicked;
@@ -211,6 +224,21 @@ mod tests {
         let mut k = MenuKeys::default();
         f(&mut k);
         k
+    }
+
+    #[test]
+    fn bot_editor_entry_opens_editor() {
+        let mut p = Panel::station(0);
+        p.update(&keys(|k| k.down = true));
+        assert_eq!(
+            p.update(&keys(|k| k.enter = true)),
+            PanelResult::OpenBotEditor
+        );
+        let mut p = Panel::station(0);
+        assert_eq!(p.click_line(1), PanelResult::OpenBotEditor);
+        // Other entries still say "Coming soon."
+        let mut p = Panel::station(0);
+        assert_eq!(p.update(&keys(|k| k.enter = true)), PanelResult::Stay);
     }
 
     #[test]

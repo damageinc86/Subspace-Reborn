@@ -9,6 +9,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod art;
+mod bot_editor;
 mod bot_files;
 mod chat;
 mod combat;
@@ -201,6 +202,14 @@ async fn main() {
     // Options > Settings > Zone Admin (bots), and the Workshop's bot sets.
     let mut zone_admin = zone_admin::ZoneAdmin::default();
     let mut bot_library = bot_files::library().0;
+    let mut bot_editor: Option<bot_editor::BotEditor> = None;
+    // Developer option SSR_BOT_EDITOR=1: start in the Workshop's Bot editor.
+    if std::env::var("SSR_BOT_EDITOR").is_ok() {
+        let mut ed = bot_editor::BotEditor::new(bot_library.clone());
+        ed.handle(bot_editor::EditorKey::Enter);
+        ed.handle(bot_editor::EditorKey::Down);
+        bot_editor = Some(ed);
+    }
     let mut pads = controls::Gamepads::new();
     let mut fullscreen = options.fullscreen && !cfg!(windows);
     let mut fill_screen = false;
@@ -442,6 +451,14 @@ async fn main() {
             let mut depart = None;
             match &mut screen {
                 Screen::Hangar(h) => {
+                    // Workshop > Bot editor takes the keyboard while open.
+                    let editor_was_open = bot_editor.is_some();
+                    if let Some(ed) = &mut bot_editor {
+                        if bot_editor_keys(ed, &keyboard, &mut bot_library) {
+                            bot_editor = None;
+                        }
+                    }
+                    let settings_was_open = settings_was_open || editor_was_open;
                     let fit = hangar::logic::fit((screen_width(), screen_height()));
                     let (mx, my) = mouse_position();
                     let p = hangar::logic::to_picture((mx, my), fit);
@@ -480,6 +497,9 @@ async fn main() {
                         Some(hangar::HangarEvent::Depart(kind, _zone)) => depart = Some(kind),
                         Some(hangar::HangarEvent::OpenSettings) => settings.show(),
                         Some(hangar::HangarEvent::PeekSettings) => settings.show_from_bar(),
+                        Some(hangar::HangarEvent::OpenBotEditor) => {
+                            bot_editor = Some(bot_editor::BotEditor::new(bot_files::library().0));
+                        }
                         Some(hangar::HangarEvent::Quit) => break,
                         None => {}
                     }
@@ -488,6 +508,9 @@ async fn main() {
                     view::ui_layer();
                     h.draw_ui(&menu.font);
                     menu.draw(settings.open);
+                    if let Some(ed) = &bot_editor {
+                        ed.draw(&menu.font);
+                    }
                 }
                 Screen::Joining(j, behind) => {
                     sounds.hold(sound::Sfx::Thrust, true);
@@ -843,6 +866,60 @@ fn full_loadout(s: &sim::settings::ShipSettings, ship: &mut sim::ship::Ship) {
         }
     }
     ship.energy = ship.max_energy;
+}
+
+/// This frame's keys for the Workshop's Bot Editor, saving sets it asks
+/// to save. Returns true when it closes.
+fn bot_editor_keys(
+    ed: &mut bot_editor::BotEditor,
+    kb: &controls::Keyboard,
+    library: &mut Vec<bots::set::BotSet>,
+) -> bool {
+    use bot_editor::{EditorKey, EditorResult};
+    use options::KeyState;
+    let pressed = |k: KeyCode| kb.pressed(options::Key::Code(k));
+    let ctrl = kb.down(options::Key::Ctrl);
+    while let Some(c) = get_char_pressed() {
+        if !ctrl {
+            ed.type_char(c);
+        }
+    }
+    if pressed(KeyCode::Backspace) {
+        ed.backspace();
+    }
+    let keys = [
+        (KeyCode::Up, EditorKey::Up),
+        (KeyCode::Down, EditorKey::Down),
+        (KeyCode::Left, EditorKey::Left),
+        (KeyCode::Right, EditorKey::Right),
+        (KeyCode::Enter, EditorKey::Enter),
+        (KeyCode::KpEnter, EditorKey::Enter),
+        (KeyCode::Tab, EditorKey::Tab),
+        (KeyCode::Delete, EditorKey::Delete),
+        (KeyCode::Escape, EditorKey::Back),
+    ];
+    let mut todo: Vec<EditorKey> = keys
+        .iter()
+        .filter(|(k, _)| pressed(*k))
+        .map(|(_, e)| *e)
+        .collect();
+    if ctrl && pressed(KeyCode::S) {
+        todo = vec![EditorKey::Save];
+    }
+    for key in todo {
+        match ed.handle(key) {
+            EditorResult::Close => {
+                *library = bot_files::library().0;
+                return true;
+            }
+            EditorResult::Save(i) => match bot_files::save_set(&ed.sets[i]) {
+                Ok(()) => ed.saved(),
+                Err(e) => ed.set_status(e),
+            },
+            EditorResult::None => {}
+        }
+    }
+    false
 }
 
 /// This frame's keys for Settings > Zone Admin, and saving what it asks.

@@ -42,6 +42,8 @@ pub enum HangarEvent {
     /// The arrow keys reached Options: show Settings, Left/Right still
     /// moving along.
     PeekSettings,
+    /// Workshop > Bot editor.
+    OpenBotEditor,
     Quit,
 }
 
@@ -314,6 +316,10 @@ impl Hangar {
                         return None;
                     }
                     PanelResult::QuitGame => return Some(HangarEvent::Quit),
+                    PanelResult::OpenBotEditor => {
+                        self.panel = None;
+                        return Some(HangarEvent::OpenBotEditor);
+                    }
                 }
             }
             self.panel = None;
