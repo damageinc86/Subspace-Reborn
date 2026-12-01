@@ -872,9 +872,10 @@ Designed with the owner on 2026-11-29: spec
   | Dodge chance | 30% | 60% | 90% |
   | Repel/burst/portal/warp | no | yes | yes |
 
-- **Perception:** a bot sees what a player in its ship would: on screen
-  (1024x768 view) unless cloaked; on radar (1600 px) unless cloaked or
-  stealthed; X-radar shows stealth. Same frequency = friend.
+- **Perception (bots and the radar alike, as zero/Continuum):** cloak
+  hides a ship from eyes (screen, 1024x768 view), stealth hides it from
+  radar (1600 px); X-radar shows both. Your own team always shows. Same
+  frequency = friend.
 - **Bot sets** (Workshop > Bot editor): named lists (name, ship, freq or
   auto, skill, behaviour), plain text files in `bots/` next to the program;
   built-in: SVS pub (8), 1v1 duelist, Target practice. Not tied to zones.
