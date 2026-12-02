@@ -270,6 +270,8 @@ pub struct BarState {
     /// The chosen line in Zones.
     pub zone_line: usize,
     pub mode: BarMode,
+    /// A button kept lit while its window shows (the hangar's Local VS.).
+    pub held: Option<Menu>,
 }
 
 impl BarState {
@@ -280,6 +282,7 @@ impl BarState {
             ship_line: 0,
             zone_line: 0,
             mode,
+            held: None,
         }
     }
 
@@ -453,6 +456,7 @@ impl MenuBar {
     pub fn set_mode(&mut self, mode: BarMode) {
         self.state.mode = mode;
         self.state.open = None;
+        self.state.held = None;
     }
 
     fn shift(&self) -> f32 {
@@ -649,8 +653,9 @@ impl MenuBar {
             if self.open == Some(slot.menu) && slot.menu != Menu::Options {
                 self.draw_popup(slot);
             } else {
-                let lit =
-                    slot.menu == Menu::Options && (options_lit || self.open == Some(Menu::Options));
+                let lit = (slot.menu == Menu::Options
+                    && (options_lit || self.open == Some(Menu::Options)))
+                    || self.held == Some(slot.menu);
                 self.draw_button(self.button_rect(slot), slot.label, lit);
             }
         }

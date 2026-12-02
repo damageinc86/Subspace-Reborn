@@ -112,6 +112,8 @@ pub struct Hangar {
     world: World,
     /// When the picked ship's outline started (it fades).
     outline_from: Option<u32>,
+    /// A hard wall hit since the last `take_bounce_sound` (as in a zone).
+    bounce_sound: bool,
     /// The flying keys of the last update (for the engine sound).
     last_ship: Input,
 }
@@ -264,6 +266,7 @@ impl Hangar {
             tick: 0,
             world,
             outline_from: None,
+            bounce_sound: false,
             last_ship: Input::NONE,
         };
         h.place(last_ship);
@@ -357,6 +360,15 @@ impl Hangar {
         };
         for _ in 0..input.ticks {
             self.world.step(&[self.last_ship]);
+            // Continuum's wall bounce sound, on hard hits only (the zone's
+            // rule, owner 2026-12-01).
+            let ship = &self.world.players[0].ship;
+            if ship.bounced
+                && ship.vx * ship.vx + ship.vy * ship.vy
+                    >= crate::game::BOUNCE_SOUND_SPEED * crate::game::BOUNCE_SOUND_SPEED
+            {
+                self.bounce_sound = true;
+            }
             if !flying {
                 let s = &mut self.world.players[0].ship;
                 for v in [&mut s.vx, &mut s.vy] {
@@ -367,7 +379,14 @@ impl Hangar {
                 }
             }
         }
+        // Local VS. stays lit on the bar while its note shows.
+        bar.held = (self.panel == Some(Panel::LocalVs)).then_some(Menu::LocalVs);
         event
+    }
+
+    /// Whether to play the wall bounce sound (once per hit).
+    pub fn take_bounce_sound(&mut self) -> bool {
+        std::mem::take(&mut self.bounce_sound)
     }
 
     fn handle(&mut self, input: &HangarInput, bar: &mut BarState) -> Option<HangarEvent> {
@@ -522,7 +541,7 @@ impl Hangar {
         );
         // Animations over the stars, behind the hangar (owner, 2026-12-01).
         for (a, frames) in &t.anims {
-            let f = &frames[logic::anim_frame(self.tick, a.fps, frames.len())];
+            let f = &frames[logic::anim_frame(self.tick, a.fps_tenths, frames.len())];
             let (w, h) = (
                 f.width() * a.scale as f32 * s,
                 f.height() * a.scale as f32 * s,
@@ -1116,6 +1135,47 @@ mod tests {
             let ((_, y), _) = h.flyer();
             assert!(y > 380.0, "got through the barrier: y = {y}");
         }
+    }
+
+    #[test]
+    fn hard_wall_hits_ask_for_the_bounce_sound() {
+        let (mut h, mut bar) = hangar();
+        h.world.players[0].ship.rotation = 0;
+        h.world.players[0].ship.x = 930_000;
+        h.world.players[0].ship.y = 600_000;
+        let full = fly(
+            Input {
+                forward: true,
+                afterburner: true,
+                ..Input::NONE
+            },
+            1,
+        );
+        let mut ticks = 0;
+        while !h.take_bounce_sound() && ticks < 2000 {
+            h.update(&full, &mut bar);
+            ticks += 1;
+        }
+        assert!(ticks < 2000, "hitting the barrier at speed makes the sound");
+        assert!(!h.take_bounce_sound(), "once per hit");
+        // Sitting still makes none.
+        let (mut h, mut bar) = hangar();
+        for _ in 0..200 {
+            h.update(&fly(Input::NONE, 1), &mut bar);
+            assert!(!h.take_bounce_sound());
+        }
+    }
+
+    #[test]
+    fn local_vs_stays_lit_while_its_note_shows() {
+        let (mut h, mut bar) = hangar();
+        h.update(&keys(|k| k.menu = true), &mut bar);
+        h.update(&keys(|k| k.right = true), &mut bar);
+        h.update(&keys(|k| k.right = true), &mut bar);
+        assert!(matches!(h.panel, Some(Panel::LocalVs)));
+        assert_eq!(bar.held, Some(Menu::LocalVs));
+        h.update(&keys(|k| k.left = true), &mut bar);
+        assert_eq!(bar.held, None, "moved on: no longer lit");
     }
 
     #[test]

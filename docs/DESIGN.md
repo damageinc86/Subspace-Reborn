@@ -761,7 +761,8 @@ Replaces the still picture below (plan:
   game's physics (no weapons or items); the ship flown before goes back to
   its spot.
 - **Walls:** the deck outline in `layout.txt` becomes a tile map; the
-  walls and the **blue barrier** stop the ship.
+  walls and the **blue barrier** stop the ship. A hard hit plays Continuum's wall
+  bounce sound, by the zone's rule (owner, v0.0.26).
 - **Flying and the menu bar** (owner, v0.0.24): with the bar closed the
   ship has full in-zone controls (arrows turn and thrust, the zone's own
   engine sounds). Esc or a click on the bar opens it: the engines cut and
@@ -771,14 +772,16 @@ Replaces the still picture below (plan:
   opens Ships, Left/Right move along, 1-9 pick, Q asks "Quit game?".
   Reaching Options shows Settings, but only Up goes into it; Left/Right
   carry on along the bar, and Local VS. is just a stop along the way:
-  Left/Right carry on past its note (owner, v0.0.25). No arrow-key cycling
+  Left/Right carry on past its note (owner, v0.0.25), and its button
+  stays lit while the note shows (v0.0.26). No arrow-key cycling
   of stations (owner). The hangar bar is solid; the lit or hovered button
   is bright neon teal with a teal glow (owner, v0.0.25; was soft blue).
 - **Space around the hangar** (owner, v0.0.25): a backdrop (his
   blue/purple picture) under the stars, solid but darkened to 50%
   brightness (owner: not see-through), a turning
   Neptune in the upper left and the filament nebula on the right, middle,
-  both faint (45% opacity), over the stars and behind the hangar. Set in `layout.txt` (`backdrop`, `anim` lines). The
+  both faint (45% opacity), over the stars and behind the hangar;
+  Neptune turns at 7.5 frames a second, the nebula at 6.4 (owner, v0.0.26). Set in `layout.txt` (`backdrop`, `anim` lines). The
   animations come from a bought asset pack whose licence forbids public
   repositories, so they (and the backdrop, until its source is known) live
   in the owner's private repository `subspace-eternum-artwork-assets`; the

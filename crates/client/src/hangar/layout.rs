@@ -9,7 +9,7 @@
 //! spot 0 620 560 10 1        # ship, centre x y, facing 0-39, scale
 //! station "Engineering" 450 180 250 340 580 540   # area x y w h, sign x y
 //! backdrop "backdrop.png" 50   # under the stars, fills the window, brightness %
-//! anim "neptune" 250 230 2 55 10   # folder, centre x y, scale, opacity %, fps
+//! anim "neptune" 250 230 2 45 7.5   # folder, centre x y, scale, opacity %, frames/s
 //! ```
 //!
 //! `backdrop` and `anim` pictures are read from the `hangar` folder next to
@@ -48,8 +48,8 @@ pub struct Anim {
     pub scale: u32,
     /// 0-100.
     pub opacity: u32,
-    /// Frames a second.
-    pub fps: u32,
+    /// Frames a second, in tenths (75 = 7.5 a second).
+    pub fps_tenths: u32,
 }
 
 /// A parking spot: a ship's centre and facing.
@@ -151,9 +151,14 @@ pub fn parse(text: &str) -> Result<Layout, String> {
                 if !(0..=100).contains(&opacity) {
                     return Err(err("opacity must be 0-100"));
                 }
-                let fps = num(5)?;
-                if fps < 1 {
-                    return Err(err("fps must be at least 1"));
+                let fps: f64 = words
+                    .get(5)
+                    .and_then(|w| w.parse().ok())
+                    .filter(|f: &f64| f.is_finite())
+                    .ok_or_else(|| err("expected frames a second, e.g. 7.5"))?;
+                let fps_tenths = (fps * 10.0).round();
+                if fps_tenths < 1.0 {
+                    return Err(err("frames a second must be above 0"));
                 }
                 l.anims.push(Anim {
                     folder,
@@ -161,7 +166,7 @@ pub fn parse(text: &str) -> Result<Layout, String> {
                     y: num(2)?,
                     scale: num(3)?.clamp(1, 8) as u32,
                     opacity: opacity as u32,
-                    fps: fps as u32,
+                    fps_tenths: fps_tenths.min(10_000.0) as u32,
                 });
             }
             _ => return Err(err("unknown item")),
@@ -185,7 +190,7 @@ station "Engineering" 450 180 250 340 580 540
 
     #[test]
     fn parses_backdrop_and_animations() {
-        let l = parse("backdrop \"space.png\" 90\nanim \"neptune\" 250 230 2 55 10\n").unwrap();
+        let l = parse("backdrop \"space.png\" 90\nanim \"neptune\" 250 230 2 55 7.5\n").unwrap();
         assert_eq!(
             l.backdrop,
             Some(Backdrop {
@@ -201,12 +206,17 @@ station "Engineering" 450 180 250 340 580 540
                 y: 230,
                 scale: 2,
                 opacity: 55,
-                fps: 10
+                fps_tenths: 75
             }]
         );
         assert!(parse("backdrop \"a.png\" 120").is_err(), "brightness 0-100");
         assert!(parse("anim neptune 1 2 3 4 5").is_err(), "folder in quotes");
-        assert!(parse("anim \"n\" 1 2 3 40 0").is_err(), "fps at least 1");
+        assert!(parse("anim \"n\" 1 2 3 40 0").is_err(), "fps above 0");
+        assert_eq!(
+            parse("anim \"n\" 1 2 3 40 8").unwrap().anims[0].fps_tenths,
+            80
+        );
+        assert!(parse("anim \"n\" 1 2 3 40 fast").is_err());
     }
 
     #[test]

@@ -720,3 +720,11 @@ Owner, after v0.0.24:
 - v0.0.25 published and delivered to `Documents\subspace-eternum` (settings.cfg
   and zones/ copied from v0.0.24). Release log: 65 art files baked in; the
   exe holds them (~0.5 MB larger), no loose art files shipped.
+
+## 2026-12-01 — Session 6, continued: v0.0.26
+
+Owner: engine sound and bar fine in v0.0.25. Asked for, all done:
+- Wall bounce sound in the hangar (zone rule: hard hits only).
+- Local VS. button lit while its note shows (`BarState::held`).
+- Neptune 25% slower (7.5 frames/s), nebula 20% slower (6.4); layout
+  speeds accept decimals.

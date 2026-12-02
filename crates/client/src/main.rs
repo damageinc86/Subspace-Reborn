@@ -526,6 +526,9 @@ async fn main() {
                         Some(hangar::HangarEvent::Quit) => break,
                         None => {}
                     }
+                    if h.take_bounce_sound() {
+                        sounds.play(sound::Sfx::Bounce);
+                    }
                     let engine = h.engine();
                     sounds.hold(sound::Sfx::Reverse, engine == Some(sound::Sfx::Reverse));
                     sounds.hold(sound::Sfx::Thrust, engine == Some(sound::Sfx::Thrust));
