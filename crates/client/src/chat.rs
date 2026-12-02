@@ -85,35 +85,25 @@ pub struct Message {
 pub struct Chat {
     pub input: String,
     pub messages: Vec<Message>,
-    /// Test commands typed since the last frame (see [`LOCAL_COMMANDS`]),
-    /// for the game to carry out.
+    /// Commands typed since the last frame, for the game to carry out.
     pub local_commands: Vec<String>,
     backspace_held: f32,
     /// Settings: lines shown (0 = Auto) and the name column's width
     /// (0 = the classic 10).
     pub lines: usize,
     pub name_len: usize,
+    /// `?ignore`d players: their messages are not added.
+    pub ignored: Vec<String>,
+    /// `?nopubchat`: public messages are not added.
+    pub no_pub_chat: bool,
+    /// `?log`: every message added is also written here.
+    pub log: Option<std::fs::File>,
 }
 
-/// Commands the game handles itself for now (testing until the server and
-/// prize pickups exist): `?kill`, `?shutdown`, `?sound` / `?sound NAME`
-/// to list or play the original sounds, `?prize` / `?prize all`,
-/// `?players N`, and `?bot ...` (bot controls for the zone admin).
-pub const LOCAL_COMMANDS: [&str; 7] = [
-    "?bot",
-    "?kill",
-    "?shutdown",
-    "?sound",
-    "?prize",
-    "?players",
-    "?flags",
-];
-
-/// Whether `line` is one of [`LOCAL_COMMANDS`] (with or without a word
-/// after it).
+/// Whether `line` is one of Continuum's `?` commands or one of this
+/// game's test commands (see [`crate::commands`]).
 pub fn is_local_command(line: &str) -> bool {
-    let first = line.split_whitespace().next().unwrap_or("");
-    LOCAL_COMMANDS.iter().any(|c| first.eq_ignore_ascii_case(c))
+    crate::commands::kind(line).is_some()
 }
 
 /// Split `text` into lines of at most `width` characters, breaking at
@@ -147,8 +137,27 @@ pub fn wrap(text: &str, width: usize) -> Vec<&str> {
     out
 }
 
+/// One message as written to a `?log` file.
+pub fn log_line(sender: &str, text: &str) -> String {
+    if sender.is_empty() {
+        text.to_owned()
+    } else {
+        format!("{sender}> {text}")
+    }
+}
+
 impl Chat {
     pub fn add(&mut self, kind: Kind, sender: &str, text: &str) {
+        if !sender.is_empty() && self.ignored.iter().any(|n| n.eq_ignore_ascii_case(sender)) {
+            return;
+        }
+        if self.no_pub_chat && kind == Kind::Public && !sender.is_empty() && sender != "You" {
+            return;
+        }
+        if let Some(f) = &mut self.log {
+            use std::io::Write;
+            let _ = writeln!(f, "{}", log_line(sender, text));
+        }
         self.messages.push(Message {
             kind,
             sender: sender.to_owned(),
@@ -212,7 +221,7 @@ impl Chat {
                 Kind::Arena,
                 "",
                 &format!(
-                    "Commands like {} arrive with the server (Milestone 3).",
+                    "Unknown command {}. Type ?help for the list.",
                     line.split(' ').next().unwrap_or("")
                 ),
             );
@@ -352,9 +361,10 @@ mod tests {
         assert_eq!(chat.local_commands[1], "?SOUND gun1");
         chat.local_commands.clear();
         assert_eq!(chat.messages.len(), 2);
-        chat.input = "?help".into();
+        chat.input = "?nonsense".into();
         chat.send("me");
         assert_eq!(chat.messages[2].kind, Kind::Arena);
+        assert!(chat.messages[2].text.starts_with("Unknown command ?nonsense"));
         for i in 0..100 {
             chat.add(Kind::Public, "x", &i.to_string());
         }

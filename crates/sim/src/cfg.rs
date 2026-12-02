@@ -51,6 +51,16 @@ impl Cfg {
         self.sections.contains(&section.to_ascii_lowercase())
     }
 
+    /// Change (or add) a value, as `?set Section:Key:Value` does.
+    pub fn set(&mut self, section: &str, key: &str, value: &str) {
+        let section = section.trim().to_ascii_lowercase();
+        if !self.sections.contains(&section) {
+            self.sections.push(section.clone());
+        }
+        let key = format!("{section}:{}", key.trim().to_ascii_lowercase());
+        self.values.insert(key, value.trim().to_string());
+    }
+
     /// The raw text of a value.
     pub fn get(&self, section: &str, key: &str) -> Option<&str> {
         self.values
@@ -83,6 +93,16 @@ impl Cfg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn set_changes_or_adds_a_value() {
+        let mut c = Cfg::parse("[Misc]\nBounceFactor=22\n");
+        c.set("misc", "BOUNCEFACTOR", "20");
+        assert_eq!(c.number("Misc", "BounceFactor"), Some(20));
+        c.set("New", "Thing", " 5 ");
+        assert_eq!(c.get("new", "thing"), Some("5"));
+        assert!(c.has_section("New"));
+    }
 
     #[test]
     fn parses_sections_keys_and_16_bit_values() {

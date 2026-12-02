@@ -13,6 +13,7 @@ mod bot_editor;
 mod bot_files;
 mod chat;
 mod combat;
+mod commands;
 mod controls;
 mod fullscreen;
 mod game;
@@ -313,6 +314,8 @@ async fn main() {
     let mut menu_clock = 0.0f64;
     // SSR_HELP=n: show help page n (from 0) in the game.
     let mut statbox = statbox::Statbox::default();
+    // Choices made with ? commands this session (?kill, ?away, ...).
+    let mut session = commands::Session::default();
     // The Graphics key (F8) hides the starfield and light effects.
     let mut show_graphics = true;
     let mut help = help::Help {
@@ -659,7 +662,17 @@ async fn main() {
             "You",
         );
         for command in std::mem::take(&mut chat.local_commands) {
-            test_command(&mut game, &mut chat, &sounds, &command);
+            // The zone's launcher is always its admin (local games).
+            let effect = commands::run(&command, &mut game, &mut chat, &mut session, true);
+            apply_command(
+                effect,
+                &command,
+                &mut game,
+                &mut chat,
+                &sounds,
+                &mut options,
+                &mut screen,
+            );
         }
 
         // Physics at exactly 100 ticks per second.
@@ -670,6 +683,10 @@ async fn main() {
         };
         let ticks = game.advance(dt, input, pressed);
         play_sounds(&mut game, &sounds);
+        // ?kill: kill messages in the chat.
+        if session.kill_messages {
+            kill_messages(&game, &mut chat);
+        }
         effects.on_events(&mut game, &mut sounds, &mut chat);
         effects.exhaust(&game, input, ticks);
         // Engine sounds (zubspace's rules). The low-energy alarm is off: the
@@ -1093,6 +1110,95 @@ fn bot_command(game: &mut Game, chat: &mut chat::Chat, line: &str) {
     }
 }
 
+/// Carry out what a `?` command asks of the game screen.
+#[allow(clippy::too_many_arguments)]
+fn apply_command(
+    effect: commands::Effect,
+    command: &str,
+    game: &mut Game,
+    chat: &mut chat::Chat,
+    sounds: &sound::Sounds,
+    options: &mut options::Options,
+    screen: &mut Screen,
+) {
+    use commands::Effect as E;
+    let say = |chat: &mut chat::Chat, t: &str| chat.add(chat::Kind::Arena, "", t);
+    match effect {
+        E::None | E::MusicVolume(_) => {}
+        E::Test => test_command(game, chat, sounds, command),
+        E::ChatLines(n) => {
+            options.chat_lines = n as u32;
+            let _ = options.save();
+        }
+        E::NameLen(n) => {
+            options.name_column = n as u32;
+            let _ = options.save();
+        }
+        E::SoundVolume(n) => {
+            options.volume = n as u32 * 10;
+            let _ = options.save();
+        }
+        E::SaveMap(file) => {
+            let path = bot_files::program_dir().join(&file);
+            let text = match std::fs::write(&path, commands::map_bmp(game.map())) {
+                Ok(()) => format!("Map saved as {file}."),
+                Err(e) => format!("Could not save {file}: {e}"),
+            };
+            say(chat, &text);
+        }
+        E::Log(None, _) => chat.log = None,
+        E::Log(Some(file), earlier) => {
+            let path = bot_files::program_dir().join(&file);
+            match std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
+                Ok(mut f) => {
+                    if earlier {
+                        use std::io::Write;
+                        for m in &chat.messages {
+                            let _ = writeln!(f, "{}", chat::log_line(&m.sender, &m.text));
+                        }
+                    }
+                    chat.log = Some(f);
+                }
+                Err(e) => say(chat, &format!("Could not log: {e}")),
+            }
+        }
+        E::ListZones => say(chat, &format!("Local Zones: {}", ui::ZONES.join(", "))),
+        E::GoZone(name) => {
+            let n = name.to_lowercase();
+            if ui::ZONES.iter().any(|z| z.to_lowercase().contains(&n)) {
+                *screen = Screen::Joining(join::Join::local(game.kind()), None);
+            } else {
+                say(chat, &format!("No Local Zone called {name}."));
+            }
+        }
+        E::SaveMacros | E::LoadMacros => {
+            let _ = options.save();
+            say(chat, "Macros are kept in your settings (Settings, Macros).");
+        }
+    }
+}
+
+/// `?kill`: a line in the chat for each kill this frame.
+fn kill_messages(game: &Game, chat: &mut chat::Chat) {
+    let name = |id: u16| {
+        if id == game.me {
+            "You".to_owned()
+        } else {
+            game.bots.name_of(id).unwrap_or("Someone").to_owned()
+        }
+    };
+    for e in &game.events {
+        if let sim::world::Event::Killed { player, killer } = e {
+            let line = format!("{} killed by {}", name(*player), name(*killer));
+            chat.add(chat::Kind::Arena, "", &line);
+        }
+    }
+}
+
 /// Temporary test commands typed in chat, until the server and prize
 /// pickups exist: `?kill` blows up your ship, `?shutdown` shuts its engines
 /// down as an Engine Shutdown prize would, `?prize` gives a random prize
@@ -1224,7 +1330,7 @@ fn test_command(game: &mut Game, chat: &mut chat::Chat, sounds: &sound::Sounds, 
                 );
             }
         }
-        "?kill" => {
+        "?explode" => {
             // As a real death: a moving ship drops a death green.
             let me = game.me;
             game.world.events.clear();

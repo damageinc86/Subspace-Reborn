@@ -7,7 +7,7 @@ use bots::set::{builtin_sets, file_name, parse_set, write_set, BotSet};
 use std::path::{Path, PathBuf};
 
 /// The folder the program is in.
-fn program_dir() -> PathBuf {
+pub fn program_dir() -> PathBuf {
     std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(Path::to_path_buf))

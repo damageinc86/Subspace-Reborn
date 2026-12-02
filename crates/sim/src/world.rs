@@ -169,6 +169,14 @@ impl World {
         }
     }
 
+    /// Use the arena and ship settings of a settings file (a zone's ship
+    /// settings, or after `?set`).
+    pub fn apply_cfg(&mut self, cfg: &crate::cfg::Cfg) {
+        self.arena = ArenaSettings::from_cfg(cfg);
+        self.ships =
+            ShipKind::ALL.map(|k| ShipSettings::from_cfg(cfg, k).unwrap_or(ShipSettings::svs(k)));
+    }
+
     /// Add a player about to enter in `kind` on team `frequency`; returns
     /// its id.
     ///

@@ -38,6 +38,8 @@ pub struct Game {
     pub permissions: bots::admin::Permissions,
     /// Messages about the bot files for the chat (problems found on load).
     pub bot_notices: Vec<String>,
+    /// The arena's settings file (`?get`/`?set` read and change it).
+    pub cfg: sim::cfg::Cfg,
     /// Key presses waiting for the next tick (each acts once).
     pressed: Input,
     accumulator: f64,
@@ -64,6 +66,7 @@ impl Game {
             bots: bots::runner::Runner::new(0),
             permissions: bots::admin::Permissions::launcher("You"),
             bot_notices: Vec::new(),
+            cfg: sim::cfg::Cfg::parse(sim::settings::SVS_CFG),
             pressed: Input::NONE,
             accumulator: 0.0,
         };
@@ -157,6 +160,33 @@ impl Game {
     pub fn change_ship(&mut self, kind: ShipKind) {
         self.world.spectate(self.me, false);
         self.world.change_ship(self.me, kind);
+    }
+
+    /// `?set Section:Key:Value`: change one arena setting now.
+    pub fn set_setting(&mut self, section: &str, key: &str, value: &str) {
+        self.cfg.set(section, key, value);
+        self.world.apply_cfg(&self.cfg);
+    }
+
+    /// `?recycle`: restart the arena (scores, flag game, everyone back to a
+    /// start position).
+    pub fn recycle(&mut self) {
+        self.world.flag_game = sim::flaggame::FlagGame::default();
+        for i in 0..self.world.players.len() {
+            let p = &self.world.players[i];
+            if p.left {
+                continue;
+            }
+            let (id, kind) = (p.id, p.kind);
+            self.world.change_ship(id, kind);
+            let p = &mut self.world.players[i];
+            p.points = 0;
+        }
+    }
+
+    /// `?time`: time left in a timed game.
+    pub fn time_text(&self) -> String {
+        "No timed game in this arena.".into()
     }
 
     /// The Spectate key: leave play to watch, or come back in the same ship.
