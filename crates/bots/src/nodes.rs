@@ -9,13 +9,13 @@ use crate::reach::{line_clear, Reach};
 use crate::tree::{Ctx, Status, Timer};
 use sim::map::TILE_SAFE;
 use sim::player::Player;
-use sim::settings::ShipSettings;
+use sim::settings::{ShipKind, ShipSettings};
 use sim::ship::flags;
 use sim::trig::scaled;
 use sim::weapon::WeaponKind;
 use sim::{UNITS_PER_PIXEL, UNITS_PER_TILE};
 
-use Status::{Failure, Success};
+use Status::{Failure, Running, Success};
 
 /// Ticks a target may stay out of sight before it is forgotten.
 const FORGET_TICKS: u32 = 300;
@@ -673,6 +673,100 @@ pub fn antiwarp_by_energy(c: &mut Ctx) -> Status {
     Success
 }
 
+// ---------------------------------------------------------------- basing
+
+/// Tiles between teammates that `spread_from_team` keeps.
+const SPREAD_TILES: i64 = 3;
+
+/// Whether we are inside the map's flag room (Failure if it has none).
+pub fn in_flag_room(c: &mut Ctx) -> Status {
+    let (x, y) = pos(me(c));
+    let (tx, ty) = (x / UNITS_PER_TILE, y / UNITS_PER_TILE);
+    match c.cache.flag_room(&c.world.map) {
+        Some(room) => ok(room.contains(tx, ty)),
+        None => Failure,
+    }
+}
+
+/// Fly to the flag room's flags (Success once inside the room).
+pub fn go_to_flag_room(c: &mut Ctx) -> Status {
+    if in_flag_room(c) == Success {
+        return Success;
+    }
+    let Some(flag) = c.cache.flag_room(&c.world.map).map(|r| r.flag) else {
+        return Failure;
+    };
+    match path_to(c, (flag.0 * UNITS_PER_TILE, flag.1 * UNITS_PER_TILE)) {
+        Success => Running,
+        s => s,
+    }
+}
+
+/// Back away from the nearest teammate closer than `SPREAD_TILES` (zero's
+/// basing bots spread out so one bomb can't hit them all). Failure when
+/// nobody is that close.
+pub fn spread_from_team(c: &mut Ctx) -> Status {
+    let p = me(c);
+    let here = pos(p);
+    let near = c
+        .world
+        .players
+        .iter()
+        .filter(|o| {
+            o.id != p.id && o.frequency == p.frequency && o.in_game && !o.left && !o.is_dead()
+        })
+        .filter(|o| o.attached_to.is_none() && p.attached_to != Some(o.id))
+        .map(|o| (dist2(here, pos(o)), pos(o)))
+        .filter(|&(d, _)| d < tiles(SPREAD_TILES))
+        .min_by_key(|&(d, _)| d);
+    let Some((_, at)) = near else { return Failure };
+    c.bb.wish.move_to = Some(at);
+    c.bb.wish.away = true;
+    Success
+}
+
+/// Ride a teammate's Terrier: press F7 with it selected once we have full
+/// energy and the bounty the arena asks for. Success while attached,
+/// Running while waiting to, Failure with no Terrier to ride.
+pub fn attach_to_terrier(c: &mut Ctx) -> Status {
+    let p = me(c);
+    if p.attached_to.is_some() {
+        return Success;
+    }
+    let w = c.world;
+    let carrier = w.players.iter().find(|o| {
+        let limit = w.ships[o.kind.index()].weapons.turret_limit as usize;
+        o.id != p.id
+            && o.kind == ShipKind::Terrier
+            && o.frequency == p.frequency
+            && o.in_game
+            && !o.left
+            && !o.is_dead()
+            && o.attached_to.is_none()
+            && limit > 0
+            && w.turrets_of(o.id).len() < limit
+    });
+    let Some(carrier) = carrier else {
+        return Failure;
+    };
+    let ready = p.ship.energy >= p.ship.max_energy
+        && p.ship.bounty >= w.ships[p.kind.index()].weapons.attach_bounty;
+    if ready {
+        c.bb.wish.attach = Some(carrier.id);
+    }
+    Running
+}
+
+/// Get off the ship we ride (F7 again). Failure if not riding.
+pub fn detach(c: &mut Ctx) -> Status {
+    let p = me(c);
+    if p.attached_to.is_none() {
+        return Failure;
+    }
+    c.bb.wish.attach = Some(p.id);
+    Success
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -846,5 +940,111 @@ mod tests {
         assert!(b.bb.incoming > 0);
         w.players[0].ship.energy = 1;
         assert_eq!(b.run(&w, 0, danger), Status::Success);
+    }
+}
+
+#[cfg(test)]
+mod trench_tests {
+    use super::*;
+    use crate::brain::{Brain, MapCache};
+    use crate::skill::Skill;
+    use crate::tree::leaf;
+    use sim::cfg::Cfg;
+    use sim::map::TileMap;
+    use sim::settings::{ArenaSettings, ShipKind, ShipSettings};
+    use sim::ship::Input;
+    use sim::world::World;
+
+    /// The Trench Wars arena on its own map.
+    fn trench() -> World {
+        let cfg = Cfg::parse(include_str!("../../../assets/ships/trench.conf"));
+        let map = TileMap::from_lvl(include_bytes!("../../../assets/maps/trench.lvl")).unwrap();
+        let mut w = World::new(map);
+        w.arena = ArenaSettings::from_cfg(&cfg);
+        w.ships =
+            ShipKind::ALL.map(|k| ShipSettings::from_cfg(&cfg, k).unwrap_or(ShipSettings::svs(k)));
+        w
+    }
+
+    #[test]
+    fn bot_attaches_to_teammate_terrier_after_respawn() {
+        let mut w = trench();
+        let terrier = w.add_player(ShipKind::Terrier, 0);
+        let bot = w.add_player(ShipKind::Spider, 0);
+        let enemy = w.add_player(ShipKind::Spider, 1);
+        let mut brain = Brain::with_tree(leaf(attach_to_terrier), Skill::default(), 3);
+        let mut cache = MapCache::new();
+        let run = |w: &mut World, brain: &mut Brain, cache: &mut MapCache, ticks: u32| {
+            for _ in 0..ticks {
+                let i = brain.think(w, bot, cache);
+                let mut inputs = vec![Input::NONE; w.players.len()];
+                inputs[bot as usize] = i;
+                w.step(&inputs);
+                if w.players[bot as usize].attached_to.is_some() {
+                    return true;
+                }
+            }
+            false
+        };
+        assert!(
+            run(&mut w, &mut brain, &mut cache, 300),
+            "attached at first"
+        );
+        assert_eq!(w.players[bot as usize].attached_to, Some(terrier));
+        w.kill(bot as usize, enemy);
+        assert_eq!(w.players[bot as usize].attached_to, None);
+        assert!(
+            run(&mut w, &mut brain, &mut cache, 1500),
+            "attached again after respawning"
+        );
+        assert_eq!(w.players[bot as usize].attached_to, Some(terrier));
+    }
+
+    #[test]
+    fn bot_never_attaches_to_enemy_or_non_terrier() {
+        let mut w = trench();
+        w.add_player(ShipKind::Terrier, 1);
+        w.add_player(ShipKind::Shark, 0);
+        let bot = w.add_player(ShipKind::Spider, 0);
+        let mut brain = Brain::with_tree(leaf(attach_to_terrier), Skill::default(), 3);
+        let mut cache = MapCache::new();
+        for _ in 0..300 {
+            let i = brain.think(&w, bot, &mut cache);
+            let mut inputs = vec![Input::NONE; w.players.len()];
+            inputs[bot as usize] = i;
+            assert_eq!(i.attach, None, "no F7 without a teammate Terrier");
+            w.step(&inputs);
+        }
+    }
+
+    #[test]
+    fn path_from_spawn_to_flag_room_exists_with_doors_open_or_closed_as_scheduled() {
+        let mut w = trench();
+        let id = w.add_player(ShipKind::Spider, 0);
+        w.step(&[Input::NONE]);
+        let mut cache = MapCache::new();
+        let room = cache.flag_room(&w.map).expect("flag room").clone();
+        let radius = w.ships[ShipKind::Spider.index()].radius_pixels();
+        let p = &w.players[id as usize].ship;
+        let from = ((p.x / UNITS_PER_TILE) as u16, (p.y / UNITS_PER_TILE) as u16);
+        for doors in [0u8, 0xFF, 0x55] {
+            w.map.doors_closed = doors;
+            let (reach, finder) = cache.for_radius(&w.map, radius);
+            let from = fitting_tile(
+                reach,
+                (
+                    from.0 as i64 * UNITS_PER_TILE,
+                    from.1 as i64 * UNITS_PER_TILE,
+                ),
+            )
+            .expect("spawn fits");
+            let to = fitting_tile(reach, to_px_units(room.flag)).expect("flag fits");
+            let path = finder.find(&w.map, reach, from, to);
+            assert!(path.is_some_and(|p| !p.is_empty()), "doors {doors:#x}");
+        }
+    }
+
+    fn to_px_units(t: (i64, i64)) -> (i64, i64) {
+        (t.0 * UNITS_PER_TILE, t.1 * UNITS_PER_TILE)
     }
 }

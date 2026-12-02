@@ -3,6 +3,7 @@
 use crate::behaviours::Behaviour;
 use crate::path::Pathfinder;
 use crate::reach::Reach;
+use crate::sector::FlagRoom;
 use crate::skill::Skill;
 use crate::steer::{steer, Wish};
 use crate::tree::{Blackboard, Ctx, Node};
@@ -83,6 +84,8 @@ impl Brain {
 #[derive(Default)]
 pub struct MapCache {
     entries: Vec<(i64, Reach, Pathfinder)>,
+    /// The flag room, worked out once (`None` inside: the map has none).
+    flag_room: Option<Option<FlagRoom>>,
     /// Path searches done this tick (the runner resets it each tick).
     pub searches: u32,
 }
@@ -90,6 +93,13 @@ pub struct MapCache {
 impl MapCache {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The map's Trench Wars flag room, if it has one.
+    pub fn flag_room(&mut self, map: &TileMap) -> Option<&FlagRoom> {
+        self.flag_room
+            .get_or_insert_with(|| crate::sector::flag_room(map))
+            .as_ref()
     }
 
     /// Reach and path finder for ships of `radius_px` pixels.

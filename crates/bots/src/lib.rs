@@ -15,6 +15,7 @@ pub mod path;
 pub mod perceive;
 pub mod reach;
 pub mod runner;
+pub mod sector;
 pub mod set;
 pub mod skill;
 pub mod steer;

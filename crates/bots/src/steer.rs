@@ -29,6 +29,9 @@ pub struct Wish {
     pub fire_bullet: bool,
     pub fire_bomb: bool,
     pub press: Press,
+    /// Press F7 with this player selected (attach; while attached it
+    /// detaches instead).
+    pub attach: Option<u16>,
 }
 
 /// The keys that carry out `wish` for this ship this tick.
@@ -73,6 +76,7 @@ pub fn steer(ship: &Ship, settings: &ShipSettings, wish: &Wish) -> Input {
     input.portal = p.portal;
     input.multifire = p.multifire;
     input.antiwarp = p.antiwarp;
+    input.attach = wish.attach;
     input
 }
 
