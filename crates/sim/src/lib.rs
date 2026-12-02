@@ -28,6 +28,7 @@
 
 pub mod attach;
 pub mod cfg;
+pub mod doors;
 pub mod flaggame;
 pub mod greens;
 pub mod map;

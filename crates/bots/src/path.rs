@@ -85,7 +85,7 @@ impl Pathfinder {
             let (x, y) = ((i % N) as i32, (i / N) as i32);
             for (dx, dy) in STEPS {
                 let (nx, ny) = (x + dx, y + dy);
-                if !reach.fits(nx, ny) {
+                if !reach.fits(nx, ny) || reach.doors_at(nx, ny) & map.doors_closed != 0 {
                     continue;
                 }
                 if dx != 0 && dy != 0 && !(reach.fits(x + dx, y) && reach.fits(x, y + dy)) {

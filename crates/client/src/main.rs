@@ -1383,7 +1383,9 @@ fn tile_to_draw(map: &TileMap, tx: i64, ty: i64, layer: TileLayer) -> Option<u8>
     let outside = !(0..1024).contains(&tx) || !(0..1024).contains(&ty);
     let id = if outside { 20 } else { map.get(tx, ty) };
     let over = (173..=175).contains(&id);
-    let drawn = id != 0 && id != 170 && id != 172 && id <= 190;
+    // An open door shows nothing (zero turns it into an empty tile).
+    let open_door = (162..=169).contains(&id) && map.doors_closed >> (id - 162) & 1 == 0;
+    let drawn = id != 0 && id != 170 && id != 172 && id <= 190 && !open_door;
     (drawn && over == (layer == TileLayer::OverShips)).then_some(id)
 }
 
@@ -1867,6 +1869,16 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_doors_are_not_drawn() {
+        let mut map = TileMap::empty();
+        map.set(10, 10, 163); // door type 1
+        map.doors_closed = 0xFF;
+        assert_eq!(tile_to_draw(&map, 10, 10, TileLayer::UnderShips), Some(163));
+        map.doors_closed = !0b10; // type 1 open
+        assert_eq!(tile_to_draw(&map, 10, 10, TileLayer::UnderShips), None);
+    }
 
     #[test]
     fn roster_lists_bots_by_name_and_skips_left() {

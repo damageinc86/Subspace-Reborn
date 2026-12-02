@@ -364,7 +364,9 @@ mod tests {
         chat.input = "?nonsense".into();
         chat.send("me");
         assert_eq!(chat.messages[2].kind, Kind::Arena);
-        assert!(chat.messages[2].text.starts_with("Unknown command ?nonsense"));
+        assert!(chat.messages[2]
+            .text
+            .starts_with("Unknown command ?nonsense"));
         for i in 0..100 {
             chat.add(Kind::Public, "x", &i.to_string());
         }

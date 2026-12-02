@@ -139,6 +139,27 @@ mod tests {
     }
 
     #[test]
+    fn bots_replan_when_doors_change() {
+        // A wall of doors across the map. Reach counts doors as passable
+        // (built once); routes follow the doors as they are now.
+        let mut map = sim::map::TileMap::empty();
+        for y in 0..1024 {
+            map.set(520, y, 162);
+        }
+        let mut cache = MapCache::new();
+        let (left, right) = ((500, 500), (540, 500));
+        let (reach, finder) = cache.for_radius(&map, 14);
+        assert!(reach.connected(left, right));
+        assert_eq!(finder.find(&map, reach, left, right), None, "doors shut");
+        map.doors_closed = 0; // all open: no rebuild needed
+        let (reach, finder) = cache.for_radius(&map, 14);
+        assert!(finder.find(&map, reach, left, right).is_some());
+        map.doors_closed = 0b10; // only type 1 shut: type 0 is open
+        let (reach, finder) = cache.for_radius(&map, 14);
+        assert!(finder.find(&map, reach, left, right).is_some());
+    }
+
+    #[test]
     fn press_lasts_one_tick() {
         let mut w = world();
         let mut b = Brain::with_tree(leaf(repel_on_tick_5), Skill::Normal, 1);

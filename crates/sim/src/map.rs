@@ -6,8 +6,8 @@ pub const MAP_TILES: i64 = 1024;
 /// Whether a tile id blocks ships.
 ///
 /// Follows the classic tile numbering, as in the integer reference client
-/// `nullspace-rs`: 0 empty; 1-161 regular tiles; 162-169 doors (closed for
-/// now; door cycling comes with gameplay); 170 flag; 171 safe zone; 172 goal;
+/// `nullspace-rs`: 0 empty; 1-161 regular tiles; 162-169 doors (solid
+/// here; [`TileMap::is_solid`] follows the doors' state); 170 flag; 171 safe zone; 172 goal;
 /// 173-175 fly-over; 176-190 fly-under; 191 invisible; 192-240 special
 /// solid tiles (216/218 small asteroids, 217 large asteroid, 219 space
 /// station) except 220 (wormhole centre); 241 wormhole ring (stops weapons,
@@ -84,6 +84,9 @@ pub struct TileMap {
     pub objects: Vec<MapObject>,
     /// Bricks currently standing.
     pub bricks: Vec<Brick>,
+    /// Closed doors: bit n = door tile 162 + n closed (all closed until the
+    /// first door change, `crate::doors`).
+    pub doors_closed: u8,
 }
 
 impl core::fmt::Debug for TileMap {
@@ -105,6 +108,7 @@ impl TileMap {
             tiles: vec![0; (MAP_TILES * MAP_TILES) as usize],
             objects: Vec::new(),
             bricks: Vec::new(),
+            doors_closed: 0xFF,
         }
     }
 
@@ -184,7 +188,10 @@ impl TileMap {
     /// Whether the tile blocks ships. Outside the map is always solid.
     pub fn is_solid(&self, x: i64, y: i64) -> bool {
         match Self::index(x, y) {
-            Some(i) => tile_is_solid(self.tiles[i]),
+            Some(i) => match self.tiles[i] {
+                id @ 162..=169 => self.doors_closed >> (id - 162) & 1 != 0,
+                id => tile_is_solid(id),
+            },
             None => true,
         }
     }

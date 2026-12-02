@@ -74,6 +74,8 @@ pub enum Event {
         flag: u8,
         on: bool,
     },
+    /// Doors opened or closed this tick.
+    DoorsChanged,
     /// `player` attached to `carrier` as a turret.
     Attached {
         player: u16,
@@ -146,6 +148,8 @@ pub struct World {
     pub green_players: u32,
     /// The flag game (the world plays the server's part until Milestone 3).
     pub flag_game: FlagGame,
+    /// Doors opening and closing (`crate::doors`).
+    pub doors: crate::doors::Doors,
     pub tick: u32,
     /// What happened during the last tick.
     pub events: Vec<Event>,
@@ -164,8 +168,66 @@ impl World {
             seed_source: None,
             green_players: 0,
             flag_game: FlagGame::default(),
+            doors: crate::doors::Doors::default(),
             tick: 0,
             events: Vec::new(),
+        }
+    }
+
+    /// Door changes due this tick; a ship on a door that closes is warped
+    /// to a start position (zero `Map::SeedDoors`).
+    fn update_doors(&mut self) {
+        let Some(closed) = self.doors.tick(&self.arena, self.tick) else {
+            return;
+        };
+        let newly = closed & !self.map.doors_closed;
+        let changed = closed != self.map.doors_closed;
+        self.map.doors_closed = closed;
+        if changed {
+            self.events.push(Event::DoorsChanged);
+        }
+        if newly == 0 {
+            return;
+        }
+        let count = self.player_count();
+        for i in 0..self.players.len() {
+            let p = &self.players[i];
+            if !p.in_game || p.is_dead() || p.left {
+                continue;
+            }
+            let s = self.settings_of(i);
+            let r = s.radius_pixels() * crate::UNITS_PER_PIXEL;
+            let (x0, x1) = (
+                (p.ship.x - r) / UNITS_PER_TILE,
+                (p.ship.x + r) / UNITS_PER_TILE,
+            );
+            let (y0, y1) = (
+                (p.ship.y - r) / UNITS_PER_TILE,
+                (p.ship.y + r) / UNITS_PER_TILE,
+            );
+            let caught = (y0..=y1).any(|y| {
+                (x0..=x1).any(|x| {
+                    let id = self.map.get(x, y);
+                    (162..=169).contains(&id) && newly >> (id - 162) & 1 != 0
+                })
+            });
+            if caught {
+                let (tx, ty) = spawn_tile(
+                    &self.arena,
+                    &self.map,
+                    s.radius_pixels(),
+                    p.frequency,
+                    count,
+                    self.tick as i32,
+                );
+                let p = &mut self.players[i];
+                p.ship.x = tx * UNITS_PER_TILE;
+                p.ship.y = ty * UNITS_PER_TILE;
+                p.ship.vx = 0;
+                p.ship.vy = 0;
+                p.flash();
+                self.events.push(Event::Warped { player: i as u16 });
+            }
         }
     }
 
@@ -254,6 +316,7 @@ impl World {
         self.events.clear();
         self.tick = self.tick.wrapping_add(1);
         self.map.tick_bricks();
+        self.update_doors();
 
         // 1. Timers and movement. A ship whose centre lands on a wormhole's
         // centre goes through: to a start position with 20% of its energy
@@ -403,6 +466,9 @@ impl World {
         };
         if let Some(seed) = self.seed_source.as_mut().and_then(SeedSource::tick) {
             self.greens.set_seed(seed);
+            // The server sends a door seed with the green seed.
+            let door_seed = VieRng::xorshift(seed as u32) as i32;
+            self.doors.reseed(door_seed, self.tick);
         }
         let taken = self
             .greens

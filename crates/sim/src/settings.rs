@@ -420,6 +420,10 @@ pub struct ArenaSettings {
     /// `Misc:VictoryMusic`: winners of the flag game hear the victory
     /// music.
     pub victory_music: bool,
+    /// `[Door] DoorDelay` (ticks between door changes) and `DoorMode`
+    /// (-2 random, -1 weighted random, 0-255 fixed closed-door bits).
+    pub door_delay: i16,
+    pub door_mode: i16,
 }
 
 /// `[Flag]` settings. The game-side ones as ASSS `clientset.def`; the
@@ -690,6 +694,8 @@ impl ArenaSettings {
             weapons: ArenaWeapons::from_cfg(cfg),
             flags: ArenaFlags::from_cfg(cfg),
             victory_music: cfg.number("Misc", "VictoryMusic").unwrap_or(0) != 0,
+            door_delay: cfg.number("Door", "DoorDelay").unwrap_or(0) as i16,
+            door_mode: cfg.number("Door", "DoorMode").unwrap_or(0) as i16,
         }
     }
 

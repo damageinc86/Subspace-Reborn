@@ -1163,3 +1163,17 @@ Sources: plushmonkey's zero and C nullspace (`PlayerManager::AttachSelf`,
 - Death, leaving or changing ship detaches and drops turrets.
 - Which ships take turrets is only `TurretLimit` (SVS 5 on every ship;
   Trench Wars: Terrier 7, others 0). A refused F7 is silent (owner).
+
+## Doors (built 2026-12-02, `sim::doors`)
+
+From zero (`Map::UpdateDoors`, `Map::SeedDoors`): every `[Door] DoorDelay`
+ticks a new 8-bit seed; door type n (tile 162+n) is closed when bit n is
+set. `DoorMode` -2: the door generator's next number; -1: seven numbers
+weighted (bits 0 and 4 move together); 0-255: fixed. At most 100 changes
+to catch up. A ship on a door that closes is warped to a start position.
+The door generator is reseeded with the local seed source's green seed
+(xorshift), standing in for the server's door seed. Doors work in SVS too
+(owner, 2026-12-02: `DoorDelay=400`, `DoorMode=-1`). The radar keeps
+showing doors (unchanged). Bots: areas are built with doors open, each
+tile records which door types a ship there touches, and routes skip
+closed ones (no rebuild when doors change; routes re-plan every 0.5 s).
