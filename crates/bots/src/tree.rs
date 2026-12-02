@@ -28,6 +28,10 @@ pub enum Timer {
     Spare1,
     Spare2,
     Spare3,
+    /// Between attaching and detaching (zero's `attach_cooldown`).
+    Attach,
+    /// Between repels (zero's `defense_timer`), basing bots.
+    Repel,
 }
 
 /// A bot's memory between ticks.
@@ -51,7 +55,7 @@ pub struct Blackboard {
     /// What the bot wants to do this tick.
     pub wish: Wish,
     /// Ticks left on each [`Timer`].
-    pub timers: [u32; 8],
+    pub timers: [u32; 10],
     /// Damage that may hit us soon (1/1000 energy points).
     pub incoming: u32,
     /// Toggle states the bot last asked for (to press only on change).
@@ -65,6 +69,9 @@ pub struct Blackboard {
     pub aim_err: i64,
     /// The ship was alive last tick (a respawn resets places and toggles).
     pub was_alive: bool,
+    /// Rushing a low-energy enemy (zero's `rushing`): shoot whatever our
+    /// energy.
+    pub rushing: bool,
 }
 
 impl Blackboard {

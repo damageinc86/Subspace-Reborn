@@ -32,14 +32,63 @@ pub struct Wish {
     /// Press F7 with this player selected (attach; while attached it
     /// detaches instead).
     pub attach: Option<u16>,
+    /// Lay a mine (the mine key).
+    pub lay_mine: bool,
+    /// Come to rest on this point (position units): steer by the
+    /// difference between the velocity we want and the one we have, so the
+    /// ship can line up in a gap barely wider than itself. Overrides
+    /// `move_to` and `face`.
+    pub arrive: Option<(i64, i64)>,
+}
+
+/// Ticks `arrive` takes to close the distance (the wanted speed is the
+/// distance over this), and the fastest it wants to go (units per tick).
+const ARRIVE_TICKS: i64 = 40;
+const ARRIVE_TOP_SPEED: i64 = 1_200;
+/// Velocity differences below this (units per tick) need no thrust.
+const ARRIVE_SLACK: i64 = 40;
+
+/// Turn and thrust to bring our velocity to the one that takes us to rest
+/// on `p`: face the difference (or its opposite, whichever is nearer, and
+/// thrust backward then), thrusting only when lined up within 36 degrees.
+fn arrive(ship: &Ship, p: (i64, i64), input: &mut Input) {
+    let (ex, ey) = (p.0 - ship.x, p.1 - ship.y);
+    let clamp = |v: i64| v.clamp(-ARRIVE_TOP_SPEED, ARRIVE_TOP_SPEED);
+    let (wx, wy) = (clamp(ex / ARRIVE_TICKS), clamp(ey / ARRIVE_TICKS));
+    let (dx, dy) = (wx - ship.vx, wy - ship.vy);
+    if dx.abs().max(dy.abs()) < ARRIVE_SLACK {
+        return;
+    }
+    let ahead = direction_to(dx, dy);
+    let behind = (ahead + 20_000).rem_euclid(40_000);
+    let (face, backward) = if turn_steps(ship.rotation, ahead).abs() <= 10_000 {
+        (ahead, false)
+    } else {
+        (behind, true)
+    };
+    let d = turn_steps(ship.rotation, face);
+    let half = (ship.rotation_rate as i64 / 2).max(1);
+    input.right = d > half;
+    input.left = d < -half;
+    if d.abs() <= 4_000 {
+        input.forward = !backward;
+        input.backward = backward;
+    }
 }
 
 /// The keys that carry out `wish` for this ship this tick.
 pub fn steer(ship: &Ship, settings: &ShipSettings, wish: &Wish) -> Input {
     let mut input = Input::NONE;
-    let toward = wish.move_to.map(|(x, y)| (x - ship.x, y - ship.y));
+    if let Some(p) = wish.arrive {
+        arrive(ship, p, &mut input);
+    }
+    let toward = wish
+        .move_to
+        .filter(|_| wish.arrive.is_none())
+        .map(|(x, y)| (x - ship.x, y - ship.y));
     let face = wish
         .face
+        .filter(|_| wish.arrive.is_none())
         .or_else(|| toward.map(|(dx, dy)| direction_to(dx, dy)));
     if let Some(face) = face {
         // Turn unless within half a tick's turn (stops shaking back and forth).
@@ -77,6 +126,7 @@ pub fn steer(ship: &Ship, settings: &ShipSettings, wish: &Wish) -> Input {
     input.multifire = p.multifire;
     input.antiwarp = p.antiwarp;
     input.attach = wish.attach;
+    input.mine = wish.lay_mine;
     input
 }
 

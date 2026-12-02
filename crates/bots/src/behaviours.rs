@@ -13,16 +13,32 @@ pub enum Behaviour {
     PubFighter,
     Duelist,
     Turret,
+    BaseSpider,
+    BaseShark,
+    BaseTerrier,
+    BaseJavelin,
 }
 
 impl Behaviour {
-    pub const ALL: [Behaviour; 3] = [Behaviour::PubFighter, Behaviour::Duelist, Behaviour::Turret];
+    pub const ALL: [Behaviour; 7] = [
+        Behaviour::PubFighter,
+        Behaviour::Duelist,
+        Behaviour::Turret,
+        Behaviour::BaseSpider,
+        Behaviour::BaseShark,
+        Behaviour::BaseTerrier,
+        Behaviour::BaseJavelin,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Behaviour::PubFighter => "Pub fighter",
             Behaviour::Duelist => "Duelist",
             Behaviour::Turret => "Turret",
+            Behaviour::BaseSpider => "Base Spider",
+            Behaviour::BaseShark => "Base Shark",
+            Behaviour::BaseTerrier => "Base Terrier",
+            Behaviour::BaseJavelin => "Base Javelin",
         }
     }
 
@@ -33,6 +49,10 @@ impl Behaviour {
             "pub" | "pub fighter" | "pubfighter" | "fighter" => Some(Behaviour::PubFighter),
             "duel" | "duelist" => Some(Behaviour::Duelist),
             "turret" => Some(Behaviour::Turret),
+            "base spider" | "basespider" => Some(Behaviour::BaseSpider),
+            "base shark" | "baseshark" => Some(Behaviour::BaseShark),
+            "base terrier" | "baseterrier" => Some(Behaviour::BaseTerrier),
+            "base javelin" | "basejavelin" | "base jav" => Some(Behaviour::BaseJavelin),
             _ => None,
         }
     }
@@ -47,6 +67,18 @@ impl Behaviour {
                 "Duelist: picks the nearest enemy and stays on it; rushes when stronger, backs off and dodges when weak."
             }
             Behaviour::Turret => "Turret: stays where it appears and fires at enemies within half a screen.",
+            Behaviour::BaseSpider => {
+                "Base Spider: rides a Terrier toward the base, fights its way to the flag room, claims flags, dodges, rushes weak enemies."
+            }
+            Behaviour::BaseShark => {
+                "Base Shark: mines the flags and entrances, repels incoming bombs, rushes enemies in the flag room."
+            }
+            Behaviour::BaseTerrier => {
+                "Base Terrier: carries turrets, waits below the entrance until it's safe, then holds the safest corner of the flag room."
+            }
+            Behaviour::BaseJavelin => {
+                "Base Javelin: stays near its Terrier and bounces bombs into the flag room when they will land on someone."
+            }
         }
     }
 
@@ -56,6 +88,10 @@ impl Behaviour {
             Behaviour::PubFighter => pub_fighter(),
             Behaviour::Duelist => duelist(),
             Behaviour::Turret => turret(),
+            Behaviour::BaseSpider => crate::basing::spider(),
+            Behaviour::BaseShark => crate::basing::shark(),
+            Behaviour::BaseTerrier => crate::basing::terrier(),
+            Behaviour::BaseJavelin => crate::basing::javelin(),
         }
     }
 }

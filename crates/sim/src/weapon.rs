@@ -609,6 +609,53 @@ fn highest_delta(x: i64, y: i64, tx: i64, ty: i64) -> u16 {
 
 /// One new weapon (nullspace-rs `spawn_weapon`): speed and life by kind;
 /// it inherits the ship's velocity (except repels, mines and bursts) plus
+/// Where a bomb fired now from `(x, y)` with ship velocity `(vx, vy)` and
+/// facing `direction` would go off, for bots to look ahead (zero's
+/// `SimulateBomb`): the bomb `spawn` would make, flown tick by tick with the
+/// same wall reactions (no wormhole gravity). `hit` is asked at each
+/// position (units) whether something is struck there. Returns the
+/// position and the tick it goes off, or `None` if it runs out of life.
+#[allow(clippy::too_many_arguments)]
+pub fn project_bomb(
+    map: &TileMap,
+    s: &ShipSettings,
+    arena: &ArenaSettings,
+    frequency: u16,
+    (x, y): (i64, i64),
+    (vx, vy): (i64, i64),
+    direction: u32,
+    mut hit: impl FnMut(i64, i64) -> bool,
+) -> Option<(i64, i64, u32)> {
+    let bomb = BombWeapon::new(0, false, false, s.weapons.bomb_bounce_count as u32);
+    // The ship is pushed back (BombThrust) before the bomb takes its speed.
+    let (tx, ty) = scaled(direction, s.weapons.bomb_thrust as i64);
+    let (vx, vy) = (vx - tx, vy - ty);
+    let heading = direction as i64 * 9 * ANGLE_PER_DEGREE;
+    let mut w = make(
+        u16::MAX,
+        frequency,
+        s,
+        arena,
+        x / UNITS_PER_PIXEL * UNITS_PER_PIXEL,
+        y / UNITS_PER_PIXEL * UNITS_PER_PIXEL,
+        vx,
+        vy,
+        heading,
+        WeaponKind::Bomb(bomb),
+    );
+    for t in 1..=w.remaining_ticks {
+        match integrate(map, &mut w, 0) {
+            Outcome::Continue => {}
+            Outcome::WallExplosion => return Some((w.x, w.y, t)),
+            _ => return None,
+        }
+        if hit(w.x, w.y) {
+            return Some((w.x, w.y, t));
+        }
+    }
+    None
+}
+
 /// `speed` along `angle`.
 #[allow(clippy::too_many_arguments)]
 fn make(
@@ -1200,5 +1247,71 @@ mod tests {
         let mut bullet = bomb(0, false);
         bullet.kind = WeaponKind::Repel;
         assert_eq!(bullet.radar_dot(1, 3, true), None);
+    }
+}
+
+#[cfg(test)]
+mod projection_tests {
+    use super::*;
+    use crate::settings::ShipKind;
+    use crate::ship::Input;
+    use crate::world::{Event, World};
+
+    #[test]
+    fn project_bomb_matches_the_real_bounce_and_explosion() {
+        // Walls left and right of the ship: a Javelin bomb (one bounce in
+        // this test) hits the right wall, bounces, and goes off on the left.
+        let mut map = TileMap::empty();
+        for y in 490..540 {
+            map.set(520, y, 1);
+            map.set(500, y, 1);
+        }
+        let mut w = World::new(map);
+        w.ships[ShipKind::Javelin.index()].weapons.bomb_bounce_count = 1;
+        w.add_player(ShipKind::Javelin, 0);
+        w.step(&[Input::NONE]);
+        let p = &mut w.players[0];
+        (p.ship.x, p.ship.y) = (510 * UNITS_PER_TILE, 515 * UNITS_PER_TILE);
+        (p.ship.vx, p.ship.vy) = (0, 0);
+        p.ship.rotation = 11_000; // just right of straight right: rises a bit
+        p.ship.energy = p.ship.max_energy;
+        p.ship.bombs = 1;
+        let s = w.ships[ShipKind::Javelin.index()];
+        let sh = &w.players[0].ship;
+        let predicted = project_bomb(
+            &w.map,
+            &s,
+            &w.arena,
+            0,
+            (sh.x, sh.y),
+            (sh.vx, sh.vy),
+            sh.direction(),
+            |_, _| false,
+        )
+        .expect("goes off on the wall");
+        assert!(predicted.0 < 510 * UNITS_PER_TILE, "came back left");
+        let fire = Input {
+            bomb: true,
+            ..Input::NONE
+        };
+        w.step(&[fire]);
+        assert!(
+            w.events.iter().any(|e| matches!(e, Event::Fired { .. })),
+            "{:?} bombs {}",
+            w.events,
+            w.players[0].ship.bombs
+        );
+        let mut actual = None;
+        for _ in 0..predicted.2 + 5 {
+            w.step(&[Input::NONE]);
+            for e in &w.events {
+                if let Event::Explosion(x) = e {
+                    if x.kind.bomb().is_some() {
+                        actual.get_or_insert((x.x, x.y));
+                    }
+                }
+            }
+        }
+        assert_eq!(actual, Some((predicted.0, predicted.1)));
     }
 }

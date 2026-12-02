@@ -19,3 +19,15 @@ repository = "https://github.com/damageinc86/subspace-eternal"
 [profile.release]
 lto = true
 codegen-units = 1
+
+# The game rules and the bots run optimised even in test builds: the whole
+# Trench Wars round in the tests is minutes of game time. (Overflow checks
+# stay on, so arithmetic mistakes still show up.)
+[profile.dev.package.sim]
+opt-level = 2
+
+[profile.dev.package.bots]
+opt-level = 2
+
+[profile.dev.package.modes]
+opt-level = 2

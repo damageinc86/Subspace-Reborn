@@ -667,7 +667,11 @@ mod tests {
         assert_eq!(e.sets[0].bots[0].skill, Skill::Normal);
         e.handle(EditorKey::Enter); // Behaviour
         e.handle(EditorKey::Left);
-        assert_eq!(e.sets[0].bots[0].behaviour, Behaviour::Turret);
+        assert_eq!(
+            e.sets[0].bots[0].behaviour,
+            Behaviour::BaseJavelin,
+            "wraps to the last"
+        );
         e.handle(EditorKey::Enter);
         assert_eq!(e.column, 0, "back to the name");
     }

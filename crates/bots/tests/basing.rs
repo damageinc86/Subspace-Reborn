@@ -1,0 +1,319 @@
+//! Trench Wars basing bots on the Trench Wars map and settings.
+
+use bots::basing;
+use bots::brain::{Brain, MapCache};
+use bots::lineup::BringIn;
+use bots::runner::Runner;
+use bots::set::builtin_sets;
+use bots::skill::Skill;
+use bots::tree::{Blackboard, Ctx, Node, Status};
+use sim::cfg::Cfg;
+use sim::map::TileMap;
+use sim::rng::VieRng;
+use sim::settings::{ArenaSettings, ShipKind, ShipSettings};
+use sim::ship::Input;
+use sim::world::{Event, World};
+use sim::UNITS_PER_TILE;
+
+const TRENCH_CONF: &str = include_str!("../../../assets/ships/trench.conf");
+const TRENCH_LVL: &[u8] = include_bytes!("../../../assets/maps/trench.lvl");
+/// The flags' middle tile on the Trench Wars map.
+const FLAG: (i64, i64) = (512, 269);
+
+fn with_map(map: TileMap) -> World {
+    let cfg = Cfg::parse(TRENCH_CONF);
+    let mut w = World::new(map);
+    w.arena = ArenaSettings::from_cfg(&cfg);
+    w.ships =
+        ShipKind::ALL.map(|k| ShipSettings::from_cfg(&cfg, k).unwrap_or(ShipSettings::svs(k)));
+    w
+}
+
+fn trench() -> World {
+    with_map(TileMap::from_lvl(TRENCH_LVL).unwrap())
+}
+
+/// Tile `(x, y)` in position units (the tile's corner).
+fn at(x: i64, y: i64) -> (i64, i64) {
+    (x * UNITS_PER_TILE, y * UNITS_PER_TILE)
+}
+
+/// Add a ship and put it, still, at tile `(x, y)`.
+fn place(w: &mut World, kind: ShipKind, freq: u16, x: i64, y: i64) -> u16 {
+    let id = w.add_player(kind, freq);
+    w.step(&vec![Input::NONE; w.players.len()]);
+    put(w, id, x, y);
+    id
+}
+
+fn put(w: &mut World, id: u16, x: i64, y: i64) {
+    let s = &mut w.players[id as usize].ship;
+    (s.x, s.y) = at(x, y);
+    (s.vx, s.vy) = (0, 0);
+}
+
+/// Run one bot's tree for `ticks` ticks, everyone else idle (or with
+/// `others` inputs). Calls `each` after every step.
+fn run(
+    w: &mut World,
+    bot: u16,
+    tree: Node,
+    ticks: u32,
+    mut each: impl FnMut(&World, &Input) -> bool,
+) -> bool {
+    let mut brain = Brain::with_tree(tree, Skill::Hard, 7);
+    let mut cache = MapCache::new();
+    for _ in 0..ticks {
+        cache.searches = 0;
+        let i = brain.think(w, bot, &mut cache);
+        let mut inputs = vec![Input::NONE; w.players.len()];
+        inputs[bot as usize] = i;
+        w.step(&inputs);
+        if each(w, &i) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Run a node once for `me` with a fresh memory, target `target`.
+fn once(
+    w: &World,
+    me: u16,
+    target: Option<u16>,
+    node: fn(&mut Ctx) -> Status,
+) -> (Status, Blackboard) {
+    let mut bb = Blackboard {
+        target,
+        target_seen_tick: w.tick,
+        ..Blackboard::default()
+    };
+    let mut rng = VieRng::new(3);
+    let mut cache = MapCache::new();
+    let mut c = Ctx {
+        world: w,
+        me,
+        bb: &mut bb,
+        rng: &mut rng,
+        skill: Skill::Hard,
+        cache: &mut cache,
+    };
+    let s = node(&mut c);
+    (s, bb)
+}
+
+/// An enemy Javelin at `from` that fires one bomb straight down at once.
+fn bomb_from_above(w: &mut World, from: (i64, i64)) -> u16 {
+    let jav = place(w, ShipKind::Javelin, 1, from.0, from.1);
+    let s = &mut w.players[jav as usize].ship;
+    s.rotation = 20_000; // facing down
+    s.energy = s.max_energy;
+    s.bombs = 1;
+    let mut inputs = vec![Input::NONE; w.players.len()];
+    inputs[jav as usize] = Input {
+        bomb: true,
+        ..Input::NONE
+    };
+    w.step(&inputs);
+    assert!(
+        w.weapons.list.iter().any(|x| x.kind.bomb().is_some()),
+        "the bomb is on its way"
+    );
+    let s = &mut w.players[jav as usize].ship;
+    s.energy = s.max_energy;
+    jav
+}
+
+#[test]
+fn base_spider_dodges_and_finishes_low_energy_rusher() {
+    // A bomb coming at a Spider in the flag room: it dodges.
+    let mut w = trench();
+    let spider = place(&mut w, ShipKind::Spider, 0, FLAG.0, FLAG.1 + 15);
+    let jav = bomb_from_above(&mut w, (FLAG.0, FLAG.1 + 5));
+    let (s, bb) = once(&w, spider, Some(jav), basing::spider_defence);
+    assert_eq!(s, Status::Success, "dodges");
+    let to = bb.wish.move_to.expect("moves");
+    let here = at(FLAG.0, FLAG.1 + 15);
+    assert!(
+        (to.0 - here.0).abs() >= 2 * UNITS_PER_TILE,
+        "sideways off the line"
+    );
+
+    // The same bomb, but its owner is low on energy and close: no dodge,
+    // the Spider goes for the kill.
+    w.players[jav as usize].ship.energy = 300 * 1000;
+    let (s, _) = once(&w, spider, Some(jav), basing::spider_defence);
+    assert_eq!(s, Status::Failure, "doesn't dodge a weak rusher");
+
+    // And it finishes a weak enemy in the flag room.
+    let mut w = trench();
+    let spider = place(&mut w, ShipKind::Spider, 0, FLAG.0 - 4, FLAG.1 + 5);
+    let foe = place(&mut w, ShipKind::Terrier, 1, FLAG.0 + 4, FLAG.1 + 5);
+    w.players[foe as usize].ship.energy = 300 * 1000;
+    // The flags are already ours, so there's nothing to claim first.
+    for f in &mut w.flag_game.flags {
+        if let sim::flaggame::FlagState::OnMap { owner, .. } = f {
+            *owner = Some(0);
+        }
+    }
+    assert_eq!(w.flag_game.flags.len(), 3, "turf flags are up");
+    let killed = run(&mut w, spider, basing::spider(), 1000, |w, _| {
+        w.events
+            .iter()
+            .any(|e| matches!(e, Event::Killed { player, .. } if *player == foe))
+    });
+    assert!(killed, "the weak Terrier dies");
+}
+
+#[test]
+fn base_shark_repels_incoming_bomb() {
+    let mut w = trench();
+    let shark = place(&mut w, ShipKind::Shark, 0, FLAG.0, FLAG.1 + 15);
+    bomb_from_above(&mut w, (FLAG.0, FLAG.1 + 5));
+    let repelled = run(&mut w, shark, basing::shark(), 100, |_, i| i.repel);
+    assert!(repelled, "repel pressed");
+}
+
+#[test]
+fn base_shark_mines_entrance_and_flags_not_near_own_terrier() {
+    // Alone in the flag room: mines go on the flags.
+    let mut w = trench();
+    let shark = place(&mut w, ShipKind::Shark, 0, FLAG.0, FLAG.1 + 12);
+    let flag = at(FLAG.0, FLAG.1);
+    let mined = run(&mut w, shark, basing::shark(), 1500, |w, _| {
+        w.weapons.list.iter().any(|m| {
+            m.kind.bomb().is_some_and(|b| b.mine)
+                && m.frequency == 0
+                && (m.x - flag.0).abs() <= 4 * UNITS_PER_TILE
+                && (m.y - flag.1).abs() <= 4 * UNITS_PER_TILE
+        })
+    });
+    assert!(mined, "a mine on the flags");
+
+    // An enemy 5 tiles off, but our Terrier is beside us: no mine, no bomb.
+    let mut w = trench();
+    let shark = place(&mut w, ShipKind::Shark, 0, FLAG.0, FLAG.1 + 8);
+    place(&mut w, ShipKind::Terrier, 0, FLAG.0 + 1, FLAG.1 + 6);
+    place(&mut w, ShipKind::Spider, 1, FLAG.0 + 5, FLAG.1 + 6);
+    let fired = run(&mut w, shark, basing::shark(), 300, |_, i| i.mine || i.bomb);
+    assert!(!fired, "holds fire beside its Terrier");
+}
+
+#[test]
+fn base_terrier_moves_to_safest_partition() {
+    // The Terrier in the north-east quarter with two enemies; one enemy
+    // south-east, nobody north-west: it goes north-west.
+    let mut w = trench();
+    let terrier = place(&mut w, ShipKind::Terrier, 0, FLAG.0 + 8, FLAG.1 - 2);
+    place(&mut w, ShipKind::Spider, 1, FLAG.0 + 10, FLAG.1 - 3);
+    place(&mut w, ShipKind::Spider, 1, FLAG.0 + 12, FLAG.1 - 1);
+    place(&mut w, ShipKind::Spider, 1, FLAG.0 + 10, FLAG.1 + 6);
+    let (s, bb) = once(&w, terrier, None, basing::move_to_safe_quarter);
+    assert_eq!(s, Status::Success);
+    assert_eq!(bb.goal, Some(at(FLAG.0 - 15, FLAG.1 - 5)));
+    let moved = run(&mut w, terrier, basing::terrier(), 1500, |w, _| {
+        let p = &w.players[terrier as usize].ship;
+        p.x < at(FLAG.0, 0).0 && p.y <= at(0, FLAG.1).1
+    });
+    assert!(moved, "reaches the north-west quarter");
+}
+
+#[test]
+fn base_javelin_predicts_bounce_explosion() {
+    // A box room: the enemy sits near the left wall, the Javelin faces
+    // the right wall. Its bomb bounces back across into the enemy.
+    let mut map = TileMap::empty();
+    for y in 490..540 {
+        map.set(520, y, 1);
+        map.set(500, y, 1);
+    }
+    let mut w = with_map(map);
+    let jav = place(&mut w, ShipKind::Javelin, 0, 512, 515);
+    let foe = place(&mut w, ShipKind::Spider, 1, 503, 515);
+    let s = &mut w.players[jav as usize].ship;
+    s.rotation = 10_000; // facing right, away from the enemy
+    s.energy = s.max_energy;
+    s.bombs = 1;
+    let (hit, _) = once(&w, jav, Some(foe), basing::bomb_hits_target);
+    assert_eq!(hit, Status::Success, "the bounce lands on the enemy");
+    // Facing up, the bomb flies off into open space.
+    w.players[jav as usize].ship.rotation = 0;
+    let (miss, _) = once(&w, jav, Some(foe), basing::bomb_hits_target);
+    assert_eq!(miss, Status::Failure);
+}
+
+fn tw_runner(seed: i32) -> Runner {
+    let set = builtin_sets()
+        .into_iter()
+        .find(|s| s.name == "TW base (16)")
+        .unwrap();
+    let mut r = Runner::new(seed);
+    r.lineup.load(&set);
+    r.lineup.dispersal.bring_in = BringIn::AllAtOnce;
+    r.lineup.deploy_all = true;
+    r
+}
+
+fn tick(w: &mut World, r: &mut Runner) {
+    r.manage(w, &[]);
+    let mut inputs = vec![Input::NONE; w.players.len()];
+    for (id, i) in r.inputs(w) {
+        inputs[id as usize] = i;
+    }
+    w.step(&inputs);
+}
+
+#[test]
+fn basing_bots_reach_flag_room() {
+    let mut w = trench();
+    let mut r = tw_runner(5);
+    let room = bots::sector::flag_room(&w.map).unwrap();
+    let in_room = |w: &World, team: u16| {
+        w.players.iter().any(|p| {
+            p.frequency == team
+                && p.in_game
+                && !p.is_dead()
+                && room.contains(p.ship.x / UNITS_PER_TILE, p.ship.y / UNITS_PER_TILE)
+        })
+    };
+    for t in 0..6000 {
+        tick(&mut w, &mut r);
+        if in_room(&w, 0) && in_room(&w, 1) {
+            println!("both teams in the flag room after {} s", t / 100);
+            return;
+        }
+    }
+    panic!(
+        "after 60 s: team 0 in room {}, team 1 in room {}",
+        in_room(&w, 0),
+        in_room(&w, 1)
+    );
+}
+
+#[test]
+#[ignore = "timing: run with --release -- --ignored"]
+fn bots_stay_within_cpu_budget() {
+    let mut w = trench();
+    let mut r = tw_runner(9);
+    for _ in 0..200 {
+        tick(&mut w, &mut r);
+    }
+    let mut spent = std::time::Duration::ZERO;
+    for _ in 0..1000 {
+        let start = std::time::Instant::now();
+        r.manage(&mut w, &[]);
+        let inputs = r.inputs(&w);
+        spent += start.elapsed();
+        let mut all = vec![Input::NONE; w.players.len()];
+        for (id, i) in inputs {
+            all[id as usize] = i;
+        }
+        w.step(&all);
+    }
+    let per_tick = spent / 1000;
+    println!("16 basing bots: {per_tick:?} per tick");
+    assert!(
+        per_tick.as_micros() < 2000,
+        "{per_tick:?} per tick is over the 2 ms budget"
+    );
+}

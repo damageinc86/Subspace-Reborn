@@ -416,6 +416,30 @@ mod tests {
     }
 
     #[test]
+    fn full_turf_round_ends_with_a_winner() {
+        // The Trench Wars zone with its 16 basing bots: within 15 minutes
+        // of game time one team holds the flags long enough to win.
+        let mut g = from_builtin("trench");
+        assert_eq!(g.world.players.len(), 1, "bots come in on the first tick");
+        let mut winner = None;
+        for t in 0..90_000u32 {
+            g.run_tick(Input::NONE);
+            if t == 10 {
+                assert!(g.world.players.len() >= 17, "the 16 bots are in");
+            }
+            winner = g.mode_out.iter().find_map(|o| match o {
+                modes::Out::RoundWon { team } => Some(*team),
+                _ => None,
+            });
+            if winner.is_some() {
+                println!("round won by {winner:?} after {} s", t / 100);
+                break;
+            }
+        }
+        assert!(winner.is_some(), "a team wins a turf round");
+    }
+
+    #[test]
     fn spectate_key_toggles_spectator() {
         let mut g = Game::new(TileMap::empty());
         assert!(g.player().in_game);

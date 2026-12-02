@@ -5,6 +5,7 @@
 //! floating point, deterministic (the same world and seeds give the same
 //! fight, tick for tick).
 pub mod admin;
+pub mod basing;
 pub mod behaviours;
 pub mod brain;
 pub mod command;

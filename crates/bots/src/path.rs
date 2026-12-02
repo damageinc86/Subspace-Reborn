@@ -20,6 +20,14 @@ pub struct Pathfinder {
     pub max_tiles: u32,
 }
 
+/// Whether a ship fits on tile `t` but on neither side of it (across or
+/// along): a gap it must line up on exactly.
+pub fn tight(reach: &Reach, t: (u16, u16)) -> bool {
+    let (x, y) = (t.0 as i32, t.1 as i32);
+    (!reach.fits(x - 1, y) && !reach.fits(x + 1, y))
+        || (!reach.fits(x, y - 1) && !reach.fits(x, y + 1))
+}
+
 impl Pathfinder {
     pub fn new(radius_px: i64) -> Self {
         Self {
@@ -111,17 +119,19 @@ impl Pathfinder {
             tiles.push(((i % N) as u16, (i / N) as u16));
         }
         tiles.reverse();
-        Some(self.smooth(map, &tiles))
+        Some(self.smooth(map, reach, &tiles))
     }
 
-    /// Keep only the points the ship can't fly straight past.
-    fn smooth(&self, map: &TileMap, tiles: &[(u16, u16)]) -> Vec<(u16, u16)> {
+    /// Keep only the points the ship can't fly straight past, and every
+    /// point in a gap barely wider than the ship (it lines up on those).
+    fn smooth(&self, map: &TileMap, reach: &Reach, tiles: &[(u16, u16)]) -> Vec<(u16, u16)> {
         let px = |t: (u16, u16)| (t.0 as i64 * 16, t.1 as i64 * 16);
         let mut out = vec![tiles[0]];
         let mut i = 0;
         while i + 1 < tiles.len() {
             let mut j = i + 1;
             while j + 1 < tiles.len()
+                && !tight(reach, tiles[j])
                 && ship_line_clear(map, px(tiles[i]), px(tiles[j + 1]), self.radius_px)
             {
                 j += 1;
@@ -179,12 +189,15 @@ mod tests {
 
     #[test]
     fn big_ship_takes_wide_corridor() {
-        // A wall with a 1-tile gap at x=50 and a 4-tile gap at x=80..=83.
+        // A wall with a 2-tile gap at x=50..=51 and a 4-tile gap at
+        // x=80..=83. (A ship sits on tile corners here, so even a small
+        // one needs two open tiles side by side.)
         let mut m = TileMap::empty();
         for x in 20..=120 {
             m.set(x, 60, 1);
         }
         m.set(50, 60, 0);
+        m.set(51, 60, 0);
         for x in 80..=83 {
             m.set(x, 60, 0);
         }
@@ -207,7 +220,7 @@ mod tests {
             }) || p.iter().any(|t| t.1 == 60 && t.0 >= x0 && t.0 <= x1)
         };
         assert!(
-            crosses(&s, 50, 50),
+            crosses(&s, 50, 51) && !crosses(&s, 80, 83),
             "small ship should use the narrow gap: {s:?}"
         );
         assert!(crosses(&b, 80, 83), "big ship must use the wide gap: {b:?}");

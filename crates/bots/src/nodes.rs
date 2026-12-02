@@ -5,7 +5,7 @@
 
 use crate::maths::{direction_to, lead_time, FULL_TURN};
 use crate::perceive::{can_see, is_enemy, visible_enemies, VIEW_HALF_PX};
-use crate::reach::{line_clear, Reach};
+use crate::reach::{line_clear, ship_line_clear, Reach};
 use crate::tree::{Ctx, Status, Timer};
 use sim::map::TILE_SAFE;
 use sim::player::Player;
@@ -36,28 +36,28 @@ fn ok(b: bool) -> Status {
     }
 }
 
-fn me<'a>(c: &Ctx<'a>) -> &'a Player {
+pub(crate) fn me<'a>(c: &Ctx<'a>) -> &'a Player {
     &c.world.players[c.me as usize]
 }
 
-fn settings<'a>(c: &Ctx<'a>, p: &Player) -> &'a ShipSettings {
+pub(crate) fn settings<'a>(c: &Ctx<'a>, p: &Player) -> &'a ShipSettings {
     &c.world.ships[p.kind.index()]
 }
 
-fn target<'a>(c: &Ctx<'a>) -> Option<&'a Player> {
+pub(crate) fn target<'a>(c: &Ctx<'a>) -> Option<&'a Player> {
     c.bb.target.and_then(|t| c.world.players.get(t as usize))
 }
 
-fn dist2(a: (i64, i64), b: (i64, i64)) -> i128 {
+pub(crate) fn dist2(a: (i64, i64), b: (i64, i64)) -> i128 {
     let (dx, dy) = ((a.0 - b.0) as i128, (a.1 - b.1) as i128);
     dx * dx + dy * dy
 }
 
-fn pos(p: &Player) -> (i64, i64) {
+pub(crate) fn pos(p: &Player) -> (i64, i64) {
     (p.ship.x, p.ship.y)
 }
 
-fn tiles(n: i64) -> i128 {
+pub(crate) fn tiles(n: i64) -> i128 {
     let u = (n * UNITS_PER_TILE) as i128;
     u * u
 }
@@ -68,7 +68,7 @@ fn to_px(p: (i64, i64)) -> (i64, i64) {
 
 /// A tile near position `p` (position units) that a ship of this reach
 /// fits on, trying the four tile corners around it.
-fn fitting_tile(reach: &Reach, p: (i64, i64)) -> Option<(u16, u16)> {
+pub(crate) fn fitting_tile(reach: &Reach, p: (i64, i64)) -> Option<(u16, u16)> {
     let (tx, ty) = (
         p.0.div_euclid(UNITS_PER_TILE),
         p.1.div_euclid(UNITS_PER_TILE),
@@ -91,7 +91,7 @@ fn reach_of<'a>(c: &'a mut Ctx) -> &'a Reach {
     c.cache.for_radius(&c.world.map, r).0
 }
 
-fn connected(c: &mut Ctx, a: (i64, i64), b: (i64, i64)) -> bool {
+pub(crate) fn connected(c: &mut Ctx, a: (i64, i64), b: (i64, i64)) -> bool {
     let reach = reach_of(c);
     matches!((fitting_tile(reach, a), fitting_tile(reach, b)), (Some(x), Some(y)) if reach.connected(x, y))
 }
@@ -234,7 +234,7 @@ pub fn portal_laid(c: &mut Ctx) -> Status {
 }
 
 /// Damage a weapon would do to us if it hit (1/1000 energy points).
-fn weapon_damage(c: &Ctx, kind: &WeaponKind) -> u32 {
+pub(crate) fn weapon_damage(c: &Ctx, kind: &WeaponKind) -> u32 {
     let a = &c.world.arena.weapons;
     let d = match kind {
         WeaponKind::Bullet(b) | WeaponKind::BouncingBullet(b) => {
@@ -287,7 +287,7 @@ pub fn danger(c: &mut Ctx) -> Status {
 /// Follow a path to `goal` (position units): re-plan when the goal moved
 /// more than 3 tiles or every half second, within the per-tick search
 /// budget. Sets the wish to fly to the next point.
-fn path_to(c: &mut Ctx, goal: (i64, i64)) -> Status {
+pub(crate) fn path_to(c: &mut Ctx, goal: (i64, i64)) -> Status {
     let p = me(c);
     let here = pos(p);
     let radius = settings(c, p).radius_pixels();
@@ -322,19 +322,30 @@ fn path_to(c: &mut Ctx, goal: (i64, i64)) -> Status {
         c.bb.path_goal = Some(to);
         c.bb.path_tick = tick;
     }
-    // Drop points already reached (within a tile).
-    while let Some(&(x, y)) = c.bb.path.first() {
-        let pt = (x as i64 * UNITS_PER_TILE, y as i64 * UNITS_PER_TILE);
-        if c.bb.path.len() > 1 && dist2(here, pt) <= tiles(1) {
-            c.bb.path.remove(0);
-        } else {
+    // Drop points already reached (within a tile), once the ship can fly
+    // straight on to the next one: in a gap barely wider than the ship,
+    // the point in the gap must really be reached first.
+    let corner = |(x, y): (u16, u16)| (x as i64 * UNITS_PER_TILE, y as i64 * UNITS_PER_TILE);
+    while c.bb.path.len() > 1 && dist2(here, corner(c.bb.path[0])) <= tiles(1) {
+        let next = to_px(corner(c.bb.path[1]));
+        if !ship_line_clear(&c.world.map, to_px(here), next, radius) {
             break;
         }
+        c.bb.path.remove(0);
     }
-    let Some(&(x, y)) = c.bb.path.first() else {
+    let Some(&first) = c.bb.path.first() else {
         return Failure;
     };
-    c.bb.wish.move_to = Some((x as i64 * UNITS_PER_TILE, y as i64 * UNITS_PER_TILE));
+    let (x, y) = corner(first);
+    // A point in a gap barely wider than the ship (it fits there but on
+    // neither side of it): come to rest on it exactly, then go on.
+    let r = c.cache.for_radius(&c.world.map, radius).0;
+    let tight = crate::path::tight(r, first);
+    if tight {
+        c.bb.wish.arrive = Some((x, y));
+    } else {
+        c.bb.wish.move_to = Some((x, y));
+    }
     Success
 }
 
@@ -421,7 +432,7 @@ pub fn dodge_line_of_fire(c: &mut Ctx) -> Status {
 
 /// The facing that sends our main gun at the aim point (backward guns
 /// face away), with the current aiming mistake.
-fn aim_facing(c: &Ctx, aim: (i64, i64)) -> i64 {
+pub(crate) fn aim_facing(c: &Ctx, aim: (i64, i64)) -> i64 {
     let p = me(c);
     let mut f = direction_to(aim.0 - p.ship.x, aim.1 - p.ship.y) + c.bb.aim_err;
     if settings(c, p).weapons.bullet_speed < 0 {
@@ -556,7 +567,7 @@ fn shot_hits(c: &Ctx, speed: i64, life: i64) -> bool {
     line_clear(&c.world.map, to_px(pos(p)), to_px(hit))
 }
 
-fn can_fire_here(c: &mut Ctx) -> bool {
+pub(crate) fn can_fire_here(c: &mut Ctx) -> bool {
     in_safe(c) == Failure
 }
 
@@ -596,7 +607,7 @@ pub fn fire_bomb_if_hits(c: &mut Ctx) -> Status {
     Success
 }
 
-fn item_ok(c: &Ctx) -> bool {
+pub(crate) fn item_ok(c: &Ctx) -> bool {
     c.skill.uses_items() && c.bb.timer(Timer::Defense) == 0
 }
 

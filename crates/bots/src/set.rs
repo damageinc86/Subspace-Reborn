@@ -210,7 +210,7 @@ fn bot(name: &str, ship: ShipKind, freq: Freq, skill: Skill, behaviour: Behaviou
 
 /// The sets that come with the game.
 pub fn builtin_sets() -> Vec<BotSet> {
-    use Behaviour::{Duelist, PubFighter, Turret};
+    use Behaviour::{BaseShark, BaseSpider, BaseTerrier, Duelist, PubFighter, Turret};
     use Freq::{Auto, Fixed};
     use ShipKind::*;
     use Skill::{Easy, Hard, Normal};
@@ -264,10 +264,14 @@ pub fn builtin_sets() -> Vec<BotSet> {
                 let ships = [
                     Spider, Spider, Spider, Spider, Spider, Shark, Shark, Terrier,
                 ];
-                names
-                    .into_iter()
-                    .zip(ships)
-                    .map(move |(n, ship)| bot(n, ship, Fixed(team), Normal, PubFighter))
+                names.into_iter().zip(ships).map(move |(n, ship)| {
+                    let behaviour = match ship {
+                        Shark => BaseShark,
+                        Terrier => BaseTerrier,
+                        _ => BaseSpider,
+                    };
+                    bot(n, ship, Fixed(team), Normal, behaviour)
+                })
             })
             .collect(),
         },
