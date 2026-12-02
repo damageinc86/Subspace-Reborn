@@ -303,6 +303,10 @@ async fn main() {
         }
     };
     menu.open = dev.menu;
+    // SSR_HANGAR_BAR=1 opens the hangar bar's Zones menu (screenshots).
+    if std::env::var("SSR_HANGAR_BAR").is_ok() {
+        menu.open = Some(ui::Menu::Zones);
+    }
     let mut frame = 0u32;
     // Seconds not yet counted by the hangar's 100 Hz clock.
     let mut menu_clock = 0.0f64;
@@ -443,7 +447,8 @@ async fn main() {
             back: pad(options::PadButton::East),
         };
         if !matches!(screen, Screen::Playing) {
-            sounds.hold(sound::Sfx::Reverse, false);
+            // (Each screen below sets the engine loops itself; switching
+            // them off here restarted the hangar's loop every frame.)
             // The hangar and join screen run on the game's 100 Hz clock.
             menu_clock += if dev.screenshot.is_some() {
                 1.0 / 60.0

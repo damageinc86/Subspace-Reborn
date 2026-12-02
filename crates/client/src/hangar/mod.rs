@@ -204,8 +204,19 @@ impl Hangar {
         h.place(last_ship);
         // The ship you fly always shows its outline (full when back from a
         // zone, then settling faint).
-        h.outline_from = Some(if landing { 0 } else { logic::OUTLINE_TICKS });
+        // Not landing: start with the outline already settled (the clock
+        // starts past the fade, so nothing counts below zero).
+        if !landing {
+            h.tick = logic::OUTLINE_TICKS;
+        }
+        h.outline_from = Some(0);
         h
+    }
+
+    /// How bright the flown ship's outline is now.
+    fn outline_alpha(&self) -> f32 {
+        self.outline_from
+            .map_or(0.0, |t0| logic::outline_alpha(self.tick.saturating_sub(t0)))
     }
 
     /// The ship being flown.
@@ -326,6 +337,21 @@ impl Hangar {
             bar.open = None;
             return self.bar_action(a);
         }
+        // Local VS. is a stop on the bar: Left/Right carry on along it
+        // (owner, 2026-12-01).
+        if self.panel == Some(Panel::LocalVs) && (k.left || k.right) {
+            self.panel = None;
+            bar.open = Some(Menu::LocalVs);
+            let step = MenuKeys {
+                left: k.left,
+                right: k.right,
+                ..Default::default()
+            };
+            return bar.keys(step).and_then(|a| {
+                bar.open = None;
+                self.bar_action(a)
+            });
+        }
         // An open window takes the keys.
         if let Some(panel) = &mut self.panel {
             let result = match input.panel_line {
@@ -437,9 +463,7 @@ impl Hangar {
             }
         }
         if let Some(i) = picked {
-            let outline = self
-                .outline_from
-                .map_or(0.0, |t0| logic::outline_alpha(self.tick - t0));
+            let outline = self.outline_alpha();
             self.draw_ship(t, i, dir, (fx, fy), 1.0, outline, s, (ox, oy));
         }
     }
@@ -893,6 +917,37 @@ mod tests {
             matches!(h.panel, Some(Panel::LocalVs)),
             "Left from Options reaches Local VS."
         );
+    }
+
+    #[test]
+    fn arrows_carry_on_past_local_vs() {
+        let (mut h, mut bar) = hangar();
+        h.update(&keys(|k| k.menu = true), &mut bar); // Ships
+        h.update(&keys(|k| k.right = true), &mut bar); // Zones
+        h.update(&keys(|k| k.right = true), &mut bar); // Local VS.
+        assert!(matches!(h.panel, Some(Panel::LocalVs)));
+        let ev = h.update(&keys(|k| k.right = true), &mut bar);
+        assert_eq!(h.panel, None, "Local VS. closes");
+        assert!(
+            matches!(ev, Some(HangarEvent::PeekSettings)),
+            "Right reaches Options"
+        );
+        // And back the other way: Left from Local VS. reaches Zones.
+        h.update(&keys(|k| k.menu = true), &mut bar);
+        h.update(&keys(|k| k.right = true), &mut bar);
+        h.update(&keys(|k| k.right = true), &mut bar);
+        h.update(&keys(|k| k.left = true), &mut bar);
+        assert_eq!(h.panel, None);
+        assert_eq!(bar.open, Some(Menu::Zones));
+    }
+
+    #[test]
+    fn outline_at_the_start_does_not_underflow() {
+        let (h, _) = hangar();
+        assert_eq!(h.outline_alpha(), 0.25, "settled when not landing");
+        let l = layout::parse(BUILT_IN_LAYOUT).unwrap();
+        let landed = Hangar::for_test(l, ShipKind::Warbird, true);
+        assert_eq!(landed.outline_alpha(), 1.0, "full when back from a zone");
     }
 
     #[test]

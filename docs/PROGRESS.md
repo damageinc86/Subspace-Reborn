@@ -689,3 +689,16 @@ Open / next:
 - Owner is renaming his folder `Documents\Subspace Reborn` to
   `Documents\subspace-eternum` (reference folder and releases inside).
   From now on, deliver releases there; he re-adds it in the desktop app.
+
+## 2026-12-01 — Session 6, continued: hangar fixes (v0.0.25)
+
+Owner, after v0.0.24:
+- Hangar engine sound was choppy: every frame outside a zone switched the
+  thrust loop off and the hangar switched it back on, restarting it. The
+  blanket switch-off is gone (each screen sets its own loops).
+- Arrowing onto Local VS. froze the bar: Left/Right now carry on past it.
+- Hangar bar highlight: bright neon teal.
+- Found while checking: the outline timer counted below zero when the
+  hangar opened (a crash in test builds; Windows builds wrapped round
+  silently). Fixed with a test.
+- New screenshot option `SSR_HANGAR_BAR=1` (opens the hangar's Zones menu).

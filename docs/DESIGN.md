@@ -770,8 +770,10 @@ Replaces the still picture below (plan:
 - **Menu bar works as in a zone:** Ships, Zones, Local VS., Options; Esc
   opens Ships, Left/Right move along, 1-9 pick, Q asks "Quit game?".
   Reaching Options shows Settings, but only Up goes into it; Left/Right
-  carry on along the bar. No arrow-key cycling of stations (owner). The
-  hangar bar is solid, with a soft blue glow on the lit or hovered button.
+  carry on along the bar, and Local VS. is just a stop along the way:
+  Left/Right carry on past its note (owner, v0.0.25). No arrow-key cycling
+  of stations (owner). The hangar bar is solid; the lit or hovered button
+  is bright neon teal with a teal glow (owner, v0.0.25; was soft blue).
 - **Ship look:** a shadow under each ship; the picked ship's neon-green
   outline fades to 25% and stays (owner, v0.0.24).
 - **Zones → test zone cuts straight to the loading screen** (passing stars).
