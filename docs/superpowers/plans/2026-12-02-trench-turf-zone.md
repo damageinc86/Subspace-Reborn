@@ -61,6 +61,7 @@
   - `attach_refusals` — self, enemy, Spider target (`TurretLimit=0`), Terrier with 7 turrets, bounty 2 with `AttachBounty=3` → `AttachRefused` with the matching reason, `attached_to == None`.
   - `f7_again_detaches`, `detach_turrets_drops_all`, `carrier_death_detaches_all`.
   - `turret_penalties_slow_carrier` — Terrier with 2 turrets: top speed reduced by 2×`TurretSpeedPenalty`, thrust by 2×`TurretThrustPenalty` (units as nullspace-rs/zero apply them).
+  - `attachable_ships_follow_turret_limit` — owner 2026-12-02: which ships can be attached to is the ship settings' `TurretLimit`, nothing else: SVS settings (`TurretLimit=5` every ship) → any teammate's ship; Trench Wars settings (`TurretLimit=0` except Terrier `7`) → Terrier only.
 - [ ] **Step 2:** `cargo test -p sim attach` → FAIL.
 - [ ] **Step 3:** Implement from nullspace-rs / zero (`Game::Attach`, turret update) cross-checked with ASSS `game.c` attach handling; energy/flag rules only as confirmed by two sources; record sources in DESIGN.md "Attach".
 - [ ] **Step 4:** `cargo test -p sim` PASS (all old tests too).
