@@ -463,7 +463,8 @@ great"; waiting to hear whether NVIDIA recording works in fullscreen now.
 
 Delivery routine that works (desktop app, Windows PC linked): push to
 `main`, CI green, owner publishes a release `v0.0.N`, then on the PC's
-command line download `subspace-reborn-v0.0.N-windows-x86_64.zip` from the
+command line download `subspace-reborn-v0.0.N-windows-x86_64.zip` (repo now
+`damageinc86/subspace-eternum`) from the
 release into the folder, unzip, and copy `settings.cfg` from the newest
 older version folder. Bump `Cargo.toml` before each release.
 
@@ -682,3 +683,6 @@ Open / next:
 - Owner playtest of hangar flying; ship size on the deck.
 - Raptor Hangar font licence (ask before using).
 - Bots: skill tuning feedback; next stage map sectors + base/flag play.
+- v0.0.24 published (Windows only) and delivered (settings.cfg and zones/
+  copied from v0.0.23). Downloads now come from
+  github.com/damageinc86/subspace-eternum/releases.
