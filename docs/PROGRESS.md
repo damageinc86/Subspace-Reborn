@@ -731,3 +731,5 @@ Owner: engine sound and bar fine in v0.0.25. Asked for, all done:
 - Hangar bar: lit fill is the zone's neon green; teal only as the glow.
 - "Archives & Records" renamed "Data Terminal"; its line "Save recent
   gameplay (later)" is now "Save recent gameplay video archive".
+- v0.0.26 published and delivered (settings.cfg and zones/ copied from
+  v0.0.25; 65 art files baked in).
