@@ -21,6 +21,11 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+zero (https://github.com/plushmonkey/zero, same author and licence) is
+followed for the bots: the SVS and Trench Wars behaviour trees
+(`crates/bots`), the flag-room finder (`crates/bots/src/sector.rs`) and the
+Javelin's bomb prediction.
+
 ## zubspace by Peter Kieltyka and contributors — MIT licence
 
 https://github.com/pkieltyka/zubspace
@@ -64,6 +69,13 @@ Both are licensed under the SIL Open Font License, Version 1.1
 under `assets/fonts/`. The fonts may be used, shared and changed freely,
 but not sold on their own.
 
+## Trench Wars map and settings
+
+`assets/maps/trench.lvl` and `assets/ships/trench.conf` are the Trench
+Wars zone's own map and settings, from the project owner's archive, kept
+so the test zone and its tests use the real ones. They belong to their
+makers (the Trench Wars staff); no licence was published with them.
+
 ## Read for facts only (no code taken)
 
 - nullspace-rs (Rust) by plushmonkey, https://github.com/plushmonkey/nullspace-rs:
@@ -71,6 +83,8 @@ but not sold on their own.
 - ASSS and its C# port Subspace Server .NET (GPL): read for setting names,
   units and server rules (e.g. how brick walls are laid).
 - oss-client (GPL): read for comparison only.
+- mervbot-trench and MERVBot (no licence): read for the Trench Wars turf
+  rules and timings only.
 
 ## Pixel Space Complete Pack by CipriEnt
 

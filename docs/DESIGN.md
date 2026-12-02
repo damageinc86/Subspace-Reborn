@@ -1190,3 +1190,111 @@ closed ones (no rebuild when doors change; routes re-plan every 0.5 s).
   the arena), given to each playing member outside safe zones (unless
   `IncludeSafeZones`). Trench Wars: 200 per flag every 150 s. SVS has
   `RewardDelay=0` (off).
+
+## Keys and ? commands (owner, 2026-12-02; built v0.0.27)
+
+Owner: every Continuum key and every Continuum ? command should exist, so
+they don't need adding one by one later.
+
+- Keys: every action in Continuum's default key map is in the key list
+  (Options → Keys) and does something. F7 attaches to the player selected
+  in the roster (Ctrl+F7 drops your turrets; F7 again detaches); F8
+  "Graphics" toggles the starfield and light effects (a guess at
+  Continuum's meaning; tell Claude if it should do something else);
+  spectating (Esc, then S) follows the selected player.
+- ? commands (`client/src/commands.rs`, one list): 36 work offline
+  (?help ?lines ?namelen ?ignore ?kill ?status ?flags ?spec ?target ?away
+  ?log ?logbuffer ?sound ?music ?enter ?leave ?nopubchat ?obscene ?time
+  ?best ?crown ?score ?team ?scorereset ?arena ?go ?savemap ?sheep ?buy
+  ?userid ?owner ?ping ?lag ?packetloss ?loadmacro ?savemacro); 24 need the
+  online server and say so (squads, ?password, ?find, ?zone, ?chat,
+  ?message, ?login…); 5 are zone-admin (?get ?set ?setlevel ?getsettings
+  ?recycle); 5 are this game's test commands (?bot ?explode ?shutdown
+  ?prize ?players). `?kill` now toggles kill messages as in Continuum; the
+  old test command that blew up your ship is `?explode`. Unknown words
+  answer "Unknown command".
+- F2 roster: the default view is **Team Full** (Team Sort grouping with
+  Squad, W, L, R and Ave columns); F2 cycles Team Full → Names → … →
+  Hidden → Team Full.
+
+## Game modes, the library and zone crates (owner, 2026-12-02; v0.0.27)
+
+Owner's vision: game modes are files (a future Game Mode Editor edits
+them); a **zone crate** packages map + ship settings + game mode + bots
++ lineup; the hangar will get an Engineering "Crate Builder" (save new or
+overwrite crates) and a Storage Depot listing crates with "Deploy crate";
+deployed crates appear in an expandable **Local Zones** list. The game
+carries every building block (maps, ship settings, modes, bots, ship
+graphics sets) so zones can be put together the traditional way or not.
+
+Built now (the editors and hangar stations come later):
+- `crates/modes` (depends only on `sim`): `Mode` files (`assets/modes/*.mode`,
+  text with a `[Details]` section shown by the "Game mode details"
+  button), and the turf rules (below).
+- The **library** (`client/src/library.rs`): built-in maps, ship settings,
+  modes and crates compiled into the game; files in `library/maps`,
+  `library/ships`, `library/modes` and `crates/*.crate` next to the game
+  add to or override them. The old `zones/local-svs.txt` lineup is moved
+  into `crates/svs.crate` once.
+- **Crates** (`client/src/zonecrate.rs`): `name`, `map`, `ships`, `mode`,
+  `bots` (a bot set) and a `[Lineup]` section (same format as the old zone
+  file). Built in: "Local test zone (SVS)" and "Trench Wars test zone".
+  A crate whose map, settings or mode is missing shows in red with the
+  reason and can't be entered.
+- **Local Zones**: the Zones menu lists the crates under a "- Local Zones"
+  header (Enter or click folds it). `?arena`/`?go` list and enter them.
+- **Game mode details**: a small text button at the top right in a zone;
+  it opens a window like F1 with the mode's rules (Esc closes).
+
+## Trench Wars test zone (owner, 2026-12-02; v0.0.27)
+
+- Map `assets/maps/trench.lvl` and settings `assets/ships/trench.conf` are
+  Trench Wars' own files from the owner's reference folder (owner: they go
+  in the public repository, like the SVS map).
+- Flags: `FlagMode=2` (turf), three static flags in the flag room.
+- **Turf mode** (`modes/src/turf.rs`, facts from mervbot-trench, values
+  editable in `trench-turf.mode`): touching flags starts a 3 s claim (the
+  holders touching back cancel it); a team holding for 90 s (paused while
+  a claim is pending) wins: message with the victory bell, an announcement
+  10 s later, a big 10…1 countdown, everyone warped and reset 2 s before
+  the next round, which starts 40 s after the win with "Round started!"
+  and the goal sound; flags reset to nobody. The first round also starts
+  40 s after the zone opens.
+- **Lineup** (owner): per team 5 Spiders, 2 Sharks, 1 Terrier (bot set
+  "TW base (16)"); players join in any ship without replacing a bot; Zone
+  Admin can change it.
+
+## Trench Wars bots (built 2026-12-02, `bots/src/basing.rs`, `sector.rs`)
+
+After plushmonkey's zero `zones/trenchwars` (MIT), on this crate's trees:
+- **Flag room** (`sector::flag_room`, zero `BuildFlagroom`): a flood from
+  the flags' middle. The owner's map has no doors round the room, so the
+  roof curve applies from the start and the flood stops 40 tiles to each
+  side (2341 tiles: the domed room and its two down-corridors).
+- **Base Spider** (also any ship but those below): fights enemies met in
+  the base, rides a Terrier when more than 50 tiles from the flags (gets
+  off after 1 s), flies to the room, and the Spider nearest the flags
+  claims the ones not yet ours. Dodges when 40% of its energy is coming
+  in, except from a weak (< 450) enemy within 20 tiles, which it rushes.
+- **Base Shark**: repels anything coming within the repel distance, dodges
+  at 10%; with no enemy above it near the base it lays mines on the flags
+  (until its team has 3 there), then the lower and upper entrances; rushes
+  enemies in the room and mines/bombs within 8 tiles unless its Terrier is
+  within 16 tiles.
+- **Base Terrier** (shortened from zero's): portal/dodge; waits below the
+  entrance while the room has enemies and fewer than 2 of its team; in the
+  room moves to the safest quarter (enemies minus team), shoots within 10
+  tiles, bursts near walls.
+- **Base Javelin** (not in the default lineup): stays within 10 tiles of
+  its Terrier; bullets within 6 tiles; a bomb when its flight, bounces
+  included, goes off close enough to do 1000 damage. The flight is
+  `sim::weapon::project_bomb`, the game's own bomb code, so the prediction
+  is exact.
+- Narrow gaps: the map's 2-tile gaps are barely wider than a ship, so a
+  route keeps every point in such a gap and the ship comes to rest on each
+  (velocity-matching "arrive" steering) before going on. All bots path
+  this way.
+- Not built from zero yet: the Terrier's X-radar toggling, entrance rush
+  and stuck-warp; the Javelin's aim wiggle.
+- Measured: 16 basing bots ~0.19 ms per tick (budget 2 ms); a full turf
+  round in the tests is won in about 3.5 minutes of game time.

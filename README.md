@@ -41,6 +41,13 @@ screen shake, light effects, HUD and radar size, sound, every key,
 gamepad buttons and chat macros. Ctrl+S saves them to `settings.cfg`
 next to the program.
 
+Esc then Z (or the Zones button) lists the **Local Zones**: the SVS test
+zone and a **Trench Wars test zone** with its turf flag game and 16 bots
+(5 Spiders, 2 Sharks and a Terrier per team). In a zone, the "Game mode
+details" button at the top right explains the rules. Select a teammate in
+the F2 list and press F7 to attach to them (in Trench Wars only the
+Terrier takes turrets).
+
 To see the original graphics, put the `graphics` folder from SubSpace /
 Continuum (with `tiles.bm2` and `ships.bm2`) next to the program.
 
