@@ -8,11 +8,9 @@ plan and `docs/PROGRESS.md` for what is done.
 
 ## Licence
 
-Free forever, for the love of the game. The whole project is under the
-Stardock Shared Source Stellar Frontier License (see `LICENSE`): use,
-change and share it for any non-commercial purpose; nobody may charge for
-it or for access to its servers; derivatives keep the same terms and
-publish their source.
+Free, for the love of the game. The project's own code is under the MIT
+licence (see `LICENSE`); parts taken from other projects keep their own
+terms (see `THIRD_PARTY_NOTICES.md`).
 
 ## Trying it
 

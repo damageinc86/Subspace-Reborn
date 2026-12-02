@@ -18,7 +18,6 @@ pub fn station_entries(station: usize) -> &'static [&'static str] {
             "Sectors",
             "Ship set importer and builder",
             "Sound pack importer and builder",
-            "Stellar Frontier ship setups (later)",
         ],
         &[
             "Pilot records",
@@ -240,7 +239,13 @@ mod tests {
 
     #[test]
     fn entries_match_spec() {
-        assert_eq!(station_entries(0).len(), 9, "Engineering holds every tool");
+        assert_eq!(station_entries(0).len(), 8, "Engineering holds every tool");
+        assert!(
+            (0..4)
+                .flat_map(station_entries)
+                .all(|e| !e.contains("Stellar")),
+            "Stellar Frontier set aside (owner, 2026-12-01)"
+        );
         assert_eq!(station_entries(0)[1], "Bot editor");
         assert_eq!(station_entries(0)[2], "Map editor");
         assert_eq!(station_entries(1)[0], "Pilot records");

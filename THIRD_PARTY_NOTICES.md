@@ -1,6 +1,6 @@
 # Third-party notices
 
-Subspace Reborn itself is under the licence in `LICENSE`. These parts come
+Subspace Reborn's own code is under the MIT licence in `LICENSE`. These parts come
 from other projects, whose licences require the notices below.
 
 ## nullspace (C++) by plushmonkey — MIT licence

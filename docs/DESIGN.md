@@ -46,37 +46,24 @@ Kept here so later milestones can design for them. Anything from this list
 must be **opt-in** (a game mode or zone module) and must never change the
 classic physics or settings of a normal zone.
 
-### Stellar Frontier (Stardock, 1997-2002)
+### Licence: MIT (owner, 2026-12-01)
 
-The owner supplied its source and support library (2026-11-28) as
-inspiration for future gameplay. **Licence:** the source was released under
-the *Stardock Shared Source Stellar Frontier License* (owner supplied the
-text; the `license.txt` inside the zip is the older retail EULA). In short:
-free for non-commercial use, modification and distribution; derivative
-works must carry the same licence and stay non-commercial, with source
-published; ideas remembered from reading it may be used freely, but that
-gives no rights to Stardock's code or art.
+The project's own code is under the **MIT licence** (`LICENSE`), the least
+restrictive common choice. It replaced the earlier Stardock Shared Source
+licence, which the owner had chosen (2026-11-28) to allow Stellar Frontier
+code inside the game; that game is now set aside as distant-future
+inspiration only, so nothing in the game or its menus refers to it. No
+Stellar Frontier code was ever copied in.
 
-**Owner decision (2026-11-28):** Subspace Reborn is and always will be
-completely free, with public source, and nobody may ever charge for anything
-in its ecosystem; it is an homage made for the love of the game. Therefore
-the **whole project is licensed under the Stardock Shared Source Stellar
-Frontier License** (see `LICENSE`), and Stellar Frontier's code, data and
-ideas may be used **directly inside the game** (no separate add-on).
-
-What this means in practice:
-
-- `LICENSE` = a short project preamble + the verbatim Stardock licence.
-- Files copied or adapted from Stellar Frontier keep Stardock's copyright
-  notices, and each changed file states that it was changed and when.
-- The source stays public (this GitHub repo); release downloads link to it.
-- Releases must include the licence and its "as is" / no-liability text.
-- Nobody may charge for the game or for access to a zone running it; the
-  licence makes this binding on everyone, matching the owner's intent.
-- No "Stellar Frontier" / "Stardock" branding (trademarks).
-- Code under incompatible licences (e.g. GPL code such as ASSS) is still
-  never copied in; ordinary open-source libraries used as dependencies are
-  fine.
+- MIT means anyone may use, change, share and even sell copies, as long as
+  the copyright and licence notice stay with them. (Told to the owner.)
+- If Stellar Frontier code is ever wanted, its licence would require the
+  whole project to become non-commercial under Stardock's terms: decide
+  that with the owner first.
+- Parts from other projects keep their own terms (`THIRD_PARTY_NOTICES.md`,
+  shipped in every release).
+- GPL code (ASSS, OSS) is still read for facts only and never copied: it
+  would force the whole project under the GPL.
 
 What it has that SubSpace does not:
 
@@ -395,11 +382,9 @@ card can't run the two small shaders, the game simply has no lighting.
   called it MIT by mistake; that was the C nullspace.)
 - **oss-client (OSS) and ASSS, GPL-2.0-or-later:** read for facts only.
   The owner asked (2026-11-28) about building on OSS's code. GPL code can
-  only go into a GPL project with no extra restrictions, and this
-  project's licence forbids charging, which GPL does not allow. Using OSS
-  code would mean relicensing everything as GPL, which would allow selling
-  and would rule out the Stellar Frontier code. Explained to the owner;
-  the project stays on its licence unless the owner decides otherwise.
+  only go into a GPL project, so using it would turn the whole project
+  GPL. Explained to the owner; GPL code stays facts-only (the project is
+  MIT since 2026-12-01).
 
 ### Signed and unsigned settings (answers the open 16-bit question)
 
@@ -814,8 +799,7 @@ Replaces the still picture below (plan:
   cycling with the arrow keys together with the menu bar, shows each
   station's name:
   - **Workshop**: ship settings editor; bot editor (sets of bots and
-    behaviours, built-in or imported, saved as bot files); one day Stellar
-    Frontier-only ship setups.
+    behaviours, built-in or imported, saved as bot files).
   - **Map Making**: map and tileset editor, easy placement of pictures and
     `.lvz`-style objects, a new map file format with sectors of various
     types, readable by this game.
