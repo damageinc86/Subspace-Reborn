@@ -177,12 +177,11 @@ impl Runner {
         }
         self.sub = 0;
         if self.playing {
-            if self.claim.is_none() && self.holder.is_some() {
+            if let (None, Some(team)) = (&self.claim, self.holder) {
                 if self.left > 0 {
                     self.left -= 1;
                 }
                 if self.left == 0 {
-                    let team = self.holder.unwrap();
                     self.playing = false;
                     self.between = 0;
                     out.push(Out::Message {
@@ -195,7 +194,7 @@ impl Runner {
             return out;
         }
         // Between rounds (only while someone plays).
-        if !world.players.iter().any(|p| playing(p)) {
+        if !world.players.iter().any(playing) {
             return out;
         }
         self.between += 1;
