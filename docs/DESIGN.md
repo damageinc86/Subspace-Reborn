@@ -1177,3 +1177,16 @@ The door generator is reseeded with the local seed source's green seed
 showing doors (unchanged). Bots: areas are built with doors open, each
 tile records which door types a ship there touches, and routes skip
 closed ones (no rebuild when doors change; routes re-plan every 0.5 s).
+
+## Turf flags and periodic rewards (built 2026-12-02, `sim::flaggame`)
+
+- `FlagMode=2` (turf, ASSS `fg_turf`): one static flag per flag tile (170)
+  of the map, placed once; never carried; a touch (ship box + 1 px, as the
+  carried flags) by another team makes it that team's: `Event::FlagClaimed`.
+  The Trench Wars map has three, at (510,269), (512,269), (514,269).
+- `[Periodic]` (ASSS `scoring/periodic.c`, `points_periodic.c`): every
+  `RewardDelay` ticks, if at least `RewardMinimumPlayers` are playing, each
+  team gets `RewardPoints` per flag it owns (negative: that × players in
+  the arena), given to each playing member outside safe zones (unless
+  `IncludeSafeZones`). Trench Wars: 200 per flag every 150 s. SVS has
+  `RewardDelay=0` (off).

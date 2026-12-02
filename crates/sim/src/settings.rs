@@ -424,6 +424,14 @@ pub struct ArenaSettings {
     /// (-2 random, -1 weighted random, 0-255 fixed closed-door bits).
     pub door_delay: i16,
     pub door_mode: i16,
+    /// `[Periodic]` (ASSS `scoring/periodic.c`, `points_periodic.c`):
+    /// every `RewardDelay` ticks (0 = never), with at least
+    /// `RewardMinimumPlayers` playing, each team gets `RewardPoints` per
+    /// flag it owns (negative: that times the players in the arena).
+    pub reward_delay: i32,
+    pub reward_min_players: i32,
+    pub reward_points: i32,
+    pub reward_include_safe: bool,
 }
 
 /// `[Flag]` settings. The game-side ones as ASSS `clientset.def`; the
@@ -696,6 +704,10 @@ impl ArenaSettings {
             victory_music: cfg.number("Misc", "VictoryMusic").unwrap_or(0) != 0,
             door_delay: cfg.number("Door", "DoorDelay").unwrap_or(0) as i16,
             door_mode: cfg.number("Door", "DoorMode").unwrap_or(0) as i16,
+            reward_delay: cfg.number("Periodic", "RewardDelay").unwrap_or(0) as i32,
+            reward_min_players: cfg.number("Periodic", "RewardMinimumPlayers").unwrap_or(0) as i32,
+            reward_points: cfg.number("Periodic", "RewardPoints").unwrap_or(100) as i32,
+            reward_include_safe: cfg.number("Periodic", "IncludeSafeZones").unwrap_or(0) != 0,
         }
     }
 

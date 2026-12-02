@@ -64,6 +64,8 @@ pub struct FlagGame {
     pub game_ticks: u32,
     /// `FlagMode` 1: ticks one team has owned every flag.
     win_hold: u32,
+    /// Turf: the map was searched for flag tiles.
+    pub static_checked: bool,
     /// Stands in for the server's random numbers.
     rng: VieRng,
 }
@@ -75,6 +77,7 @@ impl Default for FlagGame {
             start_wait: NEXT_GAME_TICKS,
             game_ticks: 0,
             win_hold: 0,
+            static_checked: false,
             rng: VieRng::new(0x0F1A_6000),
         }
     }
@@ -136,6 +139,11 @@ impl World {
         let fs = self.arena.flags;
         for p in &mut self.players {
             p.flagging_delay = p.flagging_delay.saturating_sub(1);
+        }
+        self.periodic_reward();
+        if fs.flag_mode == 2 {
+            self.turf_tick();
+            return;
         }
         if fs.max_flags <= 0 {
             return;
@@ -234,6 +242,108 @@ impl World {
         };
         if let Some(team) = winner {
             self.win_flag_game(team);
+        }
+    }
+
+    /// Turf (`FlagMode` 2, ASSS `fg_turf`): one static flag on each flag
+    /// tile of the map, never carried; touching one makes it your team's.
+    fn turf_tick(&mut self) {
+        if self.flag_game.flags.is_empty() {
+            if self.flag_game.static_checked {
+                return;
+            }
+            self.flag_game.static_checked = true;
+            for y in 0..1024 {
+                for x in 0..1024 {
+                    if self.map.get(x, y) == 170 {
+                        self.flag_game
+                            .flags
+                            .push(FlagState::OnMap { x, y, owner: None });
+                    }
+                }
+            }
+            return;
+        }
+        for k in 0..self.flag_game.flags.len() {
+            let FlagState::OnMap { x, y, owner } = self.flag_game.flags[k] else {
+                continue;
+            };
+            let (fx0, fy0) = (x * UNITS_PER_TILE, y * UNITS_PER_TILE);
+            let (fx1, fy1) = (fx0 + UNITS_PER_TILE, fy0 + UNITS_PER_TILE);
+            let toucher = self.players.iter().position(|p| {
+                if !p.in_game || p.is_dead() || p.flagging_delay > 0 || p.left {
+                    return false;
+                }
+                if owner == Some(p.frequency) {
+                    return false;
+                }
+                // The ship's box, one pixel larger (C nullspace).
+                let r = (self.ships[p.kind.index()].radius_pixels() + 1) * 1000;
+                let (sx, sy) = (p.ship.x, p.ship.y);
+                sx - r < fx1 && sx + r > fx0 && sy - r < fy1 && sy + r > fy0
+            });
+            if let Some(i) = toucher {
+                let team = self.players[i].frequency;
+                self.flag_game.flags[k] = FlagState::OnMap {
+                    x,
+                    y,
+                    owner: Some(team),
+                };
+                self.events.push(Event::FlagClaimed {
+                    flag: k,
+                    player: i as u16,
+                    team,
+                });
+            }
+        }
+    }
+
+    /// `[Periodic]` rewards (ASSS `periodic.c` / `points_periodic.c`).
+    fn periodic_reward(&mut self) {
+        let a = self.arena;
+        if a.reward_delay <= 0 || !self.tick.is_multiple_of(a.reward_delay as u32) {
+            return;
+        }
+        let playing = |p: &crate::player::Player| p.in_game && !p.left && !p.spectating;
+        let total = self.players.iter().filter(|p| playing(p)).count() as i64;
+        if total < a.reward_min_players as i64 {
+            return;
+        }
+        let mut teams: Vec<u16> = self
+            .players
+            .iter()
+            .filter(|p| playing(p))
+            .map(|p| p.frequency)
+            .collect();
+        teams.sort_unstable();
+        teams.dedup();
+        for team in teams {
+            let owned = self
+                .flag_game
+                .flags
+                .iter()
+                .filter(|f| match **f {
+                    FlagState::OnMap { owner, .. } => owner == Some(team),
+                    FlagState::Carried { player } => {
+                        self.players[player as usize].frequency == team
+                    }
+                })
+                .count() as i64;
+            let per = a.reward_points as i64;
+            let points = if per > 0 {
+                owned * per
+            } else {
+                owned * -per * total
+            };
+            if points == 0 {
+                continue;
+            }
+            for p in &mut self.players {
+                if playing(p) && p.frequency == team && (!p.ship.safe || a.reward_include_safe) {
+                    p.points += points;
+                }
+            }
+            self.events.push(Event::PeriodicReward { team, points });
         }
     }
 
@@ -438,6 +548,132 @@ mod tests {
         };
         w.players[i].ship.x = x * UNITS_PER_TILE + 8 * UNITS_PER_PIXEL;
         w.players[i].ship.y = y * UNITS_PER_TILE + 8 * UNITS_PER_PIXEL;
+    }
+
+    const TRENCH_CFG: &str = include_str!("../../../assets/ships/trench.conf");
+
+    /// The Trench Wars map and settings, players on teams `teams`, allowed
+    /// to touch flags, parked away from the flags.
+    fn trench(teams: &[u16]) -> World {
+        let map = TileMap::from_lvl(include_bytes!("../../../assets/maps/trench.lvl")).unwrap();
+        let mut w = World::new(map);
+        w.apply_cfg(&crate::cfg::Cfg::parse(TRENCH_CFG));
+        for &t in teams {
+            w.add_player(ShipKind::Spider, t);
+        }
+        w.step(&[]);
+        for p in &mut w.players {
+            p.flagging_delay = 0;
+        }
+        w
+    }
+
+    /// Park player `i` on flag `k` (static flags).
+    fn stand_on(w: &mut World, i: usize, k: usize) {
+        let FlagState::OnMap { x, y, .. } = w.flag_game.flags[k] else {
+            panic!("flag {k} not on the map");
+        };
+        let s = &mut w.players[i].ship;
+        s.x = x * UNITS_PER_TILE + 8 * UNITS_PER_PIXEL;
+        s.y = y * UNITS_PER_TILE + 8 * UNITS_PER_PIXEL;
+        s.vx = 0;
+        s.vy = 0;
+    }
+
+    fn claims(w: &World) -> Vec<(usize, u16, u16)> {
+        w.events
+            .iter()
+            .filter_map(|e| match *e {
+                Event::FlagClaimed { flag, player, team } => Some((flag, player, team)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn trench_map_has_three_static_flags() {
+        let w = trench(&[0]);
+        let at: Vec<(i64, i64)> = w
+            .flag_game
+            .flags
+            .iter()
+            .map(|f| match *f {
+                FlagState::OnMap { x, y, owner: None } => (x, y),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(at, [(510, 269), (512, 269), (514, 269)]);
+    }
+
+    #[test]
+    fn touch_changes_owner_and_reports() {
+        let mut w = trench(&[0, 1]);
+        stand_on(&mut w, 1, 1);
+        w.step(&[]);
+        assert_eq!(claims(&w), [(1, 1, 1)]);
+        assert!(matches!(
+            w.flag_game.flags[1],
+            FlagState::OnMap { owner: Some(1), .. }
+        ));
+    }
+
+    #[test]
+    fn own_team_touch_reports_nothing_new() {
+        let mut w = trench(&[0]);
+        stand_on(&mut w, 0, 0);
+        w.step(&[]);
+        assert_eq!(claims(&w).len(), 1);
+        for _ in 0..50 {
+            w.step(&[]);
+            assert!(claims(&w).is_empty());
+        }
+    }
+
+    #[test]
+    fn static_flags_never_carried_or_dropped() {
+        let mut w = trench(&[0]);
+        stand_on(&mut w, 0, 2);
+        for _ in 0..100 {
+            w.step(&[]);
+        }
+        assert_eq!(w.players[0].ship.flags, 0);
+        assert_eq!(w.flag_game.flags.len(), 3);
+        assert!(w
+            .flag_game
+            .flags
+            .iter()
+            .all(|f| matches!(f, FlagState::OnMap { .. })));
+        w.kill(0, 0);
+        assert!(matches!(
+            w.flag_game.flags[2],
+            FlagState::OnMap {
+                owner: Some(0),
+                x: 514,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn periodic_turf_reward() {
+        // Trench Wars: RewardDelay 15000, RewardPoints 200 per flag owned.
+        let mut w = trench(&[0, 1]);
+        stand_on(&mut w, 0, 0);
+        w.step(&[]);
+        stand_on(&mut w, 0, 1);
+        w.step(&[]);
+        let (p0, p1) = (w.players[0].points, w.players[1].points);
+        let mut rewarded = false;
+        for _ in 0..15000 {
+            w.step(&[]);
+            rewarded |= w.events.contains(&Event::PeriodicReward {
+                team: 0,
+                points: 400,
+            });
+        }
+        assert!(rewarded);
+        assert_eq!(w.players[0].points, p0 + 400, "2 flags x 200");
+        assert_eq!(w.players[1].points, p1, "team 1 owns none");
     }
 
     #[test]

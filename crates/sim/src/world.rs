@@ -76,6 +76,18 @@ pub enum Event {
     },
     /// Doors opened or closed this tick.
     DoorsChanged,
+    /// Turf (`FlagMode` 2): `player` touched static flag `flag`, which now
+    /// belongs to `team`.
+    FlagClaimed {
+        flag: usize,
+        player: u16,
+        team: u16,
+    },
+    /// `[Periodic]` reward: each playing member of `team` got `points`.
+    PeriodicReward {
+        team: u16,
+        points: i64,
+    },
     /// `player` attached to `carrier` as a turret.
     Attached {
         player: u16,
