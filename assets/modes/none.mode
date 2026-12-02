@@ -1,0 +1,6 @@
+; No game mode: the arena's own settings decide everything.
+name = Free play
+kind = none
+
+[Details]
+No extra rules: fly, fight and use the arena's own flag game, if it has one.

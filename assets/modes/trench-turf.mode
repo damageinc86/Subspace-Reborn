@@ -1,0 +1,19 @@
+; Trench Wars turf rounds (the rules the Trench Wars zone's bot ran).
+; Times are in seconds. Change a value and restart the zone to try it.
+name = Trench Wars turf
+kind = turf
+claim delay = 3
+hold time = 90
+announce delay = 10
+round delay = 30
+countdown = 10
+warp before start = 2
+warn at = 30 10 1
+
+[Details]
+Flags: the three flags in the flag room, at the top of the base, count as one.
+Claiming: touch a flag your team does not own. After 3 seconds the flag room is your team's, unless the holding team touches it back first.
+Winning: hold the flag room for 90 seconds. The clock pauses while a claim is under way, and starts over at 90 after every claim.
+Rounds: after a win, the next round starts 40 seconds later. Everyone is warped back to the start and reset just before it begins.
+Turf reward: every 150 seconds each team gets 200 points per flag it owns.
+Attaching: only Terriers take turrets. Tick your Terrier in the roster (F2, PgUp/PgDn) and press F7.

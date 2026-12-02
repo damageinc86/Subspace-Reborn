@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/sim",
     "crates/bots",
+    "crates/modes",
     "crates/net",
     "crates/server",
     "crates/client",

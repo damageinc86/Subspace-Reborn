@@ -302,6 +302,40 @@ impl World {
         self.players[id as usize].change_ship(kind);
     }
 
+    /// Warp player `id` to a start position (a game mode's round start);
+    /// with `reset`, the ship also starts over (full energy, starting
+    /// prizes), as `*shipreset` does.
+    pub fn send_to_start(&mut self, id: u16, reset: bool) {
+        let i = id as usize;
+        let p = &self.players[i];
+        if !p.in_game || p.left || p.is_dead() {
+            return;
+        }
+        let s = self.settings_of(i);
+        let count = self.player_count();
+        let (tx, ty) = spawn_tile(
+            &self.arena,
+            &self.map,
+            s.radius_pixels(),
+            p.frequency,
+            count,
+            self.tick as i32,
+        );
+        let arena = self.arena;
+        let tick = self.tick;
+        self.detach(id);
+        let p = &mut self.players[i];
+        if reset {
+            p.reset_ship(&s, &arena, tick);
+        }
+        p.ship.x = tx * UNITS_PER_TILE;
+        p.ship.y = ty * UNITS_PER_TILE;
+        p.ship.vx = 0;
+        p.ship.vy = 0;
+        p.flash();
+        self.events.push(Event::Warped { player: id });
+    }
+
     /// Start or stop watching (Continuum's Spectate key). Watching drops
     /// flags, weapons and turret links like a ship change; stopping enters
     /// play again in the same ship next tick.

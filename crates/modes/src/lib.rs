@@ -1,0 +1,162 @@
+//! Game modes: rule sets a zone crate switches on, on top of the arena's
+//! own settings (owner, 2026-12-02: modes are files of rules and values;
+//! a Game Mode Editor will change them later).
+//!
+//! A mode runs outside `sim`, on the world's events and tick count, and is
+//! deterministic too. The first one is the Trench Wars turf rounds
+//! ([`turf`]).
+
+pub mod turf;
+
+pub use turf::{Out, Runner, TurfRules};
+
+/// What kind of rules a mode file holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ModeKind {
+    /// No extra rules.
+    None,
+    /// Turf flag rounds: claim the flag room, hold it to win.
+    Turf(TurfRules),
+}
+
+/// A game mode file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mode {
+    pub name: String,
+    pub kind: ModeKind,
+    /// The `[Details]` text shown by the in-zone "Game mode details".
+    pub details: Vec<String>,
+}
+
+impl Mode {
+    /// The free-play mode (no file needed).
+    pub fn none() -> Mode {
+        Mode {
+            name: "Free play".into(),
+            kind: ModeKind::None,
+            details: Vec::new(),
+        }
+    }
+
+    /// The lines "Game mode details" shows.
+    pub fn details(&self) -> Vec<String> {
+        self.details.clone()
+    }
+
+    /// Whether the mode needs static flags on the map.
+    pub fn needs_flags(&self) -> bool {
+        matches!(self.kind, ModeKind::Turf(_))
+    }
+}
+
+/// Read a mode file. Lines are `key = value`; `;` starts a comment; times
+/// are seconds; text after `[Details]` is the details. Errors name the
+/// line ("line 4: ...").
+pub fn parse(text: &str) -> Result<Mode, String> {
+    let mut name = None;
+    let mut kind = None;
+    let mut turf = TurfRules::default();
+    let mut details = Vec::new();
+    let mut in_details = false;
+    for (n, raw) in text.lines().enumerate() {
+        let line = raw.trim_start_matches('\u{feff}').trim();
+        let err = |m: &str| format!("line {}: {m}", n + 1);
+        if in_details {
+            if !line.is_empty() {
+                details.push(line.to_owned());
+            }
+            continue;
+        }
+        if line.is_empty() || line.starts_with(';') {
+            continue;
+        }
+        if line.eq_ignore_ascii_case("[details]") {
+            in_details = true;
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            return Err(err("expected key = value"));
+        };
+        let key = key.trim().to_ascii_lowercase();
+        let value = value.trim();
+        let secs = || -> Result<u32, String> {
+            value
+                .parse::<u32>()
+                .map_err(|_| err(&format!("{key} must be a whole number of seconds")))
+        };
+        match key.as_str() {
+            "name" => name = Some(value.to_owned()),
+            "kind" => {
+                kind = Some(match value.to_ascii_lowercase().as_str() {
+                    "none" => "none",
+                    "turf" => "turf",
+                    _ => return Err(err("kind must be none or turf")),
+                })
+            }
+            "claim delay" => turf.claim_delay = secs()?,
+            "hold time" => turf.hold = secs()?.max(1),
+            "announce delay" => turf.announce = secs()?,
+            "round delay" => turf.round_delay = secs()?,
+            "countdown" => turf.countdown = secs()?,
+            "warp before start" => turf.warp_before_start = secs()?,
+            "warn at" => {
+                turf.warn_at = value
+                    .split_whitespace()
+                    .map(|w| w.parse::<u32>().map_err(|_| err("warn at: whole numbers")))
+                    .collect::<Result<_, _>>()?
+            }
+            _ => return Err(err(&format!("unknown setting \"{key}\""))),
+        }
+    }
+    let kind = match kind {
+        Some("turf") => ModeKind::Turf(turf),
+        Some(_) => ModeKind::None,
+        None => return Err("missing \"kind = ...\"".into()),
+    };
+    Ok(Mode {
+        name: name.unwrap_or_else(|| "Unnamed mode".into()),
+        kind,
+        details,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TRENCH: &str = include_str!("../../../assets/modes/trench-turf.mode");
+    const NONE: &str = include_str!("../../../assets/modes/none.mode");
+
+    #[test]
+    fn mode_file_parses_and_reports_bad_lines() {
+        let m = parse(TRENCH).unwrap();
+        assert_eq!(m.name, "Trench Wars turf");
+        assert_eq!(
+            m.kind,
+            ModeKind::Turf(TurfRules::default()),
+            "file = defaults"
+        );
+        assert!(m.details().iter().any(|l| l.contains("90 seconds")));
+        assert!(m.needs_flags());
+        assert_eq!(
+            parse("kind = turf\nhold time = soon\n"),
+            Err("line 2: hold time must be a whole number of seconds".into())
+        );
+        assert_eq!(
+            parse("kind = turf\nspeed = 5\n"),
+            Err("line 2: unknown setting \"speed\"".into())
+        );
+        assert!(parse("name = x\n").is_err(), "kind is required");
+        let m = parse("kind = turf\nwarn at = 20 5\n").unwrap();
+        let ModeKind::Turf(r) = m.kind else { panic!() };
+        assert_eq!(r.warn_at, [20, 5]);
+    }
+
+    #[test]
+    fn none_mode_parses() {
+        let m = parse(NONE).unwrap();
+        assert_eq!(m.kind, ModeKind::None);
+        assert!(!m.needs_flags());
+        assert!(!m.details().is_empty());
+    }
+}
