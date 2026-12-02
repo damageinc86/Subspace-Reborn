@@ -706,8 +706,10 @@ Owner, after v0.0.24:
   Their files are NOT in the repo (asset licence): they go in the owner's
   private `damageinc86/subspace-eternum-artwork-assets` (`hangar/`), baked
   in by the builder when the `ART_TOKEN` secret is set. Owner setting up:
-  the Claude GitHub app's access to that repo, the read-only key, the
-  secret. Then upload the art there (from `/home/claude/licensed-art`).
+  done: the key and the `ART_TOKEN` secret work; the owner uploaded the
+  art through the website (Claude's GitHub app could not see the private
+  repo; uploads go via the owner: files prepared in his
+  `Claude outputs\art-upload`).
   Claude's copy for screenshots: `/home/claude/licensed-hangar` (outside
   the repo); the owner's source: `possible artwork and elements\Pixel_Space_Complete_Bundle`.
 - Open: where the backdrop picture came from (its licence); the key's
