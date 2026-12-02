@@ -717,3 +717,6 @@ Owner, after v0.0.24:
 - Art repo layout: the owner's upload sits in `art-upload/hangar/`;
   `build.rs` finds `hangar/` at the top or one folder down. CI log line
   "Licensed art files to bake in: 65" confirmed. v0.0.25 ready to publish.
+- v0.0.25 published and delivered to `Documents\subspace-eternum` (settings.cfg
+  and zones/ copied from v0.0.24). Release log: 65 art files baked in; the
+  exe holds them (~0.5 MB larger), no loose art files shipped.
