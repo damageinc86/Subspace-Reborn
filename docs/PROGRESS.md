@@ -674,6 +674,9 @@ Owner tried v0.0.23 and asked for (all done, DESIGN "The hangar v2"):
   remote points there (GitHub forwards the old address). Whether the game
   itself takes the new name is still to settle.
 
+- Releases are Windows-only for now (owner); Mac and Linux downloads
+  paused, macOS checks dropped. The checks still run on Linux too.
+
 Open / next:
 - Owner: is the radar blink speed right? (one constant to change)
 - Owner playtest of hangar flying; ship size on the deck.

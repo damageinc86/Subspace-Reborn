@@ -1,8 +1,9 @@
 name: Release
 
 # Publishing a release on GitHub (Releases > Draft a new release > tag like
-# v0.1.0 > Publish release) builds Windows, macOS and Linux downloads and
-# attaches them to that release.
+# v0.1.0 > Publish release) builds the Windows download and attaches it to
+# that release. (Mac and Linux downloads paused until the owner wants them,
+# 2026-12-01: add their lines back to the list below.)
 on:
   release:
     types: [published]
@@ -15,15 +16,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - os: ubuntu-latest
-            name: linux-x86_64
-            exe: ""
           - os: windows-latest
             name: windows-x86_64
             exe: ".exe"
-          - os: macos-latest
-            name: macos-arm64
-            exe: ""
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -51,12 +46,10 @@ jobs:
         with:
           files: subspace-reborn-*.zip
           body: |
-            Test build. Download the zip for your computer, unzip it, and run `subspace-reborn`.
+            Test build for Windows. Download the zip, unzip it, and run `subspace-reborn`.
             Arrow keys fly, Shift is the afterburner, Esc then 1-9 changes ship, and typing chats.
             Put a `graphics` folder next to the program to use a ship pack, or a `sound` folder for your own sounds.
 
             - **Windows:** if "Windows protected your PC" appears, click **More info**, then **Run anyway**.
-            - **Mac (Apple Silicon):** right-click `subspace-reborn`, choose **Open**, then **Open** again.
-            - **Linux:** run `./subspace-reborn` from the unzipped folder.
 
             `subspace-server` and `subspace-directory` are placeholders for later milestones.
