@@ -26,6 +26,7 @@
 //! second = one turn per second. The visible direction (sprite frame,
 //! `0..40`) is `rotation / 1000`.
 
+pub mod attach;
 pub mod cfg;
 pub mod flaggame;
 pub mod greens;

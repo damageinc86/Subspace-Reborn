@@ -74,6 +74,20 @@ pub enum Event {
         flag: u8,
         on: bool,
     },
+    /// `player` attached to `carrier` as a turret.
+    Attached {
+        player: u16,
+        carrier: u16,
+    },
+    /// `player` stopped riding on its carrier.
+    Detached {
+        player: u16,
+    },
+    /// F7 did not attach (the game shows nothing; bots and tests use it).
+    AttachRefused {
+        player: u16,
+        reason: crate::attach::AttachRefusal,
+    },
     /// A message for one player (shown in yellow).
     Notice {
         player: u16,
@@ -183,6 +197,7 @@ impl World {
         }
         self.drop_flags(i, false);
         self.weapons.clear_owner(id);
+        self.unlink(id);
         let p = &mut self.players[i];
         p.in_game = false;
         p.enter_delay = 0;
@@ -201,6 +216,7 @@ impl World {
         // Flags drop, belonging to nobody (ASSS: "neut").
         self.drop_flags(id as usize, false);
         self.weapons.clear_owner(id);
+        self.unlink(id);
         self.players[id as usize].change_ship(kind);
     }
 
@@ -240,6 +256,9 @@ impl World {
             }
         }
 
+        // Turrets sit on their carriers.
+        self.place_turrets();
+
         // 2. Weapons.
         let targets = self.targets();
         let mut explosions = Vec::new();
@@ -270,7 +289,23 @@ impl World {
         // 4. Controls and firing.
         let count = self.player_count();
         for i in 0..self.players.len() {
-            let input = inputs.get(i).copied().unwrap_or_default();
+            let mut input = inputs.get(i).copied().unwrap_or_default();
+            if self.players[i].in_game && !self.players[i].is_dead() {
+                if input.detach_turrets {
+                    self.drop_turrets(i as u16);
+                }
+                if let Some(target) = input.attach {
+                    self.attach_key(i, target);
+                }
+            }
+            // A turret's own thrust does nothing; a carrier is slowed.
+            if self.players[i].attached_to.is_some() {
+                input.forward = false;
+                input.backward = false;
+                input.afterburner = false;
+            }
+            let carrying = !self.turrets_of(i as u16).is_empty();
+            self.players[i].ship.carrying_turrets = carrying;
             let s = self.settings_of(i);
             let (multi, status) = {
                 let sh = &self.players[i].ship;
@@ -320,6 +355,9 @@ impl World {
                 self.events.push(Event::Fired { player: id, kind });
             }
         }
+
+        // Turrets keep riding with their carriers' new velocity.
+        self.place_turrets();
 
         // 5. Greens: pickups, expiry, spawning.
         let collectors: Vec<Collector> = self
@@ -381,7 +419,7 @@ impl World {
     /// Whether an enemy's antiwarp (or the settling after a warp) stops
     /// player `i` warping. As the reference, an enemy counts if it is
     /// within `AntiWarpPixels` on *either* axis.
-    fn antiwarped(&self, i: usize) -> bool {
+    pub(crate) fn antiwarped(&self, i: usize) -> bool {
         let me = &self.players[i];
         if me.ship.fake_antiwarp_ticks > 0 {
             return true;
@@ -713,6 +751,7 @@ impl World {
         let tick = self.tick;
         let killer_freq = self.players.get(killer as usize).map(|k| k.frequency);
         self.flags_on_death(i, killer);
+        self.unlink(i as u16);
         let p = &mut self.players[i];
         p.kill(&arena);
         let (x, y, moving) = (p.ship.x, p.ship.y, p.ship.vx != 0 || p.ship.vy != 0);

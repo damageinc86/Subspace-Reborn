@@ -60,6 +60,8 @@ pub struct Player {
     /// changes) but the player takes no part in the game until the slot is
     /// reused by [`crate::world::World::add_player`].
     pub left: bool,
+    /// The carrier this player rides on as a turret (`crate::attach`).
+    pub attached_to: Option<u16>,
 }
 
 impl Player {
@@ -82,6 +84,7 @@ impl Player {
             flagging_delay: 0,
             points: 0,
             left: false,
+            attached_to: None,
         }
     }
 

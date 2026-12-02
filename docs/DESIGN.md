@@ -1145,3 +1145,21 @@ Still wanted from the owner:
 - The first chat (2026-11-28) could not download crates (network setting was
   off). The user has since enabled "Use the internet while making files";
   new chats should be able to reach crates.io.
+
+## Attach (built 2026-12-02, `sim::attach`)
+
+Sources: plushmonkey's zero and C nullspace (`PlayerManager::AttachSelf`,
+`ShipController`) agree on every rule below.
+
+- F7 with a player selected: if attached, detach; if carrying turrets, drop
+  them all; otherwise attach when: full energy, bounty ≥ own ship's
+  `AttachBounty`, not yourself, same team, target in play in a ship with
+  `TurretLimit` > 0 and fewer turrets than that, not antiwarped.
+- Attaching leaves `energy × 0.333` and starts the antiwarp settle time.
+- A turret takes its carrier's position and velocity, turns and fires, its
+  own thrust does nothing.
+- A carrier with any turrets loses `TurretThrustPenalty` thrust and
+  `TurretSpeedPenalty` top speed **once** (not per turret; both clients).
+- Death, leaving or changing ship detaches and drops turrets.
+- Which ships take turrets is only `TurretLimit` (SVS 5 on every ship;
+  Trench Wars: Terrier 7, others 0). A refused F7 is silent (owner).

@@ -75,6 +75,11 @@ pub struct Input {
     pub cloak: bool,
     pub xradar: bool,
     pub antiwarp: bool,
+    /// F7 pressed with this player selected in the roster (attach, or
+    /// detach/drop turrets: see `crate::attach`).
+    pub attach: Option<u16>,
+    /// The Detach turrets key: drop everyone riding on this ship.
+    pub detach_turrets: bool,
 }
 
 impl Input {
@@ -101,6 +106,8 @@ impl Input {
         cloak: false,
         xradar: false,
         antiwarp: false,
+        attach: None,
+        detach_turrets: false,
     };
 }
 
@@ -185,6 +192,9 @@ pub struct Ship {
     pub shield_ticks: u32,
     pub portal_ticks: u32,
     pub fake_antiwarp_ticks: u32,
+    /// Set by the world each tick: this ship carries turrets (thrust and
+    /// top speed lose `TurretThrustPenalty`/`TurretSpeedPenalty`).
+    pub carrying_turrets: bool,
     pub repel_effect_ticks: u32,
     /// Where the portal is (position units).
     pub portal: Option<(i64, i64)>,
@@ -243,6 +253,7 @@ impl Ship {
             shield_ticks: 0,
             portal_ticks: 0,
             fake_antiwarp_ticks: 0,
+            carrying_turrets: false,
             repel_effect_ticks: 0,
             portal: None,
             last_turn_clockwise: false,
@@ -434,6 +445,9 @@ impl Ship {
         } else {
             self.thrust
         } as i64;
+        if self.carrying_turrets {
+            thrust = (thrust - s.weapons.turret_thrust_penalty as i64).max(0);
+        }
         if self.shutdown_ticks > 0 {
             thrust = 0;
         }
@@ -465,6 +479,9 @@ impl Ship {
         } as i64;
         if rocket {
             speed = (w.rocket_speed as u32 as i64).max(self.speed as i64);
+        }
+        if self.carrying_turrets {
+            speed -= s.weapons.turret_speed_penalty as i64;
         }
         if self.repel_effect_ticks > 0 {
             speed = w.repel_speed as u32 as i64;
