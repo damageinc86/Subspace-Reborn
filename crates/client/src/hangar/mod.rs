@@ -9,7 +9,7 @@ pub mod logic;
 pub mod panels;
 
 use crate::art::{self, Art, Rgba};
-use crate::ui::{Action, BarState, BitmapFont, MenuKeys, TextColour};
+use crate::ui::{Action, BarState, BitmapFont, Menu, MenuKeys, TextColour};
 use macroquad::prelude::*;
 use panels::{Panel, PanelResult};
 use sim::settings::ShipKind;
@@ -60,6 +60,11 @@ pub struct HangarInput {
     /// The window's size and the HUD's scale.
     pub screen: (f32, f32),
     pub ui_scale: f32,
+    /// A window (Settings, the bot editor) has the keys.
+    pub busy: bool,
+    /// Left (false) / Right (true) pressed in Settings opened from the bar:
+    /// move on along the bar from Options.
+    pub bar_step: Option<bool>,
 }
 
 impl Default for HangarInput {
@@ -75,6 +80,8 @@ impl Default for HangarInput {
             ui_mouse: None,
             screen: (1920.0, 1080.0),
             ui_scale: 1.0,
+            busy: false,
+            bar_step: None,
         }
     }
 }
@@ -264,8 +271,9 @@ impl Hangar {
     pub fn update(&mut self, input: &HangarInput, bar: &mut BarState) -> Option<HangarEvent> {
         self.tick += input.ticks;
         let event = self.handle(input, bar);
-        // The ship flies while nothing else has the keys.
-        let flying = self.panel.is_none() && bar.open.is_none() && event.is_none();
+        // The ship flies while nothing else has the keys; otherwise its
+        // engines cut and it coasts to a stop (owner, 2026-12-01).
+        let flying = !input.busy && self.panel.is_none() && bar.open.is_none() && event.is_none();
         self.last_ship = if flying {
             flying_only(input.ship)
         } else {
@@ -273,6 +281,15 @@ impl Hangar {
         };
         for _ in 0..input.ticks {
             self.world.step(&[self.last_ship]);
+            if !flying {
+                let s = &mut self.world.players[0].ship;
+                for v in [&mut s.vx, &mut s.vy] {
+                    *v = *v * 94 / 100;
+                    if v.abs() < 50 {
+                        *v = 0;
+                    }
+                }
+            }
         }
         event
     }
@@ -287,6 +304,21 @@ impl Hangar {
             _ => None,
         };
         let k = &input.keys;
+        // Left/Right in Settings opened from the bar: on along the bar
+        // from Options, as in a zone.
+        if let Some(right) = input.bar_step {
+            bar.open = Some(Menu::Options);
+            let step = MenuKeys {
+                left: !right,
+                right,
+                ..Default::default()
+            };
+            let a = bar.keys(step);
+            if bar.open == Some(Menu::Options) {
+                bar.open = None;
+            }
+            return a.and_then(|a| self.bar_action(a));
+        }
         // A choice on the menu bar (mouse or a ship's number key) always
         // counts (it closes any window).
         if let Some(a) = input.bar_mouse {
@@ -556,7 +588,7 @@ impl Hangar {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::{BarMode, Menu};
+    use crate::ui::BarMode;
 
     fn hangar() -> (Hangar, BarState) {
         let l = layout::parse(BUILT_IN_LAYOUT).unwrap();
@@ -768,6 +800,99 @@ mod tests {
             &mut bar,
         );
         assert_eq!(h.flyer().0, before);
+    }
+
+    fn speed(h: &Hangar) -> i64 {
+        let s = &h.world.players[0].ship;
+        s.vx.abs() + s.vy.abs()
+    }
+
+    #[test]
+    fn ship_coasts_to_a_stop_while_the_bar_is_open() {
+        let (mut h, mut bar) = hangar();
+        h.update(
+            &fly(
+                Input {
+                    forward: true,
+                    ..Input::NONE
+                },
+                40,
+            ),
+            &mut bar,
+        );
+        assert!(speed(&h) > 0);
+        h.update(&keys(|k| k.menu = true), &mut bar); // Esc: the bar opens
+        let mut last = speed(&h);
+        for _ in 0..30 {
+            h.update(
+                &fly(
+                    Input {
+                        forward: true,
+                        ..Input::NONE
+                    },
+                    10,
+                ),
+                &mut bar,
+            );
+            assert!(speed(&h) <= last, "slowing down");
+            last = speed(&h);
+        }
+        assert_eq!(speed(&h), 0, "stopped");
+        assert!(h.outline_from.is_some(), "still the highlighted ship");
+        // Esc again: flying again.
+        h.update(&keys(|k| k.menu = true), &mut bar);
+        h.update(
+            &fly(
+                Input {
+                    forward: true,
+                    ..Input::NONE
+                },
+                20,
+            ),
+            &mut bar,
+        );
+        assert!(speed(&h) > 0);
+    }
+
+    #[test]
+    fn ship_stops_while_a_window_has_the_keys() {
+        let (mut h, mut bar) = hangar();
+        h.update(
+            &fly(
+                Input {
+                    forward: true,
+                    ..Input::NONE
+                },
+                40,
+            ),
+            &mut bar,
+        );
+        for _ in 0..30 {
+            h.update(
+                &HangarInput {
+                    ticks: 10,
+                    busy: true,
+                    ..Default::default()
+                },
+                &mut bar,
+            );
+        }
+        assert_eq!(speed(&h), 0);
+    }
+
+    #[test]
+    fn arrows_from_peeked_settings_move_back_along_the_bar() {
+        let (mut h, mut bar) = hangar();
+        let back = HangarInput {
+            bar_step: Some(false),
+            busy: true,
+            ..Default::default()
+        };
+        h.update(&back, &mut bar);
+        assert!(
+            matches!(h.panel, Some(Panel::LocalVs)),
+            "Left from Options reaches Local VS."
+        );
     }
 
     #[test]

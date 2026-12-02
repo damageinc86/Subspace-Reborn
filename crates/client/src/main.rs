@@ -494,6 +494,8 @@ async fn main() {
                         ui_mouse: Some(view::ui_mouse()),
                         screen: (screen_width(), screen_height()),
                         ui_scale: view::ui_scale(),
+                        busy: settings_was_open,
+                        bar_step,
                         click,
                         bar_mouse: if settings_was_open {
                             None

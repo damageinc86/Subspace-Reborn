@@ -738,8 +738,9 @@ Replaces the still picture below (plan:
 `docs/superpowers/plans/2026-12-01-hangar-v2.md`).
 
 - **Picture:** the owner's top-down "Hangar 18" (`reference\Images\Hangar
-  18.png`), drawn over the game's parallax starfield (it moves with the
-  flying ship), black under that. 1 picture pixel = 1 game pixel.
+  18.png`), drawn over the game's parallax starfield, black under that.
+  1 picture pixel = 1 game pixel. The stars float slowly on their own (a
+  slight drift, not following the ship; owner, v0.0.24).
 - **All nine ships parked around the deck** (left and right lanes facing
   in, Nightwasp at the bottom). Pick one by clicking it, or Esc → Ships →
   number key, as in a zone. No travelling: the picked ship lights up in
@@ -748,16 +749,26 @@ Replaces the still picture below (plan:
   its spot.
 - **Walls:** the deck outline in `layout.txt` becomes a tile map; the
   walls and the **blue barrier** stop the ship.
+- **Flying and the menu bar** (owner, v0.0.24): with the bar closed the
+  ship has full in-zone controls (arrows turn and thrust, the zone's own
+  engine sounds). Esc or a click on the bar opens it: the engines cut and
+  the ship drifts to a stop, still highlighted; the same while Settings
+  is open. Closing the bar (Esc) hands the ship back.
 - **Menu bar works as in a zone:** Ships, Zones, Local VS., Options; Esc
-  opens Ships, Left/Right move along, 1-9 pick, Q asks "Quit game?". No
-  arrow-key cycling of stations (owner).
+  opens Ships, Left/Right move along, 1-9 pick, Q asks "Quit game?".
+  Reaching Options shows Settings, but only Up goes into it; Left/Right
+  carry on along the bar. No arrow-key cycling of stations (owner). The
+  hangar bar is solid, with a soft blue glow on the lit or hovered button.
+- **Ship look:** a shadow under each ship; the picked ship's neon-green
+  outline fades to 25% and stays (owner, v0.0.24).
 - **Zones → test zone cuts straight to the loading screen** (passing stars).
 - **Stations, one per corner** (owner): **Engineering** (top left; holds
   the old Workshop and Map Making tools too: ship settings editor, bot
   editor, map/tileset editors, pictures and objects, sectors, ship-set and
   sound-pack builders), **Archives & Records** (top right), **Storage
   Depot** (bottom left), **Deployment** (bottom right). Labels always
-  shown; the one under the mouse glows neon green; a click opens its menu.
+  shown; the one under the mouse glows neon green (only when the mouse is
+  on the label, within a few pixels); a click opens its menu.
 
 ## The hangar (owner's vision, 2026-11-29; built in v0.0.18; replaced by v2)
 

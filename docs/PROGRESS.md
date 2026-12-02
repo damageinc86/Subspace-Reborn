@@ -650,3 +650,20 @@ Open / next:
 - Is the Raptor Hangar font free to ship? (ask before using it).
 - `tools/hangar-art/` made the old picture; no longer used.
 - v0.0.23 published and delivered (settings.cfg and zones/ copied from v0.0.22).
+
+## 2026-12-01 — Session 6, continued: hangar polish (v0.0.24)
+
+Owner tried v0.0.23 and asked for (all done, DESIGN "The hangar v2"):
+- Engine sound in the hangar now uses the zone's own loops (smooth).
+- Starfield: a slight, slow float, not following the ship.
+- Station hover only on the label (a few pixels around it).
+- Menu bar solid, soft blue glow; shadows under ships; outline settles at 25%.
+- Arrow keys (owner's "option 2"): full ship controls while the bar is
+  closed; Esc/click opens the bar, the ship coasts to a stop and stays
+  highlighted; Left/Right walk the bar; at Options only Up goes into
+  Settings.
+
+Open / next:
+- Owner playtest of hangar flying; ship size on the deck.
+- Raptor Hangar font licence (ask before using).
+- Bots: skill tuning feedback; next stage map sectors + base/flag play.

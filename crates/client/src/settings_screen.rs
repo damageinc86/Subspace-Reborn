@@ -387,7 +387,7 @@ pub struct SettingsScreen {
     pub dirty: bool,
     warned_unsaved: bool,
     /// Opened by arrowing along the menu bar onto Options: Left/Right
-    /// still move along the bar until the window is used.
+    /// still move along the bar; only Up (or a click) goes into the window.
     from_bar: bool,
     /// Left (false) / Right (true) pressed while `from_bar`: the window
     /// closed itself and the bar should move on.
@@ -570,16 +570,10 @@ impl SettingsScreen {
             let has = |b: PadButton| pad.contains(&b);
             let left = pressed(KeyCode::Left) || has(PadButton::DpadLeft);
             let right = pressed(KeyCode::Right) || has(PadButton::DpadRight);
+            // Only Up (or a click) goes into the window (owner,
+            // 2026-12-01); Left/Right keep moving along the bar.
             let engage = pressed(KeyCode::Up)
-                || pressed(KeyCode::Down)
-                || pressed(KeyCode::PageUp)
-                || pressed(KeyCode::PageDown)
-                || pressed(KeyCode::Enter)
-                || pressed(KeyCode::KpEnter)
-                || pressed(KeyCode::Tab)
                 || has(PadButton::DpadUp)
-                || has(PadButton::DpadDown)
-                || has(PadButton::South)
                 || is_mouse_button_pressed(MouseButton::Left);
             if let Some(step) = self.bar_peek(left, right, engage) {
                 self.bar_step = Some(step);
