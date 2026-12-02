@@ -665,8 +665,10 @@ Owner tried v0.0.23 and asked for (all done, DESIGN "The hangar v2"):
 - Radar: a neon-green square around your dot on both radars, blinking
   100% → 50% → 25% → 0%, a quarter second per step.
 
-- Licence now MIT (owner); Stellar Frontier set aside, its menu line and
-  licence text removed (no SF code was ever in the game).
+- Licence now GNU AGPL 3.0 or later (owner: so ASSS/OSS code can be used
+  for the server and zone-package goals); Stellar Frontier set aside, its
+  menu line and licence text removed (no SF code was ever in the game).
+  To do in the server milestone: zones tell players where the source is.
 - Owner renamed the GitHub repository to `subspace-eternum`
   (https://github.com/damageinc86/subspace-eternum); the working copy's
   remote points there (GitHub forwards the old address). Whether the game

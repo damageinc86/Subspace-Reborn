@@ -15,8 +15,10 @@ owner (damageinc86). Keep it up to date when decisions change.
   Gigamon's C# SubspaceServer, SSCB/SSCC/SSCD, dotproduct) are kept on the
   owner's PC in `Documents\Subspace Reborn\reference\`. In a session
   linked to that PC, read them from there (copy into the workspace) instead
-  of asking the owner to upload them again. GPL code there is read for
-  facts only, never copied (see `docs/DESIGN.md`).
+  of asking the owner to upload them again. The project is AGPL-3.0-or-later:
+  GPL-2.0-or-later code (ASSS, OSS) may be copied and changed, keeping its
+  notices; code with no licence is read for facts only (see "Licence" in
+  `docs/DESIGN.md`).
 - Builds reach the owner via GitHub releases: see "Delivery routine" in
   `docs/PROGRESS.md`.
 

@@ -8,9 +8,21 @@ plan and `docs/PROGRESS.md` for what is done.
 
 ## Licence
 
-Free, for the love of the game. The project's own code is under the MIT
-licence (see `LICENSE`); parts taken from other projects keep their own
-terms (see `THIRD_PARTY_NOTICES.md`).
+Copyright (C) 2026 damageinc86 and contributors.
+
+Free, for the love of the game. This program is free software: you can
+redistribute it and/or modify it under the terms of the GNU Affero General
+Public License as published by the Free Software Foundation, either version
+3 of the License, or (at your option) any later version (see `LICENSE`).
+It is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.
+
+In plain words: anyone may use, change and share it. Anyone who shares a
+changed version, or runs a changed version as a server that players
+connect to, must publish their source code under the same licence. Parts
+taken from other projects keep their own notices (see
+`THIRD_PARTY_NOTICES.md`).
 
 ## Trying it
 

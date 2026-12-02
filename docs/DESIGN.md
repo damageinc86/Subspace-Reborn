@@ -46,24 +46,43 @@ Kept here so later milestones can design for them. Anything from this list
 must be **opt-in** (a game mode or zone module) and must never change the
 classic physics or settings of a normal zone.
 
-### Licence: MIT (owner, 2026-12-01)
+### Licence: GNU AGPL 3.0 or later (owner, 2026-12-01)
 
-The project's own code is under the **MIT licence** (`LICENSE`), the least
-restrictive common choice. It replaced the earlier Stardock Shared Source
-licence, which the owner had chosen (2026-11-28) to allow Stellar Frontier
-code inside the game; that game is now set aside as distant-future
-inspiration only, so nothing in the game or its menus refers to it. No
-Stellar Frontier code was ever copied in.
+The whole project is under the **GNU Affero General Public License,
+version 3 or later** (`LICENSE` = the official text, verbatim; notice in
+`README.md`). History: Stardock Shared Source (2026-11-28, to allow
+Stellar Frontier code) → MIT (briefly, 2026-12-01, never published) →
+AGPL. Stellar Frontier is set aside as distant-future inspiration; nothing
+in the game refers to it and none of its code was ever copied in.
 
-- MIT means anyone may use, change, share and even sell copies, as long as
-  the copyright and licence notice stay with them. (Told to the owner.)
-- If Stellar Frontier code is ever wanted, its licence would require the
-  whole project to become non-commercial under Stardock's terms: decide
-  that with the owner first.
-- Parts from other projects keep their own terms (`THIRD_PARTY_NOTICES.md`,
-  shipped in every release).
-- GPL code (ASSS, OSS) is still read for facts only and never copied: it
-  would force the whole project under the GPL.
+Why AGPL (owner): so ASSS and OSS code can really be used and changed,
+for the end goal of zones built in the standalone game (hangar stations,
+editors) and deployed as server packages run by a server-management
+program on a VPS.
+
+What it means:
+- Anyone may use, change and share the game. Selling is allowed in law,
+  but anyone sharing a changed version, **or running a changed version as
+  a server that players connect to (section 13)**, must offer its full
+  source under the AGPL. (Owner told: it does not ban charging, but no one
+  can lock the code up.)
+- **Our servers must offer their source to players.** To do (server
+  milestone): the zone tells players where the source is (e.g. a line in
+  the welcome text and `?source`), pointing to this repository or a source
+  zip shipped with the server package.
+- **Code from other projects:**
+  - GPL "version 2 or any later" (ASSS: checked in its `LICENSE`, "either
+    version 2 ... or (at your option) any later version") and GPL-3/AGPL-3
+    code may now be copied and changed. Keep its copyright notices, mark
+    changed files with what changed and when, and list it in
+    `THIRD_PARTY_NOTICES.md`. ASSS exceptions: `util`, `pathutil`,
+    `protutil`, `md5` are public domain; `rwlock.c/.h` have an unknown
+    licence, so do not copy them.
+  - OSS: noted as GPL-2.0-or-later; check each file's header when copying.
+  - GPL-2.0-only code cannot be used (incompatible with AGPL-3).
+  - MIT/BSD/Apache code and dependencies are fine (keep their notices).
+  - No licence (nullspace-rs, MERVBot, zero unless its licence says
+    otherwise, Gigamon's SubspaceServer until checked): facts only.
 
 What it has that SubSpace does not:
 
@@ -380,11 +399,9 @@ card can't run the two small shaders, the game simply has no lighting.
 - **nullspace-rs: no licence published.** That means all rights reserved,
   so it is only read to cross-check rules, never copied. (Earlier notes
   called it MIT by mistake; that was the C nullspace.)
-- **oss-client (OSS) and ASSS, GPL-2.0-or-later:** read for facts only.
-  The owner asked (2026-11-28) about building on OSS's code. GPL code can
-  only go into a GPL project, so using it would turn the whole project
-  GPL. Explained to the owner; GPL code stays facts-only (the project is
-  MIT since 2026-12-01).
+- **oss-client (OSS) and ASSS, GPL-2.0-or-later:** read for facts only
+  until 2026-12-01; since the project moved to the AGPL (see "Licence")
+  their code may be copied and changed, with their notices kept.
 
 ### Signed and unsigned settings (answers the open 16-bit question)
 
