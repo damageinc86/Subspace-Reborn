@@ -26,8 +26,8 @@ const BAR_LIT: Color = Color::new(59.0 / 255.0, 136.0 / 255.0, 51.0 / 255.0, 0.4
 const BAR_TUBE_ALPHA: f32 = 0.6;
 /// The hangar's bar: not see-through (owner, 2026-12-01).
 const HANGAR_BAR_FILL: Color = Color::new(5.0 / 255.0, 14.0 / 255.0, 5.0 / 255.0, 1.0);
-/// Lit hangar button: neon teal (owner, 2026-12-01).
-const HANGAR_BAR_LIT: Color = Color::new(0.0, 95.0 / 255.0, 90.0 / 255.0, 1.0);
+/// The glow around a lit or hovered hangar button: neon teal (owner,
+/// 2026-12-01); the button itself lights in the zone's neon green.
 const HANGAR_GLOW: Color = Color::new(0.0, 1.0, 0.85, 1.0);
 /// Open pop-ups stay nearly solid so chat behind them doesn't show through.
 const POPUP_FILL: Color = Color::new(5.0 / 255.0, 14.0 / 255.0, 5.0 / 255.0, 0.9);
@@ -663,8 +663,9 @@ impl MenuBar {
 
     fn draw_button(&self, r: Rect, label: &str, lit: bool) {
         if self.mode == BarMode::Hangar {
-            // The hangar's bar (owner, 2026-12-01): solid, with a bright
-            // neon-teal glow when lit or under the mouse.
+            // The hangar's bar (owner, 2026-12-01): solid; lit buttons fill
+            // with the zone's neon green, and a neon-teal glow surrounds a
+            // lit or hovered button.
             let (mx, my) = view::ui_mouse();
             if lit || r.contains(vec2(mx, my)) {
                 for (grow, a) in [(6.0, 0.16), (4.0, 0.26), (2.0, 0.4)] {
@@ -677,7 +678,11 @@ impl MenuBar {
                     );
                 }
             }
-            bar_frame_alpha(r, if lit { HANGAR_BAR_LIT } else { HANGAR_BAR_FILL }, 1.0);
+            bar_frame_alpha(r, HANGAR_BAR_FILL, 1.0);
+            if lit {
+                // The zone's lit green, over the solid fill.
+                draw_rectangle(r.x + 3.0, r.y + 3.0, r.w - 6.0, r.h - 6.0, BAR_LIT);
+            }
         } else {
             bar_frame(r, if lit { BAR_LIT } else { BAR_FILL });
         }

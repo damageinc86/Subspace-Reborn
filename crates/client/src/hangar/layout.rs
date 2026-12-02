@@ -261,7 +261,7 @@ station "Engineering" 450 180 250 340 580 540
             names,
             [
                 "Engineering",
-                "Archives & Records",
+                "Data Terminal",
                 "Storage Depot",
                 "Deployment"
             ]

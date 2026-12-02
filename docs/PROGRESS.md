@@ -728,3 +728,6 @@ Owner: engine sound and bar fine in v0.0.25. Asked for, all done:
 - Local VS. button lit while its note shows (`BarState::held`).
 - Neptune 25% slower (7.5 frames/s), nebula 20% slower (6.4); layout
   speeds accept decimals.
+- Hangar bar: lit fill is the zone's neon green; teal only as the glow.
+- "Archives & Records" renamed "Data Terminal"; its line "Save recent
+  gameplay (later)" is now "Save recent gameplay video archive".

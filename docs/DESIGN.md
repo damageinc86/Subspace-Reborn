@@ -774,8 +774,9 @@ Replaces the still picture below (plan:
   carry on along the bar, and Local VS. is just a stop along the way:
   Left/Right carry on past its note (owner, v0.0.25), and its button
   stays lit while the note shows (v0.0.26). No arrow-key cycling
-  of stations (owner). The hangar bar is solid; the lit or hovered button
-  is bright neon teal with a teal glow (owner, v0.0.25; was soft blue).
+  of stations (owner). The hangar bar is solid; a lit button fills with
+  the zone's neon green, and a neon-teal glow surrounds a lit or hovered
+  button (owner, v0.0.26).
 - **Space around the hangar** (owner, v0.0.25): a backdrop (his
   blue/purple picture) under the stars, solid but darkened to 50%
   brightness (owner: not see-through), a turning
@@ -794,7 +795,7 @@ Replaces the still picture below (plan:
 - **Stations, one per corner** (owner): **Engineering** (top left; holds
   the old Workshop and Map Making tools too: ship settings editor, bot
   editor, map/tileset editors, pictures and objects, sectors, ship-set and
-  sound-pack builders), **Archives & Records** (top right), **Storage
+  sound-pack builders), **Data Terminal** (top right; was "Archives & Records", renamed by the owner for v0.0.26), **Storage
   Depot** (bottom left), **Deployment** (bottom right). Labels always
   shown; the one under the mouse glows neon green (only when the mouse is
   on the label, within a few pixels); a click opens its menu.

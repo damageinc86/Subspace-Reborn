@@ -25,7 +25,7 @@ spot 8 930 945 0 1
 # Stations, one per corner (owner, 2026-12-01): name, mouse area x y w h,
 # label x y (the label's centre; labels are always shown).
 station "Engineering" 440 170 280 360 590 335
-station "Archives & Records" 1140 170 280 360 1270 335
+station "Data Terminal" 1140 170 280 360 1270 335
 station "Storage Depot" 440 860 230 220 560 965
 station "Deployment" 1190 860 230 220 1300 965
 

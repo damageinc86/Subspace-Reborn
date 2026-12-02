@@ -23,7 +23,7 @@ pub fn station_entries(station: usize) -> &'static [&'static str] {
             "Pilot records",
             "Stats",
             "Screenshots",
-            "Save recent gameplay (later)",
+            "Save recent gameplay video archive",
         ],
         &["Crates"],
         &["Live deployment", "Export beacon"],
@@ -249,6 +249,7 @@ mod tests {
         assert_eq!(station_entries(0)[1], "Bot editor");
         assert_eq!(station_entries(0)[2], "Map editor");
         assert_eq!(station_entries(1)[0], "Pilot records");
+        assert_eq!(station_entries(1)[3], "Save recent gameplay video archive");
         assert_eq!(station_entries(2), ["Crates"]);
         assert_eq!(station_entries(3), ["Live deployment", "Export beacon"]);
         assert!(station_entries(4).is_empty());
