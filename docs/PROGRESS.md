@@ -686,3 +686,6 @@ Open / next:
 - v0.0.24 published (Windows only) and delivered (settings.cfg and zones/
   copied from v0.0.23). Downloads now come from
   github.com/damageinc86/subspace-eternum/releases.
+- Owner is renaming his folder `Documents\Subspace Reborn` to
+  `Documents\subspace-eternum` (reference folder and releases inside).
+  From now on, deliver releases there; he re-adds it in the desktop app.

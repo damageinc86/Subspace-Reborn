@@ -13,7 +13,7 @@ owner (damageinc86). Keep it up to date when decisions change.
   what is next, open questions), so the next session can pick up.
 - The owner's reference source zips (ASSS by Grelminar and jowie's fork,
   Gigamon's C# SubspaceServer, SSCB/SSCC/SSCD, dotproduct) are kept on the
-  owner's PC in `Documents\Subspace Reborn\reference\`. In a session
+  owner's PC in `Documents\subspace-eternum\reference\`. In a session
   linked to that PC, read them from there (copy into the workspace) instead
   of asking the owner to upload them again. The project is AGPL-3.0-or-later:
   GPL-2.0-or-later code (ASSS, OSS) may be copied and changed, keeping its

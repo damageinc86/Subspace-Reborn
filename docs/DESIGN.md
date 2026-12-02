@@ -681,7 +681,7 @@ CI artifacts can't be fetched from it (GitHub's artifact storage is
 blocked and needs a sign-in), but **release downloads work**: the owner
 publishes a release, then Claude downloads
 `subspace-reborn-vX-windows-x86_64.zip` from the release into the owner's
-`Documents\Subspace Reborn` folder and unzips it there.
+`Documents\subspace-eternum` folder and unzips it there.
 
 **Test builds without a release (2026-11-28):** every push to `main`
 builds the Windows and Linux zips in CI (`ci.yml`, kept 30 days);
@@ -1070,7 +1070,7 @@ working without them.
 
 ### Reference folder inventory (re-scanned 2026-11-29, additions 2026-12-01)
 
-Everything below is in the owner's `Documents\Subspace Reborn\reference\`.
+Everything below is in the owner's `Documents\subspace-eternum\reference\`.
 In a session linked to that PC, read it from there (unzip into a scratch
 folder); no need to ask the owner to upload. Licence rule as always: GPL
 code is read for facts only.
