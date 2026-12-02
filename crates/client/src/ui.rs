@@ -123,7 +123,30 @@ pub enum BarMode {
 }
 
 /// The zones in the Zones list (the directory fills this in later).
-pub const ZONES: [&str; 1] = ["Local test zone (SVS)"];
+/// A zone in the zone list's Local Zones group (a deployed crate).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ZoneEntry {
+    pub name: String,
+    /// Why it can't be entered (a missing or broken piece).
+    pub problem: Option<String>,
+}
+
+impl ZoneEntry {
+    pub fn ok(name: &str) -> Self {
+        Self {
+            name: name.into(),
+            problem: None,
+        }
+    }
+}
+
+/// A line of the zone list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoneRow {
+    /// "Local Zones": opens and closes the group.
+    Group,
+    Zone(usize),
+}
 
 /// What the player asked for this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,7 +157,7 @@ pub enum Action {
     /// Arrowing along the bar reached Options: show Settings, but let
     /// Left/Right keep moving along the bar.
     PeekSettings,
-    /// Enter the zone at this index in [`ZONES`].
+    /// Enter the zone at this index in the zone list (`BarState::zones`).
     EnterZone(usize),
     OpenLocalVs,
     Spectate,
@@ -269,6 +292,9 @@ pub struct BarState {
     pub ship_line: usize,
     /// The chosen line in Zones.
     pub zone_line: usize,
+    /// The zone list's Local Zones and whether the group is open.
+    pub zones: Vec<ZoneEntry>,
+    pub zones_open: bool,
     pub mode: BarMode,
     /// A button kept lit while its window shows (the hangar's Local VS.).
     pub held: Option<Menu>,
@@ -280,9 +306,40 @@ impl BarState {
             open: None,
             hangar_yes: false,
             ship_line: 0,
-            zone_line: 0,
+            // The first zone, under the Local Zones line.
+            zone_line: 1,
+            zones: vec![ZoneEntry::ok("Local test zone (SVS)")],
+            zones_open: true,
             mode,
             held: None,
+        }
+    }
+
+    /// The lines of the zone list as shown.
+    pub fn zone_rows(&self) -> Vec<ZoneRow> {
+        let mut rows = vec![ZoneRow::Group];
+        if self.zones_open {
+            rows.extend((0..self.zones.len()).map(ZoneRow::Zone));
+        }
+        rows
+    }
+
+    /// Enter on a zone-list line: fold the group, or enter a zone that can
+    /// be entered.
+    fn choose_zone_row(&mut self, row: usize) -> Option<Action> {
+        match self.zone_rows().get(row)? {
+            ZoneRow::Group => {
+                self.zones_open = !self.zones_open;
+                self.zone_line = 0;
+                None
+            }
+            ZoneRow::Zone(i) => {
+                let i = *i;
+                self.zones[i]
+                    .problem
+                    .is_none()
+                    .then_some(Action::EnterZone(i))
+            }
         }
     }
 
@@ -378,14 +435,17 @@ impl BarState {
                 }
             }
             Some(Menu::Zones) => {
+                let rows = self.zone_rows().len();
                 if k.up {
                     self.zone_line = self.zone_line.saturating_sub(1);
                 }
                 if k.down {
-                    self.zone_line = (self.zone_line + 1).min(ZONES.len() - 1);
+                    self.zone_line = (self.zone_line + 1).min(rows - 1);
                 }
                 if k.enter {
-                    action = Some(Action::EnterZone(self.zone_line));
+                    // Folding the group (or a zone that can't be entered)
+                    // keeps the list open.
+                    action = Some(self.choose_zone_row(self.zone_line)?);
                 }
             }
             Some(Menu::Hangar) => {
@@ -615,14 +675,20 @@ impl MenuBar {
                 // A click picks a zone line; a second click on it (double
                 // click) enters the zone.
                 let now = get_time();
-                if let Some(i) = (0..ZONES.len()).find(|&i| self.zone_line_rect(i).contains(p)) {
+                let rows = self.state.zone_rows();
+                if let Some(i) = (0..rows.len()).find(|&i| self.zone_line_rect(i).contains(p)) {
                     self.zone_line = i;
-                    if self
+                    if rows[i] == ZoneRow::Group {
+                        // One click folds or opens the group.
+                        self.state.choose_zone_row(i);
+                    } else if self
                         .last_zone_click
                         .is_some_and(|(t, l)| l == i && now - t < 0.4)
                     {
-                        action = Some(Action::EnterZone(i));
-                        self.open = None;
+                        action = self.state.choose_zone_row(i);
+                        if action.is_some() {
+                            self.open = None;
+                        }
                         self.last_zone_click = None;
                     } else {
                         self.last_zone_click = Some((now, i));
@@ -713,15 +779,32 @@ impl MenuBar {
             // mockup's sample zones were taken out of the picture, keeping
             // its shaded lines, owner 2026-11-28). Double-click or Enter
             // enters a zone.
-            for (i, zone) in ZONES.iter().enumerate() {
+            for (i, row) in self.zone_rows().into_iter().enumerate() {
                 let lr = self.zone_line_rect(i);
-                let colour = if i == self.zone_line {
+                let lit = i == self.zone_line;
+                if lit {
                     draw_rectangle(lr.x, lr.y - 1.0, lr.w, lr.h, BAR_LIT);
+                }
+                let (text, x, colour) = match row {
+                    ZoneRow::Group => (
+                        format!("{} Local Zones", if self.zones_open { "-" } else { "+" }),
+                        lr.x + 4.0,
+                        TextColour::White,
+                    ),
+                    ZoneRow::Zone(z) => {
+                        let e = &self.zones[z];
+                        match &e.problem {
+                            None => (e.name.clone(), lr.x + 16.0, TextColour::Green),
+                            Some(p) => (format!("{} ({p})", e.name), lr.x + 16.0, TextColour::Red),
+                        }
+                    }
+                };
+                let colour = if lit && colour == TextColour::Green {
                     TextColour::Yellow
                 } else {
-                    TextColour::Green
+                    colour
                 };
-                self.font.draw(zone, lr.x + 8.0, lr.y, colour);
+                self.font.draw(&text, x, lr.y, colour);
             }
             return;
         }
@@ -897,7 +980,72 @@ mod tests {
             assert!(matches!(a, Some(Action::EnterZone(0))), "{mode:?}");
             assert_eq!(b.open, None);
         }
-        assert_eq!(ZONES, ["Local test zone (SVS)"]);
+    }
+
+    fn zones(b: &mut BarState) {
+        b.zones = vec![
+            ZoneEntry::ok("Local test zone (SVS)"),
+            ZoneEntry::ok("Trench Wars test zone"),
+            ZoneEntry {
+                name: "Broken".into(),
+                problem: Some("map \"x\" is missing".into()),
+            },
+        ];
+    }
+
+    #[test]
+    fn zone_list_shows_local_zones_group() {
+        let mut b = BarState::new(BarMode::Game);
+        zones(&mut b);
+        assert_eq!(
+            b.zone_rows(),
+            [
+                ZoneRow::Group,
+                ZoneRow::Zone(0),
+                ZoneRow::Zone(1),
+                ZoneRow::Zone(2)
+            ]
+        );
+        b.open = Some(Menu::Zones);
+        let key = |b: &mut BarState, k: MenuKeys| b.keys(k);
+        let down = MenuKeys {
+            down: true,
+            ..Default::default()
+        };
+        let up = MenuKeys {
+            up: true,
+            ..Default::default()
+        };
+        let enter = MenuKeys {
+            enter: true,
+            ..Default::default()
+        };
+        key(&mut b, down); // Trench Wars
+        assert!(matches!(key(&mut b, enter), Some(Action::EnterZone(1))));
+        // Close the group: only its line is left.
+        b.open = Some(Menu::Zones);
+        key(&mut b, up);
+        key(&mut b, up);
+        assert_eq!(b.zone_line, 0);
+        assert_eq!(key(&mut b, enter), None);
+        assert_eq!(b.zone_rows(), [ZoneRow::Group]);
+        assert_eq!(b.open, Some(Menu::Zones), "still open after folding");
+        key(&mut b, enter); // open again
+        assert_eq!(b.zone_rows().len(), 4);
+    }
+
+    #[test]
+    fn broken_crate_cannot_be_entered() {
+        let mut b = BarState::new(BarMode::Game);
+        zones(&mut b);
+        b.open = Some(Menu::Zones);
+        b.zone_line = 3; // "Broken"
+        let a = b.keys(MenuKeys {
+            enter: true,
+            ..Default::default()
+        });
+        assert_eq!(a, None);
+        assert_eq!(b.open, Some(Menu::Zones));
     }
 
     #[test]

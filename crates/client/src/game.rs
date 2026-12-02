@@ -40,6 +40,13 @@ pub struct Game {
     pub bot_notices: Vec<String>,
     /// The arena's settings file (`?get`/`?set` read and change it).
     pub cfg: sim::cfg::Cfg,
+    /// The zone's game mode (its rules and the "Game mode details" text),
+    /// running, and what it said since the screen last looked.
+    pub mode_info: modes::Mode,
+    pub mode: modes::Runner,
+    pub mode_out: Vec<modes::Out>,
+    /// The zone crate this game came from and its file name, if any.
+    pub zone: Option<(String, crate::zonecrate::ZoneCrate)>,
     /// Key presses waiting for the next tick (each acts once).
     pressed: Input,
     accumulator: f64,
@@ -55,7 +62,78 @@ impl Game {
     /// Enter in ship `kind`; with `near`, at the open spot nearest to that
     /// tile instead of a start position (developer option for screenshots).
     pub fn with(map: TileMap, kind: ShipKind, near: Option<(i64, i64)>) -> Self {
+        Self::build(World::new(map), kind, near)
+    }
+
+    /// Enter the zone of crate `c` (file name `file`) with the library's
+    /// pieces: its map, ship settings, game mode and bots.
+    pub fn from_crate(
+        file: &str,
+        c: &crate::zonecrate::ZoneCrate,
+        lib: &crate::library::Library,
+        kind: ShipKind,
+        near: Option<(i64, i64)>,
+    ) -> Result<Self, String> {
+        crate::zonecrate::check(c, lib)?;
+        let map = TileMap::from_lvl(&lib.maps[&c.map])
+            .map_err(|_| format!("map \"{}\" can't be read", c.map))?;
+        let cfg = sim::cfg::Cfg::parse(&lib.ships[&c.ships]);
+        let mode = lib.mode(&c.mode)?;
         let mut world = World::new(map);
+        world.apply_cfg(&cfg);
+        let mut g = Self::build(world, kind, near);
+        g.cfg = cfg;
+        g.mode = modes::Runner::new(&mode);
+        g.mode_info = mode;
+        let (mut lineup, perms, problems) = match &c.lineup {
+            Some(text) => crate::bot_files::parse_zone(text),
+            None => (
+                bots::lineup::Lineup::default(),
+                bots::admin::Permissions::launcher("You"),
+                Vec::new(),
+            ),
+        };
+        if lineup.bots.is_empty() && !c.bots.is_empty() {
+            let (sets, _) = crate::bot_files::library();
+            if let Some(set) = sets.iter().find(|s| s.name.eq_ignore_ascii_case(&c.bots)) {
+                lineup.add_set(set);
+                if c.lineup.is_none() {
+                    lineup.deploy_all = true;
+                    lineup.dispersal.bring_in = bots::lineup::BringIn::AllAtOnce;
+                    lineup.dispersal.teams = bots::lineup::Teams::AsSet;
+                }
+            }
+        }
+        g.bots.lineup = lineup;
+        g.permissions = perms;
+        g.bot_notices = problems
+            .into_iter()
+            .map(|p| format!("Zone crate: {p}"))
+            .collect();
+        g.zone = Some((file.to_owned(), c.clone()));
+        Ok(g)
+    }
+
+    /// The zone's name (its crate's), or the test zone's.
+    pub fn zone_name(&self) -> &str {
+        self.zone
+            .as_ref()
+            .map_or("Local test zone (SVS)", |(_, c)| c.name.as_str())
+    }
+
+    /// Save the bot lineup and admins into the zone's crate file.
+    pub fn save_lineup(&mut self) -> Result<(), String> {
+        let text = crate::bot_files::zone_text(&self.bots.lineup, &self.permissions);
+        match &mut self.zone {
+            Some((file, c)) => {
+                c.lineup = Some(text);
+                crate::bot_files::save_crate(file, c)
+            }
+            None => crate::bot_files::save_zone(&self.bots.lineup, &self.permissions),
+        }
+    }
+
+    fn build(mut world: World, kind: ShipKind, near: Option<(i64, i64)>) -> Self {
         let me = world.add_player(kind, 0);
         let mut game = Self {
             world,
@@ -67,6 +145,10 @@ impl Game {
             permissions: bots::admin::Permissions::launcher("You"),
             bot_notices: Vec::new(),
             cfg: sim::cfg::Cfg::parse(sim::settings::SVS_CFG),
+            mode_info: modes::Mode::none(),
+            mode: modes::Runner::new(&modes::Mode::none()),
+            mode_out: Vec::new(),
+            zone: None,
             pressed: Input::NONE,
             accumulator: 0.0,
         };
@@ -125,6 +207,18 @@ impl Game {
             inputs[id as usize] = i;
         }
         self.world.step(&inputs);
+        // The game mode runs on this tick's events.
+        let bots = &self.bots;
+        let me = self.me;
+        let name = |id: u16| {
+            if id == me {
+                "You".to_owned()
+            } else {
+                bots.name_of(id).unwrap_or("Someone").to_owned()
+            }
+        };
+        let out = self.mode.tick(&mut self.world, &name);
+        self.mode_out.extend(out);
         self.events.extend(self.world.events.iter().cloned());
         let p = self.player();
         let ship = &p.ship;
@@ -186,7 +280,7 @@ impl Game {
 
     /// `?time`: time left in a timed game.
     pub fn time_text(&self) -> String {
-        "No timed game in this arena.".into()
+        self.mode.status()
     }
 
     /// The Spectate key: leave play to watch, or come back in the same ship.
@@ -258,6 +352,67 @@ mod tests {
 
     fn svs_game() -> Game {
         Game::new(TileMap::from_lvl(include_bytes!("../../../assets/maps/svs.lvl")).unwrap())
+    }
+
+    fn from_builtin(file: &str) -> Game {
+        let lib = crate::library::Library::builtin();
+        let c = crate::zonecrate::parse(&lib.crates[file]).unwrap();
+        Game::from_crate(file, &c, &lib, ShipKind::Warbird, None).unwrap()
+    }
+
+    #[test]
+    fn svs_crate_builds_the_same_world_as_before() {
+        let mut new = from_builtin("svs");
+        let mut old = Game::with(
+            TileMap::from_lvl(include_bytes!("../../../assets/maps/svs.lvl")).unwrap(),
+            ShipKind::Warbird,
+            None,
+        );
+        assert_eq!(new.world.arena, sim::settings::ArenaSettings::svs());
+        assert_eq!(new.world.ships, old.world.ships);
+        assert!(new.bots.lineup.bots.is_empty(), "no bots, as v0.0.26");
+        let go = Input {
+            forward: true,
+            right: true,
+            ..Input::NONE
+        };
+        for _ in 0..1000 {
+            new.run_tick(go);
+            old.run_tick(go);
+        }
+        let (a, b) = (&new.player().ship, &old.player().ship);
+        assert_eq!((a.x, a.y, a.vx, a.vy), (b.x, b.y, b.vx, b.vy));
+        assert_eq!(new.world.map, old.world.map);
+    }
+
+    #[test]
+    fn trench_crate_builds_trench_world() {
+        let g = from_builtin("trench");
+        assert_eq!(g.world.arena.flags.flag_mode, 2);
+        assert_eq!(
+            g.world.ships[ShipKind::Terrier.index()]
+                .weapons
+                .turret_limit,
+            7
+        );
+        assert_eq!(g.bots.lineup.bots.len(), 16, "TW base (16)");
+        assert!(g.bots.lineup.deploy_all);
+        assert_eq!(g.mode_info.name, "Trench Wars turf");
+        assert!(g.mode_info.details().iter().any(|l| l.contains("Terriers")));
+        assert_eq!(g.zone_name(), "Trench Wars test zone");
+    }
+
+    #[test]
+    fn turf_round_runs_in_the_trench_zone() {
+        let mut g = from_builtin("trench");
+        let mut started = false;
+        for _ in 0..4100 {
+            g.run_tick(Input::NONE);
+            started |= g.mode_out.contains(&modes::Out::RoundStarted);
+        }
+        assert!(started, "the first round starts after 40 s");
+        assert_eq!(g.world.flag_game.flags.len(), 3);
+        assert!(g.time_text().contains("flag"), "{}", g.time_text());
     }
 
     #[test]

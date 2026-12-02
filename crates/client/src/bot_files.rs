@@ -79,16 +79,18 @@ pub fn save_set_in(dir: &Path, set: &BotSet) -> Result<(), String> {
     std::fs::write(&path, write_set(set)).map_err(|e| format!("Can't save {}: {e}", path.display()))
 }
 
-/// The zone's saved lineup and permissions (empty lineup and the launcher
-/// as admin if there is no file yet), with messages for bad lines.
-pub fn load_zone() -> (Lineup, Permissions, Vec<String>) {
-    load_zone_from(&zone_file())
-}
-
+/// A saved zone-file lineup (empty lineup and the launcher as admin if
+/// there is no file), with messages for bad lines.
+#[cfg(test)]
 pub fn load_zone_from(path: &Path) -> (Lineup, Permissions, Vec<String>) {
     let Ok(text) = std::fs::read_to_string(path) else {
         return (Lineup::default(), Permissions::launcher("You"), Vec::new());
     };
+    parse_zone(&text)
+}
+
+/// A lineup and its admins from zone-file text (a crate's `[Lineup]`).
+pub fn parse_zone(text: &str) -> (Lineup, Permissions, Vec<String>) {
     // Notepad may start the file with a byte-order mark.
     let text = text.trim_start_matches('\u{feff}');
     let mut lineup = Lineup::default();
@@ -139,8 +141,14 @@ pub fn save_zone_to(path: &Path, lineup: &Lineup, perms: &Permissions) -> Result
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("Can't make the zones folder: {e}"))?;
     }
+    std::fs::write(path, zone_text(lineup, perms))
+        .map_err(|e| format!("Can't save {}: {e}", path.display()))
+}
+
+/// A lineup and its admins as zone-file text.
+pub fn zone_text(lineup: &Lineup, perms: &Permissions) -> String {
     let d = &lineup.dispersal;
-    let mut out = String::from("; Local test zone (SVS): bots and who may control them.\n");
+    let mut out = String::from("; The zone's bots and who may control them.\n");
     out += &format!("Teams={}\n", d.teams.word());
     out += &format!("Keep={}\n", d.keep.map_or("off".into(), |k| k.to_string()));
     out += &format!(
@@ -156,7 +164,16 @@ pub fn save_zone_to(path: &Path, lineup: &Lineup, perms: &Permissions) -> Result
         out.push('\n');
     }
     out += &perms.to_text();
-    std::fs::write(path, out).map_err(|e| format!("Can't save {}: {e}", path.display()))
+    out
+}
+
+/// Save a zone crate as `crates/<file>.crate` next to the program.
+pub fn save_crate(file: &str, c: &crate::zonecrate::ZoneCrate) -> Result<(), String> {
+    let dir = program_dir().join("crates");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Can't make the crates folder: {e}"))?;
+    let path = dir.join(format!("{file}.crate"));
+    std::fs::write(&path, crate::zonecrate::write(c))
+        .map_err(|e| format!("Can't save {}: {e}", path.display()))
 }
 
 #[cfg(test)]

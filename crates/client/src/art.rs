@@ -457,8 +457,22 @@ pub struct Art {
     pub effects: Vec<Sheet>,
 }
 
+/// The tile pictures for a map (see [`Art::tileset_for_map`]).
+pub fn tileset_for(map_bytes: &[u8]) -> Rgba {
+    Art::tileset_for_map(map_bytes)
+}
+
 impl Art {
     /// `map_bytes` is the `.lvl` file, which may carry its own tileset.
+    /// The tile pictures for a map: its own tileset, else Continuum's.
+    pub fn tileset_for_map(map_bytes: &[u8]) -> Rgba {
+        let mut t = tileset_from_lvl(map_bytes)
+            .or_else(|| pick(&graphics_folders(), "tiles.bm2", BUILT_IN_TILES).map(|(t, _)| t))
+            .unwrap_or_else(stand_in_tileset);
+        t.black_to_transparent();
+        t
+    }
+
     pub fn load(map_bytes: &[u8]) -> Self {
         Self::load_from(map_bytes, &graphics_folders())
     }

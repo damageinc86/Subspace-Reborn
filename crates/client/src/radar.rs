@@ -148,6 +148,11 @@ impl Radar {
     /// Rebuild the pictures when the window size or the radar settings
     /// change. `size_pct` scales the small radar's box, `zoom_pct` how
     /// close it shows the map (Settings > HUD; 100 = the original).
+    /// Another map: build the pictures again on the next update.
+    pub fn forget(&mut self) {
+        self.built_for = (0, 0, 0, 0);
+    }
+
     pub fn update(&mut self, map: &TileMap, size_pct: u32, zoom_pct: u32) {
         let size = (crate::view::ui_w() as u32, crate::view::ui_h() as u32);
         let key = (size.0, size.1, size_pct, zoom_pct);

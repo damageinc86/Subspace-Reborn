@@ -23,6 +23,8 @@ const FLIGHT_SPEED: f32 = 1.5;
 
 pub struct Join {
     ship: ShipKind,
+    /// The zone being joined (index in the zone list).
+    zone: usize,
     tick: u32,
     /// How far the ship has flown (up the screen).
     flown: f32,
@@ -35,9 +37,10 @@ pub struct Join {
 impl Join {
     /// Joining the local test zone: the map and settings "load" from disk
     /// in a blink, so each line is held long enough to be seen.
-    pub fn local(ship: ShipKind) -> Self {
+    pub fn local(ship: ShipKind, zone: usize) -> Self {
         Self {
             ship,
+            zone,
             tick: 0,
             flown: 0.0,
             puffs: Vec::new(),
@@ -47,6 +50,10 @@ impl Join {
 
     pub fn ship(&self) -> ShipKind {
         self.ship
+    }
+
+    pub fn zone(&self) -> usize {
+        self.zone
     }
 
     /// `ticks` hundredths of a second have passed; true when the zone has
@@ -207,7 +214,7 @@ mod tests {
 
     #[test]
     fn local_phases_in_order() {
-        let mut j = Join::local(ShipKind::Warbird);
+        let mut j = Join::local(ShipKind::Warbird, 0);
         let mut texts: Vec<String> = Vec::new();
         let mut last_percent = 0;
         let mut ticks = 0;
@@ -241,7 +248,7 @@ mod tests {
     fn engine_trail_like_the_game() {
         // Puffs are left behind at the game's rate and fall away behind
         // the ship (down the screen) as it flies on.
-        let mut j = Join::local(ShipKind::Warbird);
+        let mut j = Join::local(ShipKind::Warbird, 0);
         j.update(1);
         assert_eq!(j.puffs.len(), 1);
         j.update(crate::combat::PUFF_COOLDOWN * 3);
@@ -257,7 +264,7 @@ mod tests {
 
     #[test]
     fn fades_in() {
-        let mut j = Join::local(ShipKind::Warbird);
+        let mut j = Join::local(ShipKind::Warbird, 0);
         assert_eq!(j.fade(), 0.0);
         j.update(FADE_TICKS / 2);
         assert_eq!(j.fade(), 0.5);
@@ -267,7 +274,7 @@ mod tests {
 
     #[test]
     fn counts_time_not_frames() {
-        let mut j = Join::local(ShipKind::Warbird);
+        let mut j = Join::local(ShipKind::Warbird, 0);
         assert!(!j.update(0));
         assert!(!j.update(199));
         assert!(j.update(1));

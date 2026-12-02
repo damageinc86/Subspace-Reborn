@@ -132,6 +132,7 @@ dependencies = [
  "gilrs",
  "image 0.25.10",
  "macroquad",
+ "modes",
  "sim",
  "windows-sys",
 ]

@@ -22,6 +22,7 @@ mod help;
 mod join;
 mod library;
 mod lighting;
+mod mode_details;
 mod options;
 mod radar;
 mod settings_screen;
@@ -105,15 +106,67 @@ fn roster(game: &Game) -> Vec<statbox::RosterPlayer> {
 }
 
 /// A new local game (the local test zone) in this ship.
-fn new_game(map: TileMap, kind: ShipKind, start: Option<(i64, i64)>) -> Game {
-    let mut game = Game::with(map, kind, start);
-    // The zone's saved bots and who may control them.
-    let (lineup, permissions, problems) = bot_files::load_zone();
-    // Problems in the zone file and the bots folder go to the chat.
-    game.bot_notices = problems
+/// The zone crates for the zone list: file name and the crate, or why it
+/// can't be entered. The SVS and Trench Wars crates first.
+fn zone_crates(lib: &library::Library) -> Vec<(String, Result<zonecrate::ZoneCrate, String>)> {
+    let mut files: Vec<&String> = lib.crates.keys().collect();
+    let rank = |f: &str| match f {
+        "svs" => 0,
+        "trench" => 1,
+        _ => 2,
+    };
+    files.sort_by_key(|f| (rank(f), f.to_string()));
+    files
         .into_iter()
-        .map(|p| format!("Zone file: {p}"))
-        .collect();
+        .map(|f| {
+            let c = zonecrate::parse(&lib.crates[f])
+                .and_then(|c| zonecrate::check(&c, lib).map(|()| c));
+            (f.clone(), c)
+        })
+        .collect()
+}
+
+/// The zone list's lines for the menu bar.
+fn zone_entries(zones: &[(String, Result<zonecrate::ZoneCrate, String>)]) -> Vec<ui::ZoneEntry> {
+    zones
+        .iter()
+        .map(|(file, c)| match c {
+            Ok(c) => ui::ZoneEntry::ok(&c.name),
+            Err(e) => ui::ZoneEntry {
+                name: file.clone(),
+                problem: Some(e.clone()),
+            },
+        })
+        .collect()
+}
+
+/// A new game in zone `zone` of the list, in this ship.
+fn new_game(
+    zones: &[(String, Result<zonecrate::ZoneCrate, String>)],
+    zone: usize,
+    lib: &library::Library,
+    kind: ShipKind,
+    start: Option<(i64, i64)>,
+) -> Game {
+    let built = zones.get(zone).and_then(|(file, c)| {
+        let c = c.as_ref().ok()?;
+        Some(Game::from_crate(file, c, lib, kind, start))
+    });
+    let mut game = match built {
+        Some(Ok(g)) => g,
+        other => {
+            // A broken crate can't be chosen; this is only a safety net.
+            let mut g = Game::with(
+                TileMap::from_lvl(MAP_BYTES).expect("built-in map is valid"),
+                kind,
+                start,
+            );
+            if let Some(Err(e)) = other {
+                g.bot_notices.push(format!("Zone crate: {e}"));
+            }
+            g
+        }
+    };
     game.bot_notices.extend(
         bot_files::library()
             .1
@@ -123,9 +176,9 @@ fn new_game(map: TileMap, kind: ShipKind, start: Option<(i64, i64)>) -> Game {
     let seed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(1, |d| d.as_millis() as i32);
+    let lineup = std::mem::take(&mut game.bots.lineup);
     game.bots = bots::runner::Runner::new(seed);
     game.bots.lineup = lineup;
-    game.permissions = permissions;
     // Developer option SSR_BOTS=<set name>: start with that set, all in
     // at once (screenshots and testing).
     if let Ok(name) = std::env::var("SSR_BOTS") {
@@ -202,7 +255,7 @@ async fn main() {
     let dev = DevOptions::from_env();
     let map = TileMap::from_lvl(MAP_BYTES).expect("built-in map is valid");
     let art = Art::load(MAP_BYTES);
-    let tiles_tex = texture(&art.tiles);
+    let mut tiles_tex = texture(&art.tiles);
     let ships_tex = texture(&art.ships);
     let nightwasp_tex = texture(&art.nightwasp);
     let object_tex: Vec<Texture2D> = art.objects.iter().map(|s| texture(&s.image)).collect();
@@ -242,13 +295,29 @@ async fn main() {
         .and_then(|v| v.parse::<usize>().ok())
         .filter(|i| (1..=ShipKind::ALL.len()).contains(i))
         .map_or(ShipKind::Warbird, |i| ShipKind::ALL[i - 1]);
-    let mut game = new_game(map, kind, dev.start);
+    // The library of maps, ship settings, modes and zone crates.
+    let (library, library_notes) = library::Library::load();
+    let zones = zone_crates(&library);
+    // SSR_ZONE=n: start in zone n of the list (screenshots).
+    let mut zone_index = std::env::var("SSR_ZONE")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|&i| i < zones.len())
+        .unwrap_or(0);
+    let _ = map;
+    let mut game = new_game(&zones, zone_index, &library, kind, dev.start);
+    if let Some((_, c)) = &game.zone {
+        tiles_tex = texture(&art::tileset_for(&library.maps[&c.map]));
+    }
+    game.bot_notices
+        .extend(library_notes.into_iter().map(|n| format!("Library: {n}")));
     let mut menu = ui::MenuBar::new(
         ui::BitmapFont::new(&ui::tallfont()),
         ttf_font(MENU_FONT, &[14]),
         &ui::zones_frame(),
         &ui::ticks(),
     );
+    menu.state.zones = zone_entries(&zones);
     let mut chat = chat::Chat::default();
     chat.add(
         chat::Kind::Arena,
@@ -283,7 +352,7 @@ async fn main() {
     .any(|v| std::env::var(v).is_ok());
     let mut screen = match screen_var.as_str() {
         "game" => Screen::Playing,
-        "join" => Screen::Joining(join::Join::local(kind), None),
+        "join" => Screen::Joining(join::Join::local(kind, 0), None),
         _ if dev_game => Screen::Playing,
         _ => {
             let mut h =
@@ -318,6 +387,10 @@ async fn main() {
     let mut statbox = statbox::Statbox::default();
     // Choices made with ? commands this session (?kill, ?away, ...).
     let mut session = commands::Session::default();
+    // The "Game mode details" button and window, and the game mode's
+    // countdown number (shown until the time given).
+    let mut details = mode_details::ModeDetails::default();
+    let mut countdown: Option<(u32, f64)> = None;
     // The Graphics key (F8) hides the starfield and light effects.
     let mut show_graphics = true;
     let mut help = help::Help {
@@ -425,6 +498,15 @@ async fn main() {
             // Graphics (F8): the decorative background on and off.
             if actions.pressed(A::Graphics) {
                 show_graphics = !show_graphics;
+            }
+        }
+        // The "Game mode details" button; Esc also closes its window.
+        if matches!(screen, Screen::Playing) && !settings_was_open && !menu.selectable() {
+            if is_mouse_button_pressed(MouseButton::Left) {
+                details.click(view::ui_mouse());
+            }
+            if actions.pressed(A::Menu) {
+                details.open = false;
             }
         }
         if dev.autopilot {
@@ -535,7 +617,9 @@ async fn main() {
                         },
                     };
                     match h.update(&input, &mut menu.state) {
-                        Some(hangar::HangarEvent::Depart(kind, _zone)) => depart = Some(kind),
+                        Some(hangar::HangarEvent::Depart(kind, zone)) => {
+                            depart = Some((kind, zone))
+                        }
                         Some(hangar::HangarEvent::OpenSettings) => settings.show(),
                         Some(hangar::HangarEvent::PeekSettings) => settings.show_from_bar(),
                         Some(hangar::HangarEvent::OpenBotEditor) => {
@@ -572,8 +656,15 @@ async fn main() {
                         clear_background(BLACK);
                     }
                     if j.update(ticks) {
-                        let map = TileMap::from_lvl(MAP_BYTES).expect("built-in map is valid");
-                        game = new_game(map, j.ship(), None);
+                        zone_index = j.zone();
+                        game = new_game(&zones, zone_index, &library, j.ship(), None);
+                        // The zone's own tileset and radar picture.
+                        let bytes = game
+                            .zone
+                            .as_ref()
+                            .map_or(MAP_BYTES, |(_, c)| &library.maps[&c.map][..]);
+                        tiles_tex = texture(&art::tileset_for(bytes));
+                        radar.forget();
                         effects = combat::Effects::default();
                         menu.set_mode(ui::BarMode::Game);
                         next = Some(Screen::Playing);
@@ -584,9 +675,9 @@ async fn main() {
                 }
                 Screen::Playing => {}
             }
-            if let Some(kind) = depart {
+            if let Some((kind, zone)) = depart {
                 if let Screen::Hangar(h) = std::mem::replace(&mut screen, Screen::Playing) {
-                    next = Some(Screen::Joining(join::Join::local(kind), None));
+                    next = Some(Screen::Joining(join::Join::local(kind, zone), None));
                     let _ = h;
                 }
             }
@@ -600,6 +691,7 @@ async fn main() {
             );
             if settings.on_zone_admin() {
                 let note = game.bots.note.clone();
+                zone_admin.zone_name = game.zone_name().to_owned();
                 zone_admin.draw(
                     settings.window_origin(),
                     &menu.font,
@@ -652,9 +744,9 @@ async fn main() {
                 screen = Screen::Hangar(Box::new(hangar::Hangar::new(&art, game.kind(), true)));
             }
             // Choosing a zone in a game: rejoin it with the same ship.
-            Some(ui::Action::EnterZone(_)) => {
+            Some(ui::Action::EnterZone(zone)) => {
                 sounds.hold(sound::Sfx::Thrust, false);
-                screen = Screen::Joining(join::Join::local(game.kind()), None);
+                screen = Screen::Joining(join::Join::local(game.kind(), zone), None);
             }
             Some(ui::Action::OpenLocalVs) => {}
             None => {}
@@ -674,6 +766,7 @@ async fn main() {
                 &sounds,
                 &mut options,
                 &mut screen,
+                &menu.state.zones,
             );
         }
 
@@ -688,6 +781,20 @@ async fn main() {
         // ?kill: kill messages in the chat.
         if session.kill_messages {
             kill_messages(&game, &mut chat);
+        }
+        // What the game mode says: messages (with their sounds) and the
+        // countdown before a round.
+        for out in std::mem::take(&mut game.mode_out) {
+            match out {
+                modes::Out::Message { text, sound } => {
+                    chat.add(chat::Kind::Arena, "", &text);
+                    if let Some(sfx) = mode_sound(sound) {
+                        sounds.play(sfx);
+                    }
+                }
+                modes::Out::Countdown(n) => countdown = Some((n, get_time() + 1.0)),
+                modes::Out::RoundWon { .. } | modes::Out::RoundStarted => {}
+            }
         }
         effects.on_events(&mut game, &mut sounds, &mut chat);
         effects.exhaust(&game, input, ticks);
@@ -791,6 +898,23 @@ async fn main() {
         } else {
             statbox.draw(&roster(&game), &menu.font, &menu.tick);
         }
+        details.draw(&game, &menu.font);
+        if let Some((n, until)) = countdown {
+            if get_time() < until {
+                let t = n.to_string();
+                let size = 72.0;
+                let d = measure_text(&t, None, size as u16, 1.0);
+                draw_text(
+                    &t,
+                    (view::ui_w() - d.width) / 2.0,
+                    view::ui_h() * 0.35,
+                    size,
+                    Color::new(1.0, 0.85, 0.2, 1.0),
+                );
+            } else {
+                countdown = None;
+            }
+        }
         // Chat sits just above the menu bar, left of the radar.
         radar.update(game.map(), options.radar_size, options.radar_zoom);
         let full_map = actions.held(A::BigRadar) || std::env::var("SSR_FULLMAP").is_ok();
@@ -830,6 +954,7 @@ async fn main() {
         );
         if settings.on_zone_admin() {
             let note = game.bots.note.clone();
+            zone_admin.zone_name = game.zone_name().to_owned();
             zone_admin.draw(
                 settings.window_origin(),
                 &menu.font,
@@ -1043,7 +1168,7 @@ fn zone_admin_keys(
     for key in todo {
         let saved = match za.handle(key, &mut game.bots.lineup, library) {
             AdminResult::SaveZone => Some(
-                bot_files::save_zone(&game.bots.lineup, &game.permissions)
+                game.save_lineup()
                     .map(|()| "Lineup saved with the zone.".to_string()),
             ),
             AdminResult::SaveSet(name) => {
@@ -1093,9 +1218,7 @@ fn bot_command(game: &mut Game, chat: &mut chat::Chat, line: &str) {
     }
     let saved = match effect {
         bots::command::Effect::None => Ok(()),
-        bots::command::Effect::SaveZone => {
-            bot_files::save_zone(&game.bots.lineup, &game.permissions)
-        }
+        bots::command::Effect::SaveZone => game.save_lineup(),
         bots::command::Effect::SaveSet(name) => bot_files::save_set(&bots::set::BotSet {
             name,
             bots: game
@@ -1122,6 +1245,7 @@ fn apply_command(
     sounds: &sound::Sounds,
     options: &mut options::Options,
     screen: &mut Screen,
+    zones: &[ui::ZoneEntry],
 ) {
     use commands::Effect as E;
     let say = |chat: &mut chat::Chat, t: &str| chat.add(chat::Kind::Arena, "", t);
@@ -1168,19 +1292,40 @@ fn apply_command(
                 Err(e) => say(chat, &format!("Could not log: {e}")),
             }
         }
-        E::ListZones => say(chat, &format!("Local Zones: {}", ui::ZONES.join(", "))),
-        E::GoZone(name) => {
-            let n = name.to_lowercase();
-            if ui::ZONES.iter().any(|z| z.to_lowercase().contains(&n)) {
-                *screen = Screen::Joining(join::Join::local(game.kind()), None);
-            } else {
-                say(chat, &format!("No Local Zone called {name}."));
-            }
-        }
+        E::ListZones => say(chat, &zone_list_text(zones)),
+        E::GoZone(name) => match find_zone(zones, &name) {
+            Some(i) => *screen = Screen::Joining(join::Join::local(game.kind(), i), None),
+            None => say(chat, &format!("No Local Zone called {name}.")),
+        },
         E::SaveMacros | E::LoadMacros => {
             let _ = options.save();
             say(chat, "Macros are kept in your settings (Settings, Macros).");
         }
+    }
+}
+
+/// `?arena`: the Local Zones.
+fn zone_list_text(zones: &[ui::ZoneEntry]) -> String {
+    let names: Vec<&str> = zones.iter().map(|z| z.name.as_str()).collect();
+    format!("Local Zones: {}", names.join(", "))
+}
+
+/// `?go NAME`: the first Local Zone that can be entered whose name has
+/// NAME in it (any case).
+fn find_zone(zones: &[ui::ZoneEntry], name: &str) -> Option<usize> {
+    let n = name.trim().to_lowercase();
+    zones
+        .iter()
+        .position(|z| z.problem.is_none() && z.name.to_lowercase().contains(&n))
+}
+
+/// The sound for a Continuum arena sound number a game mode asks for
+/// (those the game has; others play nothing).
+fn mode_sound(n: Option<u8>) -> Option<sound::Sfx> {
+    match n? {
+        modes::turf::SOUND_VICTORY_BELL => Some(sound::Sfx::Victory),
+        modes::turf::SOUND_GOAL => Some(sound::Sfx::Goal),
+        _ => None,
     }
 }
 
@@ -1871,6 +2016,19 @@ fn draw_hud(game: &Game, art: &Art, font: &Font) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arena_and_go_use_local_zones() {
+        let lib = library::Library::builtin();
+        let zones = zone_entries(&zone_crates(&lib));
+        assert_eq!(
+            zone_list_text(&zones),
+            "Local Zones: Local test zone (SVS), Trench Wars test zone"
+        );
+        assert_eq!(find_zone(&zones, "trench"), Some(1));
+        assert_eq!(find_zone(&zones, "SVS"), Some(0));
+        assert_eq!(find_zone(&zones, "nowhere"), None);
+    }
 
     #[test]
     fn open_doors_are_not_drawn() {

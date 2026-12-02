@@ -66,6 +66,8 @@ pub struct ZoneAdmin {
     /// First bot shown when there are more than fit.
     bot_scroll: usize,
     status: Option<String>,
+    /// The zone shown at the top (the current zone's name).
+    pub zone_name: String,
 }
 
 /// The section's rows for this lineup.
@@ -413,7 +415,12 @@ impl ZoneAdmin {
 
         let ly = line(Some(Row::Arena), &mut y);
         text("Arena", X, ly, TextColour::Crimson);
-        arrows("svs (Local test zone)", 218.0, ly);
+        let zone = if self.zone_name.is_empty() {
+            "Local test zone (SVS)"
+        } else {
+            self.zone_name.as_str()
+        };
+        arrows(zone, 218.0, ly);
         text("1 of 1", 530.0, ly, TextColour::Green);
 
         let ly = line(Some(Row::Set), &mut y);
