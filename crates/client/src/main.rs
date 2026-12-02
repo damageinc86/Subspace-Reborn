@@ -491,6 +491,9 @@ async fn main() {
                             menu_keys
                         },
                         mouse: inside.then_some(p),
+                        ui_mouse: Some(view::ui_mouse()),
+                        screen: (screen_width(), screen_height()),
+                        ui_scale: view::ui_scale(),
                         click,
                         bar_mouse: if settings_was_open {
                             None
@@ -516,7 +519,9 @@ async fn main() {
                         Some(hangar::HangarEvent::Quit) => break,
                         None => {}
                     }
-                    sounds.hold(sound::Sfx::Thrust, h.engine_on());
+                    let engine = h.engine();
+                    sounds.hold(sound::Sfx::Reverse, engine == Some(sound::Sfx::Reverse));
+                    sounds.hold(sound::Sfx::Thrust, engine == Some(sound::Sfx::Thrust));
                     h.draw_scene();
                     view::ui_layer();
                     h.draw_ui(&menu.font);
@@ -526,6 +531,7 @@ async fn main() {
                     }
                 }
                 Screen::Joining(j, behind) => {
+                    sounds.hold(sound::Sfx::Reverse, false);
                     sounds.hold(sound::Sfx::Thrust, true);
                     // The loading screen fades in over the hangar.
                     if let Some(h) = behind.as_ref().filter(|_| j.fade() < 1.0) {

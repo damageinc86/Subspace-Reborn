@@ -24,6 +24,9 @@ use sim::settings::ShipKind;
 const BAR_FILL: Color = Color::new(5.0 / 255.0, 14.0 / 255.0, 5.0 / 255.0, 0.55);
 const BAR_LIT: Color = Color::new(59.0 / 255.0, 136.0 / 255.0, 51.0 / 255.0, 0.45);
 const BAR_TUBE_ALPHA: f32 = 0.6;
+/// The hangar's bar: not see-through (owner, 2026-12-01).
+const HANGAR_BAR_FILL: Color = Color::new(5.0 / 255.0, 14.0 / 255.0, 5.0 / 255.0, 1.0);
+const HANGAR_BAR_LIT: Color = Color::new(20.0 / 255.0, 50.0 / 255.0, 90.0 / 255.0, 1.0);
 /// Open pop-ups stay nearly solid so chat behind them doesn't show through.
 const POPUP_FILL: Color = Color::new(5.0 / 255.0, 14.0 / 255.0, 5.0 / 255.0, 0.9);
 const BAR_TUBE_DIM: f32 = 0.7;
@@ -652,7 +655,26 @@ impl MenuBar {
     }
 
     fn draw_button(&self, r: Rect, label: &str, lit: bool) {
-        bar_frame(r, if lit { BAR_LIT } else { BAR_FILL });
+        if self.mode == BarMode::Hangar {
+            // The hangar's bar (owner, 2026-12-01): solid, with a soft blue
+            // glow (the colour of the hangar's barrier) when lit or under
+            // the mouse.
+            let (mx, my) = view::ui_mouse();
+            if lit || r.contains(vec2(mx, my)) {
+                for (grow, a) in [(6.0, 0.10), (4.0, 0.16), (2.0, 0.24)] {
+                    draw_rectangle(
+                        r.x - grow,
+                        r.y - grow,
+                        r.w + 2.0 * grow,
+                        r.h + 2.0 * grow,
+                        Color::new(0.2, 0.55, 1.0, a),
+                    );
+                }
+            }
+            bar_frame_alpha(r, if lit { HANGAR_BAR_LIT } else { HANGAR_BAR_FILL }, 1.0);
+        } else {
+            bar_frame(r, if lit { BAR_LIT } else { BAR_FILL });
+        }
         // Centred both ways: measured at the size it is drawn.
         const SIZE: u16 = 14;
         let d = measure_text(label, Some(&self.label_font), SIZE, 1.0);
@@ -770,13 +792,18 @@ impl MenuBar {
 
 /// The menu bar's frame: the tube, dimmed and see-through, with `fill`.
 fn bar_frame(r: Rect, fill: Color) {
+    bar_frame_alpha(r, fill, BAR_TUBE_ALPHA);
+}
+
+/// The menu bar's frame with the tube at `tube_alpha` (1 = solid).
+fn bar_frame_alpha(r: Rect, fill: Color, tube_alpha: f32) {
     draw_rectangle(r.x + 3.0, r.y + 3.0, r.w - 6.0, r.h - 6.0, fill);
     for (i, c) in TUBE.iter().enumerate() {
         let c = Color::new(
             c.r * BAR_TUBE_DIM,
             c.g * BAR_TUBE_DIM,
             c.b * BAR_TUBE_DIM,
-            BAR_TUBE_ALPHA,
+            tube_alpha,
         );
         let i = i as f32;
         let (x0, y0, x1, y1) = (r.x + i, r.y + i, r.x + r.w - 1.0 - i, r.y + r.h - 1.0 - i);

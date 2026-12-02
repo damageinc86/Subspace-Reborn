@@ -55,6 +55,11 @@ pub struct HangarInput {
     pub panel_line: Option<usize>,
     /// The flying keys (the player's own bindings).
     pub ship: Input,
+    /// The mouse in HUD pixels (for the station labels).
+    pub ui_mouse: Option<(f32, f32)>,
+    /// The window's size and the HUD's scale.
+    pub screen: (f32, f32),
+    pub ui_scale: f32,
 }
 
 impl Default for HangarInput {
@@ -67,6 +72,9 @@ impl Default for HangarInput {
             bar_mouse: None,
             panel_line: None,
             ship: Input::NONE,
+            ui_mouse: None,
+            screen: (1920.0, 1080.0),
+            ui_scale: 1.0,
         }
     }
 }
@@ -187,9 +195,9 @@ impl Hangar {
             last_ship: Input::NONE,
         };
         h.place(last_ship);
-        if landing {
-            h.outline_from = Some(0);
-        }
+        // The ship you fly always shows its outline (full when back from a
+        // zone, then settling faint).
+        h.outline_from = Some(if landing { 0 } else { logic::OUTLINE_TICKS });
         h
     }
 
@@ -235,9 +243,22 @@ impl Hangar {
         self.outline_from = Some(self.tick);
     }
 
-    /// Whether the ship's engine is running (for the thrust sound).
-    pub fn engine_on(&self) -> bool {
-        self.last_ship.forward || self.last_ship.backward
+    /// The engine loop to play, by the zone's own rule (the engine while
+    /// thrusting, the thrust loop while the afterburner key is down).
+    pub fn engine(&self) -> Option<crate::sound::Sfx> {
+        let i = self.last_ship;
+        crate::sound::engine_loop(true, i.forward || i.backward, i.afterburner, false)
+    }
+
+    /// Station label boxes in HUD pixels, in station order.
+    fn label_rects(&self, screen: (f32, f32), ui_scale: f32) -> Vec<(f32, f32, f32, f32)> {
+        let f = logic::fit(screen, self.layout.size);
+        let ui_w = screen.0 / ui_scale.max(0.01);
+        self.layout
+            .stations
+            .iter()
+            .map(|st| logic::label_rect(st.sign, st.name.len(), f, ui_scale, ui_w))
+            .collect()
     }
 
     pub fn update(&mut self, input: &HangarInput, bar: &mut BarState) -> Option<HangarEvent> {
@@ -258,9 +279,12 @@ impl Hangar {
 
     fn handle(&mut self, input: &HangarInput, bar: &mut BarState) -> Option<HangarEvent> {
         // A station's label glows under the mouse (ships are in front).
-        self.hover = match self.ship_under(input) {
-            Some(_) => None,
-            None => input.mouse.and_then(|p| logic::station_at(&self.layout, p)),
+        self.hover = match (self.ship_under(input), input.ui_mouse) {
+            (None, Some(m)) => self
+                .label_rects(input.screen, input.ui_scale)
+                .iter()
+                .position(|r| logic::label_hit(*r, m)),
+            _ => None,
         };
         let k = &input.keys;
         // A choice on the menu bar (mouse or a ship's number key) always
@@ -347,7 +371,11 @@ impl Hangar {
         clear_background(BLACK);
         // The starfield behind the hangar moves with the ship (parallax).
         let ((fx, fy), dir) = self.flyer();
-        crate::stars::draw((fx * s, fy * s), (screen_width(), screen_height()));
+        // The hangar floats: the stars drift a few pixels, slowly.
+        crate::stars::draw(
+            logic::float_offset(self.tick),
+            (screen_width(), screen_height()),
+        );
         draw_texture_ex(
             &t.back,
             ox,
@@ -423,6 +451,10 @@ impl Hangar {
                 },
             );
         };
+        // A shadow on the deck, down and to the right (owner: easier to
+        // see the ship).
+        let off = (4.0 * s).max(2.0).round();
+        draw(shape, x + off, y + off, Color::new(0.0, 0.0, 0.0, 0.45));
         // The highlight: the ship's own shape in neon green, one pixel
         // bigger all round, under the ship (it follows the contours).
         if outline > 0.0 {
@@ -447,41 +479,28 @@ impl Hangar {
     /// Station labels (always shown; the one under the mouse glows neon
     /// green) and open windows (HUD pixels; call after `view::ui_layer()`).
     pub fn draw_ui(&self, font: &BitmapFont) {
-        let (s, ox, oy) = logic::fit((screen_width(), screen_height()), self.layout.size);
         let ui = crate::view::ui_scale();
-        for (i, st) in self.layout.stations.iter().enumerate() {
+        let rects = self.label_rects((screen_width(), screen_height()), ui);
+        for (i, (st, r)) in self.layout.stations.iter().zip(rects).enumerate() {
             let lit = self.hover == Some(i);
-            let name = &st.name;
-            let tw = name.len() as f32 * BitmapFont::W;
-            let cx = (ox + st.sign.0 as f32 * s) / ui;
-            let cy = (oy + st.sign.1 as f32 * s) / ui - BitmapFont::H / 2.0;
-            let lx = (cx - tw / 2.0)
-                .clamp(4.0, crate::view::ui_w() - tw - 4.0)
-                .round();
-            let ly = cy.round();
+            let (x, y, w, h) = r;
             if lit {
                 // A soft neon-green glow behind the label.
                 for (grow, a) in [(6.0, 0.10), (4.0, 0.16), (2.0, 0.24)] {
                     draw_rectangle(
-                        lx - 4.0 - grow,
-                        ly - 3.0 - grow,
-                        tw + 8.0 + 2.0 * grow,
-                        BitmapFont::H + 6.0 + 2.0 * grow,
+                        x - grow,
+                        y - grow,
+                        w + 2.0 * grow,
+                        h + 2.0 * grow,
                         Color::new(0.25, 1.0, 0.35, a),
                     );
                 }
             }
-            draw_rectangle(
-                lx - 4.0,
-                ly - 3.0,
-                tw + 8.0,
-                BitmapFont::H + 6.0,
-                Color::new(0.0, 0.05, 0.0, 0.75),
-            );
+            draw_rectangle(x, y, w, h, Color::new(0.0, 0.05, 0.0, 0.75));
             font.draw(
-                name,
-                lx,
-                ly,
+                &st.name,
+                x + 4.0,
+                y + 3.0,
                 if lit {
                     TextColour::Green
                 } else {
@@ -610,19 +629,10 @@ mod tests {
     #[test]
     fn click_on_station_opens_its_menu() {
         let (mut h, mut bar) = hangar();
-        let click = HangarInput {
-            mouse: Some((480, 200)),
-            click: true,
-            ..Default::default()
-        };
-        h.update(&click, &mut bar);
+        h.update(&at_label(590.0, 335.0, true), &mut bar);
         assert!(matches!(h.panel, Some(Panel::Station { index: 0, .. })));
-        let hover = HangarInput {
-            mouse: Some((1300, 1000)),
-            ..Default::default()
-        };
         h.panel = None;
-        h.update(&hover, &mut bar);
+        h.update(&at_label(1300.0, 965.0, false), &mut bar);
         assert_eq!(h.hover, Some(3), "Deployment glows under the mouse");
     }
 
@@ -670,7 +680,76 @@ mod tests {
             &mut bar,
         );
         assert!(h.flyer().0 .0 > before.0 + 5.0, "flew right (facing right)");
-        assert!(h.engine_on());
+        assert!(h.engine().is_some());
+    }
+
+    #[test]
+    fn engine_sound_matches_the_zone() {
+        let (mut h, mut bar) = hangar();
+        assert_eq!(h.engine(), None);
+        h.update(
+            &fly(
+                Input {
+                    forward: true,
+                    ..Input::NONE
+                },
+                1,
+            ),
+            &mut bar,
+        );
+        assert_eq!(
+            h.engine(),
+            Some(crate::sound::Sfx::Reverse),
+            "plain thrust: the engine loop"
+        );
+        h.update(
+            &fly(
+                Input {
+                    forward: true,
+                    afterburner: true,
+                    ..Input::NONE
+                },
+                1,
+            ),
+            &mut bar,
+        );
+        assert_eq!(
+            h.engine(),
+            Some(crate::sound::Sfx::Thrust),
+            "afterburner key: the thrust loop"
+        );
+        // A frame with no game tick keeps the sound going (no restarts).
+        h.update(
+            &fly(
+                Input {
+                    forward: true,
+                    afterburner: true,
+                    ..Input::NONE
+                },
+                0,
+            ),
+            &mut bar,
+        );
+        assert_eq!(h.engine(), Some(crate::sound::Sfx::Thrust));
+    }
+
+    fn at_label(x: f32, y: f32, click: bool) -> HangarInput {
+        HangarInput {
+            ui_mouse: Some((x, y)),
+            screen: (1920.0, 1080.0),
+            ui_scale: 1.0,
+            click,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn station_glows_only_near_its_label() {
+        let (mut h, mut bar) = hangar();
+        h.update(&at_label(590.0, 335.0, false), &mut bar);
+        assert_eq!(h.hover, Some(0));
+        h.update(&at_label(480.0, 200.0, false), &mut bar);
+        assert_eq!(h.hover, None, "the old big corner area no longer counts");
     }
 
     #[test]
