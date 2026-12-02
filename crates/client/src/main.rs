@@ -24,6 +24,7 @@ mod options;
 mod radar;
 mod settings_screen;
 mod sound;
+mod stars;
 mod statbox;
 mod ui;
 mod view;
@@ -283,12 +284,6 @@ async fn main() {
         _ => {
             let mut h =
                 hangar::Hangar::new(&art, kind, std::env::var("SSR_HANGAR_LANDING").is_ok());
-            if let Some(i) = std::env::var("SSR_HANGAR_FOCUS")
-                .ok()
-                .and_then(|v| v.parse().ok())
-            {
-                h.focus = Some(hangar::logic::Focus::Station(i));
-            }
             menu.set_mode(ui::BarMode::Hangar);
             // SSR_HANGAR_PICK=n: click ship n (index in ShipKind::ALL).
             if let Some(n) = std::env::var("SSR_HANGAR_PICK")
@@ -469,16 +464,21 @@ async fn main() {
                         }
                     }
                     let settings_was_open = settings_was_open || editor_was_open;
-                    let fit = hangar::logic::fit((screen_width(), screen_height()));
+                    let fit = hangar::logic::fit((screen_width(), screen_height()), h.layout.size);
                     let (mx, my) = mouse_position();
                     let p = hangar::logic::to_picture((mx, my), fit);
-                    let inside = (0..640).contains(&p.0) && (0..360).contains(&p.1);
+                    let inside =
+                        (0..h.layout.size.0).contains(&p.0) && (0..h.layout.size.1).contains(&p.1);
                     let click = !settings_was_open && is_mouse_button_pressed(MouseButton::Left);
-                    let bar_busy = menu.open.is_some();
                     let input = hangar::HangarInput {
-                        ship_px: hangar::logic::ship_picture_px(view::world_scale(), fit.0),
                         ticks,
-                        bar_busy,
+                        // The player's own flying keys (not while a window
+                        // has the keyboard).
+                        ship: if settings_was_open {
+                            sim::ship::Input::NONE
+                        } else {
+                            actions.ship_input().0
+                        },
                         keys: if let Some(right) = bar_step {
                             ui::MenuKeys {
                                 left: !right,
@@ -495,7 +495,7 @@ async fn main() {
                         bar_mouse: if settings_was_open {
                             None
                         } else {
-                            menu.mouse()
+                            menu.mouse().or_else(|| menu.hangar_keys())
                         },
                         panel_line: if click {
                             h.panel_line_at(view::ui_mouse())
@@ -549,7 +549,8 @@ async fn main() {
             }
             if let Some(kind) = depart {
                 if let Screen::Hangar(h) = std::mem::replace(&mut screen, Screen::Playing) {
-                    next = Some(Screen::Joining(join::Join::local(kind), Some(h)));
+                    next = Some(Screen::Joining(join::Join::local(kind), None));
+                    let _ = h;
                 }
             }
             if let Some(n) = next {
@@ -1215,22 +1216,7 @@ fn to_screen(cam: (f32, f32), wx: f32, wy: f32) -> (f32, f32) {
 
 /// Two layers of background stars that move slower than the map.
 fn draw_stars(cam: (f32, f32)) {
-    for (parallax, cell, bright) in [(0.5f32, 64.0f32, 0.55f32), (0.25, 96.0, 0.35)] {
-        let (ox, oy) = (cam.0 * parallax, cam.1 * parallax);
-        let (sw, sh) = (view::world_w(), view::world_h());
-        let x0 = ((ox - sw / 2.0) / cell).floor() as i64;
-        let y0 = ((oy - sh / 2.0) / cell).floor() as i64;
-        for cy in y0..=y0 + (sh / cell) as i64 + 1 {
-            for cx in x0..=x0 + (sw / cell) as i64 + 1 {
-                let h = (cx.wrapping_mul(73_856_093) ^ cy.wrapping_mul(19_349_663)) as u64;
-                let h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-                let sx = cx as f32 * cell + (h % 64) as f32 * cell / 64.0 - ox + sw / 2.0;
-                let sy = cy as f32 * cell + ((h >> 8) % 64) as f32 * cell / 64.0 - oy + sh / 2.0;
-                let b = bright * (0.6 + ((h >> 16) % 40) as f32 / 100.0);
-                draw_rectangle(sx.round(), sy.round(), 1.0, 1.0, Color::new(b, b, b, 1.0));
-            }
-        }
-    }
+    stars::draw(cam, (view::world_w(), view::world_h()));
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

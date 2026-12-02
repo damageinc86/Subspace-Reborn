@@ -203,27 +203,34 @@ const SLOTS: [Slot; 5] = [
         popup_height: 0.0,
     },
 ];
-/// The hangar's faint bar (owner, 2026-11-29): Zones, Local VS., Options,
-/// the same buttons, evenly spaced and centred.
-const HANGAR_SLOTS: [Slot; 3] = [
+/// The hangar's faint bar (owner, 2026-12-01: it works as in a zone):
+/// Ships, Zones, Local VS., Options.
+const HANGAR_SLOTS: [Slot; 4] = [
+    Slot {
+        menu: Menu::Ships,
+        label: "-= Ships =-",
+        left: -470.0,
+        width: 115.0,
+        popup_height: 172.0,
+    },
     Slot {
         menu: Menu::Zones,
         label: "-= Zones =-",
-        left: -350.0,
+        left: -300.0,
         width: 170.0,
         popup_height: 380.0,
     },
     Slot {
         menu: Menu::LocalVs,
         label: "-= Local VS. =-",
-        left: -75.0,
+        left: -40.0,
         width: 170.0,
         popup_height: 0.0,
     },
     Slot {
         menu: Menu::Options,
         label: "-= Options =-",
-        left: 200.0,
+        left: 220.0,
         width: 150.0,
         popup_height: 0.0,
     },
@@ -318,9 +325,9 @@ impl BarState {
     pub fn keys(&mut self, k: MenuKeys) -> Option<Action> {
         let mut action = None;
         if k.menu {
-            // In the hangar Esc only closes an open menu (the hangar asks
-            // "Quit game?" itself); in a game it opens or closes Ships.
-            if self.mode == BarMode::Hangar || self.open == Some(Menu::Ships) {
+            // Esc opens or closes Ships (in the hangar too, owner
+            // 2026-12-01).
+            if self.open == Some(Menu::Ships) {
                 self.open = None;
             } else {
                 self.open_menu(Menu::Ships);
@@ -333,19 +340,20 @@ impl BarState {
             return None;
         }
         // Along the bar (in a game; the hangar moves its own loop).
-        if (k.left || k.right) && self.mode == BarMode::Game {
-            let n = SLOTS.len();
-            let i = SLOTS.iter().position(|s| s.menu == open).unwrap_or(0);
+        if k.left || k.right {
+            let bar = slots(self.mode);
+            let n = bar.len();
+            let i = bar.iter().position(|s| s.menu == open).unwrap_or(0);
             let i = if k.right {
                 (i + 1) % n
             } else {
                 (i + n - 1) % n
             };
-            if SLOTS[i].menu == Menu::Options {
+            if bar[i].menu == Menu::Options {
                 self.open = None;
                 return Some(Action::PeekSettings);
             }
-            if let Some(a) = self.activate(SLOTS[i].menu) {
+            if let Some(a) = self.activate(bar[i].menu) {
                 return Some(a);
             }
         }
@@ -486,6 +494,44 @@ impl MenuBar {
     }
 
     /// Keyboard, gamepad and mouse handling. Returns what the player chose.
+    /// The hangar's letter and number keys while its bar is open, as in a
+    /// zone: 1-9 pick a ship, Q quits, Z opens Zones, O opens Settings.
+    pub fn hangar_keys(&mut self) -> Option<Action> {
+        if self.mode != BarMode::Hangar || self.open.is_none() {
+            return None;
+        }
+        const SHIP_KEYS: [KeyCode; 9] = [
+            KeyCode::Key1,
+            KeyCode::Key2,
+            KeyCode::Key3,
+            KeyCode::Key4,
+            KeyCode::Key5,
+            KeyCode::Key6,
+            KeyCode::Key7,
+            KeyCode::Key8,
+            KeyCode::Key9,
+        ];
+        let mut action = None;
+        for (i, key) in SHIP_KEYS.into_iter().enumerate() {
+            if is_key_pressed(key) {
+                action = Some(Action::ChangeShip(ShipKind::ALL[i]));
+            }
+        }
+        if is_key_pressed(KeyCode::Q) {
+            action = Some(Action::Quit);
+        }
+        if is_key_pressed(KeyCode::O) {
+            action = Some(Action::OpenSettings);
+        }
+        if is_key_pressed(KeyCode::Z) {
+            self.open_menu(Menu::Zones);
+        }
+        if action.is_some() {
+            self.open = None;
+        }
+        action
+    }
+
     pub fn update(&mut self, k: MenuKeys) -> Option<Action> {
         let mut action = self.state.keys(k);
         if self.mode == BarMode::Game && self.open.is_some() && action.is_none() {
@@ -792,7 +838,10 @@ mod tests {
     #[test]
     fn hangar_mode_has_three_buttons() {
         let menus: Vec<Menu> = slots(BarMode::Hangar).iter().map(|s| s.menu).collect();
-        assert_eq!(menus, [Menu::Zones, Menu::LocalVs, Menu::Options]);
+        assert_eq!(
+            menus,
+            [Menu::Ships, Menu::Zones, Menu::LocalVs, Menu::Options]
+        );
         let game: Vec<Menu> = slots(BarMode::Game).iter().map(|s| s.menu).collect();
         assert_eq!(game.len(), 5);
         assert!(!game.contains(&Menu::LocalVs));
@@ -845,17 +894,31 @@ mod tests {
     }
 
     #[test]
-    fn hangar_bar_menu_key_only_closes() {
+    fn hangar_bar_works_as_in_a_zone() {
         let mut b = BarState::new(BarMode::Hangar);
         let esc = MenuKeys {
             menu: true,
             ..Default::default()
         };
         assert!(b.keys(esc).is_none());
-        assert_eq!(b.open, None, "Esc must not open Ships in the hangar");
-        b.open = Some(Menu::Zones);
+        assert_eq!(b.open, Some(Menu::Ships), "Esc opens Ships, as in a zone");
+        let right = MenuKeys {
+            right: true,
+            ..Default::default()
+        };
+        b.keys(right);
+        assert_eq!(
+            b.open,
+            Some(Menu::Zones),
+            "Right moves along the hangar's bar"
+        );
+        assert!(
+            matches!(b.keys(right), Some(Action::OpenLocalVs)),
+            "then Local VS."
+        );
+        b.open = Some(Menu::Ships);
         b.keys(esc);
-        assert_eq!(b.open, None);
+        assert_eq!(b.open, None, "Esc closes it again");
     }
 
     #[test]

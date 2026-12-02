@@ -5,23 +5,20 @@
 use crate::ui::{self, BitmapFont, MenuKeys, TextColour};
 use macroquad::prelude::*;
 
-/// What each station will hold (owner, 2026-11-29), in loop order.
+/// What each station holds (owner, 2026-12-01: Workshop and Map Making
+/// are part of Engineering), in the layout's station order.
 pub fn station_entries(station: usize) -> &'static [&'static str] {
-    const ENTRIES: [&[&str]; 6] = [
+    const ENTRIES: [&[&str]; 4] = [
         &[
             "Ship settings editor",
             "Bot editor",
-            "Stellar Frontier ship setups (later)",
-        ],
-        &[
             "Map editor",
             "Tileset editor",
             "Pictures and objects",
             "Sectors",
-        ],
-        &[
             "Ship set importer and builder",
             "Sound pack importer and builder",
+            "Stellar Frontier ship setups (later)",
         ],
         &[
             "Pilot records",
@@ -243,41 +240,13 @@ mod tests {
 
     #[test]
     fn entries_match_spec() {
-        assert_eq!(
-            station_entries(0),
-            [
-                "Ship settings editor",
-                "Bot editor",
-                "Stellar Frontier ship setups (later)"
-            ]
-        );
-        assert_eq!(
-            station_entries(1),
-            [
-                "Map editor",
-                "Tileset editor",
-                "Pictures and objects",
-                "Sectors"
-            ]
-        );
-        assert_eq!(
-            station_entries(2),
-            [
-                "Ship set importer and builder",
-                "Sound pack importer and builder"
-            ]
-        );
-        assert_eq!(
-            station_entries(3),
-            [
-                "Pilot records",
-                "Stats",
-                "Screenshots",
-                "Save recent gameplay (later)"
-            ]
-        );
-        assert_eq!(station_entries(4), ["Crates"]);
-        assert_eq!(station_entries(5), ["Live deployment", "Export beacon"]);
+        assert_eq!(station_entries(0).len(), 9, "Engineering holds every tool");
+        assert_eq!(station_entries(0)[1], "Bot editor");
+        assert_eq!(station_entries(0)[2], "Map editor");
+        assert_eq!(station_entries(1)[0], "Pilot records");
+        assert_eq!(station_entries(2), ["Crates"]);
+        assert_eq!(station_entries(3), ["Live deployment", "Export beacon"]);
+        assert!(station_entries(4).is_empty());
     }
 
     #[test]

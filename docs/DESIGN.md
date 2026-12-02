@@ -732,7 +732,34 @@ Until the server milestone, the local `World` plays the server's part
   (`FlaggerOnRadar`); these need other players, so they come with the
   server.
 
-## The hangar (owner's vision, 2026-11-29; built in v0.0.18)
+## The hangar v2 (owner, 2026-12-01; built in v0.0.23)
+
+Replaces the still picture below (plan:
+`docs/superpowers/plans/2026-12-01-hangar-v2.md`).
+
+- **Picture:** the owner's top-down "Hangar 18" (`reference\Images\Hangar
+  18.png`), drawn over the game's parallax starfield (it moves with the
+  flying ship), black under that. 1 picture pixel = 1 game pixel.
+- **All nine ships parked around the deck** (left and right lanes facing
+  in, Nightwasp at the bottom). Pick one by clicking it, or Esc → Ships →
+  number key, as in a zone. No travelling: the picked ship lights up in
+  the fading neon-green outline and **flies around the hangar** with the
+  game's physics (no weapons or items); the ship flown before goes back to
+  its spot.
+- **Walls:** the deck outline in `layout.txt` becomes a tile map; the
+  walls and the **blue barrier** stop the ship.
+- **Menu bar works as in a zone:** Ships, Zones, Local VS., Options; Esc
+  opens Ships, Left/Right move along, 1-9 pick, Q asks "Quit game?". No
+  arrow-key cycling of stations (owner).
+- **Zones → test zone cuts straight to the loading screen** (passing stars).
+- **Stations, one per corner** (owner): **Engineering** (top left; holds
+  the old Workshop and Map Making tools too: ship settings editor, bot
+  editor, map/tileset editors, pictures and objects, sectors, ship-set and
+  sound-pack builders), **Archives & Records** (top right), **Storage
+  Depot** (bottom left), **Deployment** (bottom right). Labels always
+  shown; the one under the mouse glows neon green; a click opens its menu.
+
+## The hangar (owner's vision, 2026-11-29; built in v0.0.18; replaced by v2)
 
 - **A still picture**, seen from the back of the hangar looking out through
   big open doors onto a runway (owner picked sketch "A"). DOS-era pixel
@@ -796,7 +823,9 @@ headings, yellow keys/commands and white text.
 ## F2 stat box (owner, 2026-11-29)
 
 Continuum's roster: F2 cycles Names, Points, Point Sort, Team Sort, Full,
-Frequency, hidden. PgUp/PgDn move the red tick. Player count at the top
+Frequency, hidden. PgUp/PgDn move the red tick one player up/down the list
+as shown (headings skipped); the tick stays on that player while others
+come and go (fixed 2026-12-01). Player count at the top
 left, view name at the right (green); your team yellow, others white,
 team headings red. Names cut to 12 letters, 20 rows shown. In the local
 test zone it lists only you. Hidden while an F1 page shows.

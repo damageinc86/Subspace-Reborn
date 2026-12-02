@@ -630,3 +630,22 @@ Open / next:
   behaviours (Trench Wars turf, warzone flagging).
 - Exhaust trails for other ships are not drawn yet.
 - v0.0.22 published and delivered (settings.cfg copied from v0.0.21).
+
+## 2026-12-01 — Session 6, continued: hangar v2 (v0.0.23)
+
+Owner played v0.0.22: bots fine. Asked for:
+- F2 roster: PgUp/PgDn skipped around → fixed (the tick followed the
+  game's own player order, not the list as shown).
+- Reference folder: new files scanned and listed in DESIGN (mervbot-trench
+  Trench Wars turf rules, Catid's bot/server archive, newer jowie ASSS,
+  Continuum encryption pieces, the new Hangar 18 art, Raptor Hangar font).
+- Hangar v2 (DESIGN "The hangar v2"): his top-down Hangar 18 over the
+  starfield, ships parked around it, pick and fly in the hangar, blue
+  barrier, menu bar as in a zone, straight cut to the loading screen, four
+  corner stations with always-shown labels glowing green on mouse-over.
+
+Open / next:
+- Owner to try flying in the hangar; ship size on the deck is the in-game
+  size (1 picture pixel = 1 game pixel) — say if he wants them bigger.
+- Is the Raptor Hangar font free to ship? (ask before using it).
+- `tools/hangar-art/` made the old picture; no longer used.

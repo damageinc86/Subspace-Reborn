@@ -1,11 +1,10 @@
 # Hangar pictures
 
-- `back.png`: the hangar seen from above ("Retro Hangar 18 Ship Selection
-  Bay"), supplied by the project owner (2026-11-29). Any size; the game
-  stretches it to its 640 x 360 picture space.
-- `layout.txt`: where the pad, parked ships, stations and moving parts
-  sit on that picture (hand-written; see `crates/client/src/hangar/layout.rs`).
-- Moving parts (`anim` lines) and a `front.png` drawn over the ships are
-  supported but none are used (owner, 2026-11-29: background only).
+- `back.png`: the owner's "Hangar 18" (2026-12-01), a top-down hangar deck
+  on a see-through background (the game draws its starfield behind it).
+  1 picture pixel = 1 game pixel.
+- `layout.txt`: the picture's size, the deck outline the ship flies inside
+  (its walls and the blue barrier are outside it), the parked ships and the
+  four stations (see `crates/client/src/hangar/layout.rs`).
 
-A `hangar` folder next to the program overrides any of these files.
+A `hangar` folder next to the program overrides either file.
