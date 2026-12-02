@@ -8,3 +8,15 @@
   four stations (see `crates/client/src/hangar/layout.rs`).
 
 A `hangar` folder next to the program overrides either file.
+
+## Space around the hangar (not in this repository)
+
+`layout.txt` also names a backdrop and two animations, drawn only when
+their files are in the `hangar` folder next to the program:
+
+- `hangar/backdrop.png`: the owner's blue/purple backdrop.
+- `hangar/neptune/*.png` and `hangar/nebula/*.png`: frames from the
+  **Pixel Space Complete Pack by CipriEnt** (https://ciprient.itch.io/pixel-space-complete-pack),
+  bought by the owner. Its licence allows shipping them inside the released
+  game but not uploading them to a public repository, so they are never
+  committed here.

@@ -71,3 +71,11 @@ but not sold on their own.
 - ASSS and its C# port Subspace Server .NET (GPL): read for setting names,
   units and server rules (e.g. how brick walls are laid).
 - oss-client (GPL): read for comparison only.
+
+## Pixel Space Complete Pack by CipriEnt
+
+https://ciprient.itch.io/pixel-space-complete-pack
+
+The planet and nebula animations around the hangar. Licensed to the owner
+for use inside the released game; not part of this repository and not
+covered by its licence.

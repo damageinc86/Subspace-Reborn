@@ -8,7 +8,13 @@
 //! deck 512,402 1350,402 1350,1018 512,1018     # the flyable floor
 //! spot 0 620 560 10 1        # ship, centre x y, facing 0-39, scale
 //! station "Engineering" 450 180 250 340 580 540   # area x y w h, sign x y
+//! backdrop "backdrop.png" 90   # under the stars, fills the window, opacity %
+//! anim "neptune" 250 230 2 55 10   # folder, centre x y, scale, opacity %, fps
 //! ```
+//!
+//! `backdrop` and `anim` pictures are read from the `hangar` folder next to
+//! the program (an `anim` folder holds its frames as PNGs, in name order);
+//! missing ones are simply not drawn.
 
 /// Everything in the layout file.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -19,6 +25,31 @@ pub struct Layout {
     pub deck: Vec<(i32, i32)>,
     pub spots: Vec<Spot>,
     pub stations: Vec<Station>,
+    pub backdrop: Option<Backdrop>,
+    pub anims: Vec<Anim>,
+}
+
+/// A picture under the starfield, filling the window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Backdrop {
+    pub file: String,
+    /// 0-100.
+    pub opacity: u32,
+}
+
+/// An animation in the scene (behind the hangar picture, over the stars).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Anim {
+    /// Folder in `hangar/` holding the frames.
+    pub folder: String,
+    /// Centre, picture pixels.
+    pub x: i32,
+    pub y: i32,
+    pub scale: u32,
+    /// 0-100.
+    pub opacity: u32,
+    /// Frames a second.
+    pub fps: u32,
 }
 
 /// A parking spot: a ship's centre and facing.
@@ -104,6 +135,35 @@ pub fn parse(text: &str) -> Result<Layout, String> {
                 area: (num(1)?, num(2)?, num(3)?, num(4)?),
                 sign: (num(5)?, num(6)?),
             }),
+            Some("backdrop") => {
+                let opacity = num(1)?;
+                if !(0..=100).contains(&opacity) {
+                    return Err(err("opacity must be 0-100"));
+                }
+                l.backdrop = Some(Backdrop {
+                    file: name.ok_or_else(|| err("backdrop needs a \"file\""))?,
+                    opacity: opacity as u32,
+                });
+            }
+            Some("anim") => {
+                let folder = name.ok_or_else(|| err("anim needs a \"folder\""))?;
+                let opacity = num(4)?;
+                if !(0..=100).contains(&opacity) {
+                    return Err(err("opacity must be 0-100"));
+                }
+                let fps = num(5)?;
+                if fps < 1 {
+                    return Err(err("fps must be at least 1"));
+                }
+                l.anims.push(Anim {
+                    folder,
+                    x: num(1)?,
+                    y: num(2)?,
+                    scale: num(3)?.clamp(1, 8) as u32,
+                    opacity: opacity as u32,
+                    fps: fps as u32,
+                });
+            }
             _ => return Err(err("unknown item")),
         }
     }
@@ -122,6 +182,32 @@ spot 0 620 560 10 1
 spot 8 930 945 0 1
 station "Engineering" 450 180 250 340 580 540
 "#;
+
+    #[test]
+    fn parses_backdrop_and_animations() {
+        let l = parse("backdrop \"space.png\" 90\nanim \"neptune\" 250 230 2 55 10\n").unwrap();
+        assert_eq!(
+            l.backdrop,
+            Some(Backdrop {
+                file: "space.png".into(),
+                opacity: 90
+            })
+        );
+        assert_eq!(
+            l.anims,
+            vec![Anim {
+                folder: "neptune".into(),
+                x: 250,
+                y: 230,
+                scale: 2,
+                opacity: 55,
+                fps: 10
+            }]
+        );
+        assert!(parse("backdrop \"a.png\" 120").is_err(), "opacity 0-100");
+        assert!(parse("anim neptune 1 2 3 4 5").is_err(), "folder in quotes");
+        assert!(parse("anim \"n\" 1 2 3 40 0").is_err(), "fps at least 1");
+    }
 
     #[test]
     fn parses_each_kind() {

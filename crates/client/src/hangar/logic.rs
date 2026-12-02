@@ -38,6 +38,26 @@ pub fn spot_at(l: &Layout, p: (i32, i32)) -> Option<usize> {
     })
 }
 
+/// Which frame of an `n`-frame loop shows at hangar tick `tick` (100 a
+/// second) when it runs at `fps`.
+pub fn anim_frame(tick: u32, fps: u32, n: usize) -> usize {
+    if n == 0 {
+        return 0;
+    }
+    (tick as u64 * fps as u64 / 100 % n as u64) as usize
+}
+
+/// Scale and top-left that make a `size` picture fill the whole `window`
+/// (keeping its shape; the overflow is cut off evenly).
+pub fn cover(window: (f32, f32), size: (i32, i32)) -> (f32, f32, f32) {
+    let s = (window.0 / size.0.max(1) as f32).max(window.1 / size.1.max(1) as f32);
+    (
+        s,
+        (window.0 - size.0 as f32 * s) / 2.0,
+        (window.1 - size.1 as f32 * s) / 2.0,
+    )
+}
+
 /// The picked ship's outline: full when picked, settling at a quarter
 /// (owner, 2026-12-01: it stays, faint).
 pub fn outline_alpha(elapsed: u32) -> f32 {
@@ -87,6 +107,28 @@ pub fn label_hit(r: (f32, f32, f32, f32), p: (f32, f32)) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn animation_frames_loop_at_their_speed() {
+        assert_eq!(super::anim_frame(0, 10, 32), 0);
+        assert_eq!(
+            super::anim_frame(9, 10, 32),
+            0,
+            "10 a second: 10 ticks each"
+        );
+        assert_eq!(super::anim_frame(10, 10, 32), 1);
+        assert_eq!(super::anim_frame(320, 10, 32), 0, "loops after 32 frames");
+        assert_eq!(super::anim_frame(5, 10, 0), 0, "no frames: no crash");
+    }
+
+    #[test]
+    fn backdrop_covers_the_whole_window() {
+        // A 1920 x 1080 picture in a 4:3 window: scaled to fill the height,
+        // the sides cut off evenly.
+        let (s, x, y) = super::cover((1600.0, 1200.0), (1920, 1080));
+        assert!((s - 1200.0 / 1080.0).abs() < 1e-4);
+        assert!(1920.0 * s >= 1600.0 && 1080.0 * s >= 1200.0);
+        assert!((x - (1600.0 - 1920.0 * s) / 2.0).abs() < 1e-3 && y.abs() < 1e-3);
+    }
     use super::*;
     use crate::hangar::layout::parse;
 

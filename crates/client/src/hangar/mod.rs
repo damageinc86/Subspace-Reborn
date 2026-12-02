@@ -95,6 +95,9 @@ struct Textures {
     nightwasp_shape: Texture2D,
     ship_frame: u32,
     nightwasp_frame: u32,
+    /// The layout's backdrop and animations (only those found).
+    backdrop: Option<(Texture2D, u32)>,
+    anims: Vec<(layout::Anim, Vec<Texture2D>)>,
 }
 
 pub struct Hangar {
@@ -115,6 +118,26 @@ pub struct Hangar {
 fn find_file(name: &str) -> Option<Rgba> {
     let exe = std::env::current_exe().ok()?;
     art::decode_file(&exe.parent()?.join("hangar").join(name))
+}
+
+/// An animation's frames: the PNGs in `hangar/<folder>/`, in name order.
+fn load_frames(folder: &str) -> Vec<Texture2D> {
+    let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| Some(e.parent()?.join("hangar").join(folder)))
+    else {
+        return Vec::new();
+    };
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
+        .unwrap_or_default();
+    files.retain(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("png")));
+    files.sort();
+    files
+        .iter()
+        .filter_map(|p| art::decode_file(p))
+        .map(|img| tex(&img))
+        .collect()
 }
 
 fn load_picture(name: &str) -> Option<Rgba> {
@@ -181,6 +204,16 @@ impl Hangar {
             ship_frame: art.ship_frame().max(1),
             nightwasp_frame: (art.nightwasp.width / 10).max(1),
             nightwasp: tex(&art.nightwasp),
+            backdrop: layout
+                .backdrop
+                .as_ref()
+                .and_then(|b| Some((tex(&find_file(&b.file)?), b.opacity))),
+            anims: layout
+                .anims
+                .iter()
+                .map(|a| (a.clone(), load_frames(&a.folder)))
+                .filter(|(_, f)| !f.is_empty())
+                .collect(),
         };
         let mut h = Self::for_test(layout, last_ship, landing);
         h.tex = Some(textures);
@@ -427,13 +460,48 @@ impl Hangar {
         let Some(t) = &self.tex else { return };
         let (s, ox, oy) = logic::fit((screen_width(), screen_height()), self.layout.size);
         clear_background(BLACK);
-        // The starfield behind the hangar moves with the ship (parallax).
         let ((fx, fy), dir) = self.flyer();
+        // The backdrop under the stars, filling the window (owner,
+        // 2026-12-01).
+        if let Some((b, opacity)) = &t.backdrop {
+            let (bs, bx, by) = logic::cover(
+                (screen_width(), screen_height()),
+                (b.width() as i32, b.height() as i32),
+            );
+            draw_texture_ex(
+                b,
+                bx,
+                by,
+                Color::new(1.0, 1.0, 1.0, *opacity as f32 / 100.0),
+                DrawTextureParams {
+                    dest_size: Some(vec2(b.width() * bs, b.height() * bs)),
+                    ..Default::default()
+                },
+            );
+        }
         // The hangar floats: the stars drift a few pixels, slowly.
         crate::stars::draw(
             logic::float_offset(self.tick),
             (screen_width(), screen_height()),
         );
+        // Animations over the stars, behind the hangar (owner, 2026-12-01).
+        for (a, frames) in &t.anims {
+            let f = &frames[logic::anim_frame(self.tick, a.fps, frames.len())];
+            let (w, h) = (
+                f.width() * a.scale as f32 * s,
+                f.height() * a.scale as f32 * s,
+            );
+            draw_texture_ex(
+                f,
+                ox + a.x as f32 * s - w / 2.0,
+                oy + a.y as f32 * s - h / 2.0,
+                Color::new(1.0, 1.0, 1.0, a.opacity as f32 / 100.0),
+                DrawTextureParams {
+                    dest_size: Some(vec2(w, h)),
+                    ..Default::default()
+                },
+            );
+        }
         draw_texture_ex(
             &t.back,
             ox,

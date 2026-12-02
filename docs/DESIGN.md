@@ -774,6 +774,15 @@ Replaces the still picture below (plan:
   Left/Right carry on past its note (owner, v0.0.25). No arrow-key cycling
   of stations (owner). The hangar bar is solid; the lit or hovered button
   is bright neon teal with a teal glow (owner, v0.0.25; was soft blue).
+- **Space around the hangar** (owner, v0.0.25): a backdrop (his
+  blue/purple picture) under the stars at 90% opacity ("10% transparency"),
+  a turning Neptune in the upper left and the filament nebula on the right,
+  middle, both at 55% opacity ("45% transparency"), over the stars and
+  behind the hangar. Set in `layout.txt` (`backdrop`, `anim` lines). The
+  animations come from a bought asset pack whose licence forbids public
+  repositories: the files live only in the game's `hangar` folder on the
+  owner's PC (each delivery copies it forward). To do before other players
+  get them: a private place the release build can fetch them from.
 - **Ship look:** a shadow under each ship; the picked ship's neon-green
   outline fades to 25% and stays (owner, v0.0.24).
 - **Zones → test zone cuts straight to the loading screen** (passing stars).

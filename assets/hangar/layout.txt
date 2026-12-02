@@ -28,3 +28,11 @@ station "Engineering" 440 170 280 360 590 335
 station "Archives & Records" 1140 170 280 360 1270 335
 station "Storage Depot" 440 860 230 220 560 965
 station "Deployment" 1190 860 230 220 1300 965
+
+# Space around the hangar (owner, 2026-12-01). These pictures are licensed
+# for the released game only, not for this public repository, so they are
+# not in it: put them in the `hangar` folder next to the program (missing
+# ones are simply not drawn). Opacity is in percent.
+backdrop "backdrop.png" 90                 # blue_purple, under the stars
+anim "neptune" 210 210 2 55 10             # upper left (Pixel Space: neptune_001)
+anim "nebula" 1735 540 3 55 8              # right, middle (Pixel Space: filament_nebula)
