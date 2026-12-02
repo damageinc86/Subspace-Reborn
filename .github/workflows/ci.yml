@@ -36,8 +36,7 @@ jobs:
       - name: Count licensed art
         shell: bash
         run: |
-          echo "Licensed art files to bake in: $(find art/hangar -type f 2>/dev/null | wc -l)"
-          find art -path art/.git -prune -o -type f -print 2>/dev/null | sort | sed -n '1,5p;$p'
+          echo "Licensed art files to bake in: $(find art -path '*/hangar/*' -type f 2>/dev/null | wc -l)"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

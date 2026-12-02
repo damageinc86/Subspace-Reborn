@@ -15,7 +15,9 @@ fn main() {
     let art = std::env::var_os("SSR_ART_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("art"));
-    let hangar = art.join("hangar");
+    // `hangar/` at the top of the art repository, or one folder down (the
+    // owner's first upload landed in `art-upload/hangar/`).
+    let hangar = find_hangar(&art).unwrap_or_else(|| art.join("hangar"));
     println!("cargo:rerun-if-changed={}", hangar.display());
     let mut files = Vec::new();
     collect(&hangar, &hangar, &mut files);
@@ -32,6 +34,21 @@ fn main() {
     out.push_str("];\n");
     let dest = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("licensed_art.rs");
     std::fs::write(dest, out).unwrap();
+}
+
+fn find_hangar(art: &Path) -> Option<PathBuf> {
+    let top = art.join("hangar");
+    if top.is_dir() {
+        return Some(top);
+    }
+    let mut subs: Vec<PathBuf> = std::fs::read_dir(art)
+        .ok()?
+        .flatten()
+        .map(|e| e.path().join("hangar"))
+        .filter(|p| p.is_dir())
+        .collect();
+    subs.sort();
+    subs.into_iter().next()
 }
 
 /// Every file under `dir`, named by its path from `base` with `/`.
