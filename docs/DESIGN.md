@@ -775,7 +775,7 @@ Replaces the still picture below (plan:
   of stations (owner). The hangar bar is solid; the lit or hovered button
   is bright neon teal with a teal glow (owner, v0.0.25; was soft blue).
 - **Space around the hangar** (owner, v0.0.25): a backdrop (his
-  blue/purple picture) under the stars, faint (10% opacity), a turning
+  blue/purple picture) under the stars at 50% opacity, a turning
   Neptune in the upper left and the filament nebula on the right, middle,
   both faint (45% opacity), over the stars and behind the hangar. Set in `layout.txt` (`backdrop`, `anim` lines). The
   animations come from a bought asset pack whose licence forbids public
