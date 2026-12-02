@@ -733,3 +733,13 @@ Owner: engine sound and bar fine in v0.0.25. Asked for, all done:
   gameplay (later)" is now "Save recent gameplay video archive".
 - v0.0.26 published and delivered (settings.cfg and zones/ copied from
   v0.0.25; 65 art files baked in).
+
+Owner, end of session (2026-12-01): v0.0.26 works, SVS test zone with bots
+still plays fine. **Next session (owner's pick):** a test **Trench Wars
+turf flag zone** with its flag game running, with bots whose behaviour is
+built from zero's bots and the reference folder (mervbot-trench turf
+rules are noted in DESIGN: a touch claims after 3 s, hold 90 s, 30 s
+round delay, 10 s countdown; now that the project is AGPL, ASSS code can
+be used too). Start with brainstorming: map (real Trench Wars `.lvl` in
+`Continuum.zip`?), settings, turf rules, bot roles (attack/defend flags),
+and which map-sector pieces this needs.
