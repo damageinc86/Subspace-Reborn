@@ -684,7 +684,7 @@ publishes a release, then Claude downloads
 `Documents\Subspace Reborn` folder and unzips it there.
 
 **Test builds without a release (2026-11-28):** every push to `main`
-builds the Windows, macOS and Linux zips in CI (`ci.yml`, kept 30 days);
+builds the Windows and Linux zips in CI (`ci.yml`, kept 30 days);
 the owner can download them from the run's page (Actions -> latest CI run ->
 Artifacts). The owner asked for Claude to send zips directly, but Claude's
 workspace cannot reach GitHub's file storage (artifact and release
@@ -693,9 +693,12 @@ download, so it cannot fetch or build Windows/macOS zips itself. If the
 chat is linked to the owner's computer through the desktop app (with a
 command line there), Claude could download the zips onto it instead.
 
-GitHub Actions also builds Windows, macOS and Linux binaries when a release is
+GitHub Actions also builds the Windows download when a release is
 published on GitHub (the owner creates it on the website; Claude's
-workspace may not push tags) and attaches them to that release.
+workspace may not push tags) and attaches it to that release. **Windows
+only for now (owner, 2026-12-01):** Mac and Linux release downloads and
+the macOS checks are paused until the owner asks; to bring them back, add
+their lines to the lists in `release.yml` and `ci.yml`.
 
 ## Flag game (built 2026-11-29, v0.0.17)
 

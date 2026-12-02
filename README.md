@@ -49,5 +49,5 @@ Continuum (with `tiles.bm2` and `ships.bm2`) next to the program.
     cargo test      # run the physics tests
     cargo run --bin subspace-reborn
 
-Downloads for Windows, macOS and Linux appear under **Releases** when a
-release is published on GitHub.
+The Windows download appears under **Releases** when a release is
+published on GitHub (Mac and Linux downloads are paused for now).
