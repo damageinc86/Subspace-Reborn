@@ -33,6 +33,10 @@ jobs:
           repository: damageinc86/subspace-eternum-artwork-assets
           token: ${{ env.ART_TOKEN }}
           path: art
+      - name: Count licensed art
+        shell: bash
+        run: |
+          echo "Licensed art files to bake in: $(find art/hangar -type f 2>/dev/null | wc -l)"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
