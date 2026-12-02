@@ -220,6 +220,23 @@ impl World {
         self.players[id as usize].change_ship(kind);
     }
 
+    /// Start or stop watching (Continuum's Spectate key). Watching drops
+    /// flags, weapons and turret links like a ship change; stopping enters
+    /// play again in the same ship next tick.
+    pub fn spectate(&mut self, id: u16, on: bool) {
+        let i = id as usize;
+        if on && !self.players[i].spectating {
+            self.drop_flags(i, false);
+            self.weapons.clear_owner(id);
+            self.unlink(id);
+            let p = &mut self.players[i];
+            p.in_game = false;
+            p.enter_delay = 0;
+            p.explosion_ticks = 0;
+        }
+        self.players[i].spectating = on;
+    }
+
     fn settings_of(&self, id: usize) -> ShipSettings {
         self.ships[self.players[id].kind.index()]
     }

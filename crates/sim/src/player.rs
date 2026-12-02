@@ -62,6 +62,8 @@ pub struct Player {
     pub left: bool,
     /// The carrier this player rides on as a turret (`crate::attach`).
     pub attached_to: Option<u16>,
+    /// Watching, not playing (the Spectate key); stays out of play.
+    pub spectating: bool,
 }
 
 impl Player {
@@ -85,6 +87,7 @@ impl Player {
             points: 0,
             left: false,
             attached_to: None,
+            spectating: false,
         }
     }
 
@@ -196,6 +199,9 @@ impl Player {
             return false;
         }
         if !self.in_game {
+            if self.spectating {
+                return false;
+            }
             let radius = settings.radius_pixels();
             let (tx, ty) = spawn_tile(
                 arena,

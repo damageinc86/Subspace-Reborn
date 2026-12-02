@@ -155,7 +155,19 @@ impl Game {
     /// Switch ship (Esc then 1-9): the new ship appears at a start
     /// position on the next tick, with full energy.
     pub fn change_ship(&mut self, kind: ShipKind) {
+        self.world.spectate(self.me, false);
         self.world.change_ship(self.me, kind);
+    }
+
+    /// The Spectate key: leave play to watch, or come back in the same ship.
+    pub fn toggle_spectate(&mut self) {
+        let on = !self.spectating();
+        self.world.spectate(self.me, on);
+    }
+
+    /// Whether we are watching instead of playing.
+    pub fn spectating(&self) -> bool {
+        self.player().spectating
     }
 
     /// Current speed in the original unit (pixels per 10 seconds).
@@ -181,6 +193,8 @@ fn merge_pressed(a: Input, b: Input) -> Input {
         cloak: a.cloak || b.cloak,
         xradar: a.xradar || b.xradar,
         antiwarp: a.antiwarp || b.antiwarp,
+        attach: a.attach.or(b.attach),
+        detach_turrets: a.detach_turrets || b.detach_turrets,
         ..a
     }
 }
@@ -214,6 +228,24 @@ mod tests {
 
     fn svs_game() -> Game {
         Game::new(TileMap::from_lvl(include_bytes!("../../../assets/maps/svs.lvl")).unwrap())
+    }
+
+    #[test]
+    fn spectate_key_toggles_spectator() {
+        let mut g = Game::new(TileMap::empty());
+        assert!(g.player().in_game);
+        g.toggle_spectate();
+        for _ in 0..300 {
+            g.run_tick(Input::NONE);
+        }
+        assert!(!g.player().in_game, "spectating stays out of play");
+        assert!(g.spectating());
+        g.toggle_spectate();
+        for _ in 0..300 {
+            g.run_tick(Input::NONE);
+        }
+        assert!(g.player().in_game, "back in the same ship");
+        assert_eq!(g.kind(), ShipKind::Warbird);
     }
 
     #[test]

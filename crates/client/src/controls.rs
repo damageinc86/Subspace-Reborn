@@ -105,6 +105,22 @@ impl Actions {
         };
         (held, pressed)
     }
+
+    /// The keys that act on the player selected in the roster: Attach
+    /// (F7) with `selected`, Detach turrets (Ctrl+F7).
+    pub fn roster_input(&self, selected: Option<u16>) -> Input {
+        // Ctrl+F7 (Detach turrets) wins over F7 when both match.
+        let detach = self.pressed(Action::DetachTurrets);
+        Input {
+            attach: if self.pressed(Action::Attach) && !detach {
+                selected
+            } else {
+                None
+            },
+            detach_turrets: detach,
+            ..Input::NONE
+        }
+    }
 }
 
 /// Actions from the keyboard alone (pure, for tests).
@@ -240,6 +256,35 @@ mod tests {
         }
         fn pressed(&self, key: Key) -> bool {
             self.1.contains(&key)
+        }
+    }
+
+    #[test]
+    fn attach_key_uses_roster_selection() {
+        let o = Options::default();
+        let f7 = Key::Code(KeyCode::F7);
+        let a = keyboard_actions(&o, &Held(vec![f7], vec![f7]));
+        let input = a.roster_input(Some(5));
+        assert_eq!(input.attach, Some(5));
+        assert!(!input.detach_turrets);
+        // Nobody selected: nothing to attach to.
+        assert_eq!(a.roster_input(None).attach, None);
+    }
+
+    #[test]
+    fn detach_turrets_key_maps() {
+        let o = Options::default();
+        let f7 = Key::Code(KeyCode::F7);
+        let a = keyboard_actions(&o, &Held(vec![f7, Key::Ctrl], vec![f7]));
+        let input = a.roster_input(Some(5));
+        assert!(input.detach_turrets, "Ctrl+F7");
+        assert_eq!(input.attach, None);
+    }
+
+    #[test]
+    fn every_bindable_action_has_an_effect() {
+        for a in crate::options::Action::ALL {
+            assert!(a.built(), "{a:?} does nothing yet");
         }
     }
 

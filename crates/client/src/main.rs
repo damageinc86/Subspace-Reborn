@@ -84,6 +84,7 @@ fn roster(game: &Game) -> Vec<statbox::RosterPlayer> {
         .iter()
         .filter(|p| !p.left)
         .map(|p| statbox::RosterPlayer {
+            id: p.id,
             name: if p.id == me {
                 "You".into()
             } else {
@@ -312,6 +313,8 @@ async fn main() {
     let mut menu_clock = 0.0f64;
     // SSR_HELP=n: show help page n (from 0) in the game.
     let mut statbox = statbox::Statbox::default();
+    // The Graphics key (F8) hides the starfield and light effects.
+    let mut show_graphics = true;
     let mut help = help::Help {
         page: std::env::var("SSR_HELP").ok().and_then(|v| v.parse().ok()),
     };
@@ -406,6 +409,19 @@ async fn main() {
         }
         let screenshot = actions.pressed(A::Screenshot);
         let (mut input, mut pressed) = actions.ship_input();
+        // F7 / Ctrl+F7 act on the player ticked in the roster.
+        if matches!(screen, Screen::Playing) && !menu.selectable() && !settings_was_open {
+            let keys = actions.roster_input(statbox.selected_id(&roster(&game)));
+            pressed.attach = keys.attach;
+            pressed.detach_turrets = keys.detach_turrets;
+            if actions.pressed(A::Spectate) {
+                game.toggle_spectate();
+            }
+            // Graphics (F8): the decorative background on and off.
+            if actions.pressed(A::Graphics) {
+                show_graphics = !show_graphics;
+            }
+        }
         if dev.autopilot {
             input = autopilot(game.tick);
             // SSR_AUTOPILOT=bombs: bombs only; =rocket / =burst: fire a
@@ -622,11 +638,7 @@ async fn main() {
             Some(ui::Action::OpenSettings) => settings.show(),
             Some(ui::Action::PeekSettings) => settings.show_from_bar(),
             Some(ui::Action::Quit) => break,
-            Some(ui::Action::Spectate) => chat.add(
-                chat::Kind::Arena,
-                "",
-                "Spectating comes with the server (Milestone 3).",
-            ),
+            Some(ui::Action::Spectate) => game.toggle_spectate(),
             Some(ui::Action::ChangeShip(kind)) => game.change_ship(kind),
             Some(ui::Action::ReturnToHangar) => {
                 // Going to the hangar ends this game; the ship flies home.
@@ -682,14 +694,29 @@ async fn main() {
         let shake = effects.shake(&game);
         let strength = options.screen_shake as f32 / 100.0;
         let shake = (shake.0 * strength, shake.1 * strength);
+        // Watching: the camera follows the player ticked in the roster.
+        let followed = if game.spectating() {
+            statbox
+                .selected_id(&roster(&game))
+                .map(|id| game.world.players[id as usize].ship)
+                .unwrap_or(*game.ship())
+        } else {
+            *game.ship()
+        };
         let cam = (
-            game.ship().x as f32 / 1000.0 + shake.0,
-            game.ship().y as f32 / 1000.0 + shake.1,
+            followed.x as f32 / 1000.0 + shake.0,
+            followed.y as f32 / 1000.0 + shake.1,
         );
-        draw_stars(cam);
+        if show_graphics {
+            draw_stars(cam);
+        }
         draw_tiles(game.map(), &tiles_tex, cam, TileLayer::UnderShips);
         // Settings > Video > Light effects: walls lit by weapons and effects.
-        let light_strength = options.lighting as f32 / 100.0;
+        let light_strength = if show_graphics {
+            options.lighting as f32 / 100.0
+        } else {
+            0.0
+        };
         let lights: Vec<lighting::Light> = if light_strength > 0.0 {
             combat::light_sources(&game, &effects)
                 .into_iter()

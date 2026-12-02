@@ -32,6 +32,8 @@ pub enum View {
 /// What the roster knows about a player.
 #[derive(Clone, Debug, Default)]
 pub struct RosterPlayer {
+    /// The player's id in the world.
+    pub id: u16,
     pub name: String,
     pub squad: String,
     pub freq: u16,
@@ -100,6 +102,14 @@ impl Statbox {
                 .position(|l| l.player.is_some_and(|i| &players[i].name == n))
         });
         named.or_else(|| rows.iter().position(|l| l.player.is_some()))
+    }
+
+    /// The id of the ticked player (F7 attaches to them).
+    pub fn selected_id(&self, players: &[RosterPlayer]) -> Option<u16> {
+        let my_freq = players.iter().find(|p| p.me).map_or(0, |p| p.freq);
+        let row = self.selected_row(players)?;
+        let i = lines(self.view, players, my_freq).get(row)?.player?;
+        Some(players[i].id)
     }
 
     /// PgUp / PgDn: move the tick one player up or down the list as shown

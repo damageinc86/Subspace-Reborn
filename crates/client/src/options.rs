@@ -138,13 +138,10 @@ impl Action {
         self.label().split(' ').map(capitalise).collect()
     }
 
-    /// Whether the game has this yet (the others are kept for later
-    /// milestones: stat box, turrets, spectating, graphics switching).
+    /// Whether the game has this yet (every action works since
+    /// 2026-12-02; kept for actions added later).
     pub fn built(self) -> bool {
-        !matches!(
-            self,
-            Action::Attach | Action::DetachTurrets | Action::Spectate | Action::Graphics
-        )
+        true
     }
 
     /// Continuum's default keys (owner's mockup).
