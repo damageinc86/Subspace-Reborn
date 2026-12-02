@@ -1,7 +1,7 @@
 //! Bakes licensed art into the game when it is present at build time.
 //!
 //! Bought art whose licence forbids public repositories (owner, 2026-12-01)
-//! lives in the private repository `damageinc86/subspace-eternum-artwork-assets`.
+//! lives in the private repository `damageinc86/subspace-eternal-artwork-assets`.
 //! The release builder checks it out into `art/` at the workspace root (or
 //! `SSR_ART_DIR` points elsewhere); its `hangar/` files are embedded. With
 //! no art there the game is built without them and simply doesn't draw them.

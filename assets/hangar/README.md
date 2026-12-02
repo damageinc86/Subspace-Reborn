@@ -22,7 +22,7 @@ their files are in the `hangar` folder next to the program:
   committed here.
 
 They live in the owner's **private** repository
-`damageinc86/subspace-eternum-artwork-assets` (folder `hangar/`). The
+`damageinc86/subspace-eternal-artwork-assets` (folder `hangar/`). The
 release builder checks it out into `art/` (needs the `ART_TOKEN` secret, a
 read-only key) and `crates/client/build.rs` bakes the files into the game.
 Builds without it simply leave them out. Loose files in a `hangar` folder

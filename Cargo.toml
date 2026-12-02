@@ -13,7 +13,7 @@ members = [
 version = "0.0.26"
 edition = "2021"
 license = "AGPL-3.0-or-later"
-repository = "https://github.com/damageinc86/subspace-eternum"
+repository = "https://github.com/damageinc86/subspace-eternal"
 
 [profile.release]
 lto = true

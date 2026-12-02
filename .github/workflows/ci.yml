@@ -30,7 +30,7 @@ jobs:
         if: env.ART_TOKEN != ''
         uses: actions/checkout@v4
         with:
-          repository: damageinc86/subspace-eternum-artwork-assets
+          repository: damageinc86/subspace-eternal-artwork-assets
           token: ${{ env.ART_TOKEN }}
           path: art
       - name: Count licensed art

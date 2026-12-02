@@ -743,3 +743,7 @@ round delay, 10 s countdown; now that the project is AGPL, ASSS code can
 be used too). Start with brainstorming: map (real Trench Wars `.lvl` in
 `Continuum.zip`?), settings, turf rules, bot roles (attack/defend flags),
 and which map-sector pieces this needs.
+- Owner renamed (2026-12-01 night) the repository to `subspace-eternal`,
+  the art repository to `subspace-eternal-artwork-assets`, and his folder
+  to `Documents\subspace-eternal`. All references updated; working copy's
+  remote points at github.com/damageinc86/subspace-eternal.
