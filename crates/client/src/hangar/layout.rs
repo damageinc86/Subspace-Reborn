@@ -8,7 +8,7 @@
 //! deck 512,402 1350,402 1350,1018 512,1018     # the flyable floor
 //! spot 0 620 560 10 1        # ship, centre x y, facing 0-39, scale
 //! station "Engineering" 450 180 250 340 580 540   # area x y w h, sign x y
-//! backdrop "backdrop.png" 90   # under the stars, fills the window, opacity %
+//! backdrop "backdrop.png" 50   # under the stars, fills the window, brightness %
 //! anim "neptune" 250 230 2 55 10   # folder, centre x y, scale, opacity %, fps
 //! ```
 //!
@@ -33,8 +33,8 @@ pub struct Layout {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Backdrop {
     pub file: String,
-    /// 0-100.
-    pub opacity: u32,
+    /// Brightness, 0-100 (always solid: owner, 2026-12-01).
+    pub brightness: u32,
 }
 
 /// An animation in the scene (behind the hangar picture, over the stars).
@@ -136,13 +136,13 @@ pub fn parse(text: &str) -> Result<Layout, String> {
                 sign: (num(5)?, num(6)?),
             }),
             Some("backdrop") => {
-                let opacity = num(1)?;
-                if !(0..=100).contains(&opacity) {
-                    return Err(err("opacity must be 0-100"));
+                let brightness = num(1)?;
+                if !(0..=100).contains(&brightness) {
+                    return Err(err("brightness must be 0-100"));
                 }
                 l.backdrop = Some(Backdrop {
                     file: name.ok_or_else(|| err("backdrop needs a \"file\""))?,
-                    opacity: opacity as u32,
+                    brightness: brightness as u32,
                 });
             }
             Some("anim") => {
@@ -190,7 +190,7 @@ station "Engineering" 450 180 250 340 580 540
             l.backdrop,
             Some(Backdrop {
                 file: "space.png".into(),
-                opacity: 90
+                brightness: 90
             })
         );
         assert_eq!(
@@ -204,7 +204,7 @@ station "Engineering" 450 180 250 340 580 540
                 fps: 10
             }]
         );
-        assert!(parse("backdrop \"a.png\" 120").is_err(), "opacity 0-100");
+        assert!(parse("backdrop \"a.png\" 120").is_err(), "brightness 0-100");
         assert!(parse("anim neptune 1 2 3 4 5").is_err(), "folder in quotes");
         assert!(parse("anim \"n\" 1 2 3 40 0").is_err(), "fps at least 1");
     }

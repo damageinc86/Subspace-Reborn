@@ -5,3 +5,4 @@ __pycache__/
 # Licensed hangar art must never be committed (see assets/hangar/README.md)
 /assets/hangar/*/
 /assets/hangar/backdrop.png
+/art/

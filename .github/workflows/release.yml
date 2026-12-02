@@ -20,8 +20,20 @@ jobs:
             name: windows-x86_64
             exe: ".exe"
     runs-on: ${{ matrix.os }}
+    env:
+      ART_TOKEN: ${{ secrets.ART_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+      # Bought art (private repository, licence forbids public ones) is
+      # baked into the game when the ART_TOKEN secret is set (owner,
+      # 2026-12-01); without it the game is built without that art.
+      - name: Licensed art
+        if: env.ART_TOKEN != ''
+        uses: actions/checkout@v4
+        with:
+          repository: damageinc86/subspace-eternum-artwork-assets
+          token: ${{ env.ART_TOKEN }}
+          path: art
       - uses: dtolnay/rust-toolchain@stable
       - name: Linux sound headers
         if: runner.os == 'Linux'

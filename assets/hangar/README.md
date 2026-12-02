@@ -20,3 +20,11 @@ their files are in the `hangar` folder next to the program:
   bought by the owner. Its licence allows shipping them inside the released
   game but not uploading them to a public repository, so they are never
   committed here.
+
+They live in the owner's **private** repository
+`damageinc86/subspace-eternum-artwork-assets` (folder `hangar/`). The
+release builder checks it out into `art/` (needs the `ART_TOKEN` secret, a
+read-only key) and `crates/client/build.rs` bakes the files into the game.
+Builds without it simply leave them out. Loose files in a `hangar` folder
+next to the program still win over baked-in ones. Locally:
+`SSR_ART_DIR=/path/to/art cargo build`.

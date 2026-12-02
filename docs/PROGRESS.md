@@ -703,9 +703,12 @@ Owner, after v0.0.24:
   silently). Fixed with a test.
 - New screenshot option `SSR_HANGAR_BAR=1` (opens the hangar's Zones menu).
 - Space around the hangar: backdrop + Neptune + filament nebula (DESIGN).
-  Their files are NOT in the repo (asset licence): deliveries must copy the
-  `hangar` folder from the previous version folder, like settings.cfg.
+  Their files are NOT in the repo (asset licence): they go in the owner's
+  private `damageinc86/subspace-eternum-artwork-assets` (`hangar/`), baked
+  in by the builder when the `ART_TOKEN` secret is set. Owner setting up:
+  the Claude GitHub app's access to that repo, the read-only key, the
+  secret. Then upload the art there (from `/home/claude/licensed-art`).
   Claude's copy for screenshots: `/home/claude/licensed-hangar` (outside
   the repo); the owner's source: `possible artwork and elements\Pixel_Space_Complete_Bundle`.
-- Open: where the backdrop picture came from (its licence); private
-  storage for licensed art so public releases can include it.
+- Open: where the backdrop picture came from (its licence); the key's
+  expiry date (art stops appearing in new builds when it runs out).

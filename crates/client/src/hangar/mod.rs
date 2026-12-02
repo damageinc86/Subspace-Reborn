@@ -95,7 +95,8 @@ struct Textures {
     nightwasp_shape: Texture2D,
     ship_frame: u32,
     nightwasp_frame: u32,
-    /// The layout's backdrop and animations (only those found).
+    /// The layout's backdrop (with its brightness) and animations (only
+    /// those found).
     backdrop: Option<(Texture2D, u32)>,
     anims: Vec<(layout::Anim, Vec<Texture2D>)>,
 }
@@ -122,11 +123,19 @@ fn find_file(name: &str) -> Option<Rgba> {
 
 /// An animation's frames: the PNGs in `hangar/<folder>/`, in name order.
 fn load_frames(folder: &str) -> Vec<Texture2D> {
+    let baked = || {
+        embedded_frames(licensed::FILES, folder)
+            .into_iter()
+            .filter_map(art::decode)
+            .map(|img| tex(&img))
+            .collect()
+    };
     let Some(dir) = std::env::current_exe()
         .ok()
         .and_then(|e| Some(e.parent()?.join("hangar").join(folder)))
+        .filter(|d| d.is_dir())
     else {
-        return Vec::new();
+        return baked();
     };
     let mut files: Vec<_> = std::fs::read_dir(dir)
         .map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).collect())
@@ -138,6 +147,28 @@ fn load_frames(folder: &str) -> Vec<Texture2D> {
         .filter_map(|p| art::decode_file(p))
         .map(|img| tex(&img))
         .collect()
+}
+
+/// Licensed art baked in at build time (see `build.rs`); empty in builds
+/// made without the private art repository.
+mod licensed {
+    include!(concat!(env!("OUT_DIR"), "/licensed_art.rs"));
+}
+
+/// A baked-in file by its name under `hangar/`.
+fn embedded<'a>(files: &[(&str, &'a [u8])], name: &str) -> Option<&'a [u8]> {
+    files.iter().find(|(n, _)| *n == name).map(|(_, b)| *b)
+}
+
+/// A baked-in animation's frames: the PNGs in `folder/`, in name order.
+fn embedded_frames<'a>(files: &[(&str, &'a [u8])], folder: &str) -> Vec<&'a [u8]> {
+    let prefix = format!("{folder}/");
+    let mut found: Vec<_> = files
+        .iter()
+        .filter(|(n, _)| n.starts_with(&prefix) && n.to_ascii_lowercase().ends_with(".png"))
+        .collect();
+    found.sort_by_key(|(n, _)| *n);
+    found.into_iter().map(|(_, b)| *b).collect()
 }
 
 fn load_picture(name: &str) -> Option<Rgba> {
@@ -204,10 +235,11 @@ impl Hangar {
             ship_frame: art.ship_frame().max(1),
             nightwasp_frame: (art.nightwasp.width / 10).max(1),
             nightwasp: tex(&art.nightwasp),
-            backdrop: layout
-                .backdrop
-                .as_ref()
-                .and_then(|b| Some((tex(&find_file(&b.file)?), b.opacity))),
+            backdrop: layout.backdrop.as_ref().and_then(|b| {
+                let img = find_file(&b.file)
+                    .or_else(|| art::decode(embedded(licensed::FILES, &b.file)?))?;
+                Some((tex(&img), b.brightness))
+            }),
             anims: layout
                 .anims
                 .iter()
@@ -463,7 +495,8 @@ impl Hangar {
         let ((fx, fy), dir) = self.flyer();
         // The backdrop under the stars, filling the window (owner,
         // 2026-12-01).
-        if let Some((b, opacity)) = &t.backdrop {
+        // Solid, darkened to its brightness (owner).
+        if let Some((b, brightness)) = &t.backdrop {
             let (bs, bx, by) = logic::cover(
                 (screen_width(), screen_height()),
                 (b.width() as i32, b.height() as i32),
@@ -472,7 +505,10 @@ impl Hangar {
                 b,
                 bx,
                 by,
-                Color::new(1.0, 1.0, 1.0, *opacity as f32 / 100.0),
+                {
+                    let v = *brightness as f32 / 100.0;
+                    Color::new(v, v, v, 1.0)
+                },
                 DrawTextureParams {
                     dest_size: Some(vec2(b.width() * bs, b.height() * bs)),
                     ..Default::default()
@@ -1016,6 +1052,29 @@ mod tests {
         let l = layout::parse(BUILT_IN_LAYOUT).unwrap();
         let landed = Hangar::for_test(l, ShipKind::Warbird, true);
         assert_eq!(landed.outline_alpha(), 1.0, "full when back from a zone");
+    }
+
+    #[test]
+    fn baked_in_art_is_found_by_name_and_folder() {
+        let files: &[(&str, &[u8])] = &[
+            ("backdrop.png", b"b"),
+            ("neptune/n_01.png", b"1"),
+            ("neptune/n_00.png", b"0"),
+            ("nebula/x_00.png", b"x"),
+            ("neptune/readme.txt", b"t"),
+        ];
+        assert_eq!(embedded(files, "backdrop.png"), Some(&b"b"[..]));
+        assert_eq!(embedded(files, "missing.png"), None);
+        let frames = embedded_frames(files, "neptune");
+        assert_eq!(
+            frames,
+            vec![&b"0"[..], &b"1"[..]],
+            "PNGs only, in name order"
+        );
+        assert!(
+            embedded_frames(files, "nep").is_empty(),
+            "whole folder names only"
+        );
     }
 
     #[test]
