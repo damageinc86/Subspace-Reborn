@@ -79,7 +79,7 @@
 
 - [ ] **Step 1: Failing tests** `attach_key_uses_roster_selection` (Attach action pressed + selection id 5 → `Input.attach == Some(5)`), `detach_turrets_key_maps`, `spectate_key_toggles_spectator` (Game leaves play → `in_game == false`, again → re-enters by Continuum's rule), `graphics_key_does_what_continuum_does` (builder first confirms the Graphics action in Continuum; test that behaviour), `every_bindable_action_has_an_effect` (loop over `Action::ALL`: each maps to an input bit or a client action; none ignored).
 - [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement; chat messages for `AttachRefused` in Continuum's wording; audit `Action::ALL` against Continuum's key screen/F1 help (record any addition in DESIGN "Keys").
+- [ ] **Step 3:** Implement; `AttachRefused` shows **nothing** to the player (owner 2026-12-02: silent; the event stays for bots/tests); audit `Action::ALL` against Continuum's key screen/F1 help (record any addition in DESIGN "Keys").
 - [ ] **Step 4:** PASS; manual check in SVS: tick a Terrier bot (`?bot add` Terrier) → F7 attaches.
 - [ ] **Step 5:** Commit `Keys: attach, detach turrets, spectate, graphics`.
 
@@ -135,7 +135,7 @@
 - Modify: workspace `Cargo.toml`, `crates/sim/src/world.rs` (`World::send_to_spawn(id: u16)`)
 
 **Interfaces:**
-- Produces: `modes::Mode` enum `{ None, Turf(TurfRules) }`; `modes::parse(text: &str) -> Result<Mode, String>` (line errors "line N: ..."); `TurfRules { claim_delay: u32, hold: u32, end_show: u32, announce: u32, round_delay: u32, countdown: u32, warp_before_start: u32, warn_at: Vec<u32> }` in ticks, file values in seconds; defaults = Trench Wars (3, 90, 7, 10, 30, 10, 2, [30,10,1]); `modes::Runner::new(mode: Mode)`, `fn tick(&mut self, world: &mut World) -> Vec<Out>`; `enum Out { Message { text: String, sound: Option<u8> }, RoundWon { team: u16 } }`; `Runner::status(&self) -> String` (for `?flags`/HUD: holding team, seconds left).
+- Produces: `modes::Mode` enum `{ None, Turf(TurfRules) }`; `modes::parse(text: &str) -> Result<Mode, String>` (line errors "line N: ..."); `TurfRules { claim_delay: u32, hold: u32, end_show: u32, announce: u32, round_delay: u32, countdown: u32, warp_before_start: u32, warn_at: Vec<u32> }` in ticks, file values in seconds; defaults = Trench Wars (3, 90, 7, 10, 30, 10, 2, [30,10,1]); `modes::Runner::new(mode: Mode)`, `fn tick(&mut self, world: &mut World) -> Vec<Out>`; `enum Out { Message { text: String, sound: Option<u8> }, RoundWon { team: u16 } }`; `Runner::status(&self) -> String` (for `?flags`/HUD: holding team, seconds left). Mode files carry a `[Details]` section (free text lines, plain language) returned by `Mode::details(&self) -> Vec<String>`; `trench-turf.mode` describes claiming, the 90 s hold, rounds, and that only Terriers can be attached to (from the Trench Wars ship settings).
 
 - [ ] **Step 1: Failing tests** (ticks driven against a small test map with one flag): `claim_completes_after_3s`, `holding_team_touch_cancels_claim`, `hold_90s_wins_round`, `hold_timer_pauses_while_claim_pending` (from the builder check), `warnings_at_30_10_1`, `round_cycle_end_announce_delay_countdown_warp` (players `send_to_spawn` 2 s before start), `touch_between_rounds_ignored`, `claimer_leaving_does_not_cancel_claim`, `mode_file_parses_and_reports_bad_lines`, `none_mode_does_nothing`.
 - [ ] **Step 2:** Run `cargo test -p modes` → FAIL.
@@ -170,6 +170,7 @@
 - Consumes: Task 8 `Library`, `ZoneCrate`, `check`; Task 7 `modes::Runner`.
 - Produces: `Game::from_crate(c: &ZoneCrate, lib: &Library, kind: ShipKind, start: Option<(i64, i64)>) -> Result<Game, String>` (map, arena + ship settings from the crate's conf, `modes::Runner` in `Game.mode`, lineup); `Game.mode: modes::Runner`; mode `Out`s go to chat/sounds each frame; `MenuBar::set_zones(Vec<ZoneEntry>)` with `ZoneEntry { name: String, problem: Option<String> }`; the group line "Local Zones" opens/closes with Enter/click and Up/Down as the owner described.
 
+- Also produces (owner 2026-12-02): a small **"Game mode details"** text button on the in-zone screen, in the menu-entry style, opening a window like F1 help with `Mode::details()` plus the zone's map/ship settings names; Esc or a click closes it. Test `game_mode_details_shows_mode_text`.
 - [ ] **Step 1: Failing tests** `svs_crate_builds_the_same_world_as_before` (same map bytes, arena and ship settings equal to `ArenaSettings::svs()`/`ShipSettings::svs`, same lineup; with doors forced as v0.0.26 the world after 1000 ticks equals the old constructor's), `trench_crate_builds_trench_world` (arena `flags.flag_mode == 2`, three static flags, Terrier `turret_limit == 7`), `zone_list_shows_local_zones_group` (collapsed/expanded rows), `broken_crate_cannot_be_entered`, `arena_and_go_use_local_zones`.
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** PASS + screenshots: zone list expanded; Trench zone spawned. **Step 5:** Commit `Zone list: Local Zones from crates`.
 

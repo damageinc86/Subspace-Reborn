@@ -159,8 +159,12 @@ did not object).
   rides at the carrier's position, can turn and fire, cannot thrust; the
   carrier gets `TurretThrustPenalty`/`TurretSpeedPenalty` per turret;
   F7 again detaches; the carrier's **Detach turrets** key drops all; the
-  carrier's death detaches all; messages as Continuum ("target ship is
-  unattachable" etc.).
+  carrier's death detaches all. Which ships take turrets is only the ship
+  settings' `TurretLimit` (SVS: all 5; Trench Wars: Terrier 7, others 0).
+  A refused attach is **silent** (owner 2026-12-02).
+- **"Game mode details"** (owner 2026-12-02): a small text button in the
+  zone opens a window like F1 help with the arena's mode rules and
+  details, taken from the mode file's `[Details]` text.
 - Trench Wars values (owner's conf): Terrier `TurretLimit=7`,
   `TurretSpeedPenalty=150`, `TurretThrustPenalty=1`; `AttachBounty` 3 for
   most ships, 20 for some — read from settings, not hard-coded.
