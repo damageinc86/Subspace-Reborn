@@ -20,6 +20,7 @@ mod game;
 mod hangar;
 mod help;
 mod join;
+mod library;
 mod lighting;
 mod options;
 mod radar;
@@ -30,6 +31,7 @@ mod statbox;
 mod ui;
 mod view;
 mod zone_admin;
+mod zonecrate;
 
 use art::{animation_frame, Art, Effect, Object, Source};
 use game::Game;

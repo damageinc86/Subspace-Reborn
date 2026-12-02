@@ -1,0 +1,6 @@
+; A zone crate: the pieces this zone is made of (library names).
+name = Local test zone (SVS)
+map = svs
+ships = svs
+mode = none
+bots =

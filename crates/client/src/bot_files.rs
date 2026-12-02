@@ -225,7 +225,13 @@ mod tests {
         let names: Vec<&str> = sets.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(
             names,
-            ["SVS pub (8)", "1v1 duelist", "Target practice", "Extra"]
+            [
+                "SVS pub (8)",
+                "1v1 duelist",
+                "Target practice",
+                "TW base (16)",
+                "Extra"
+            ]
         );
         assert_eq!(sets[1].bots[0].name, "Changed");
         assert!(msgs.iter().any(|m| m.contains("broken.txt")), "{msgs:?}");

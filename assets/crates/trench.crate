@@ -1,0 +1,12 @@
+; A zone crate: the pieces this zone is made of (library names).
+name = Trench Wars test zone
+map = trench
+ships = trench
+mode = trench-turf
+bots = TW base (16)
+
+[Lineup]
+Teams=set
+Keep=off
+BringIn=all
+Deploy=on

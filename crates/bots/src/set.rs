@@ -241,6 +241,36 @@ pub fn builtin_sets() -> Vec<BotSet> {
                 bot("Turret 4", Leviathan, Auto, Normal, Turret),
             ],
         },
+        // Standard Trench Wars basing teams (owner, 2026-12-02): per team
+        // 5 Spiders, 2 Sharks and 1 Terrier.
+        BotSet {
+            name: "TW base (16)".into(),
+            bots: [
+                (
+                    0u16,
+                    [
+                        "Anvil", "Blaze", "Cinder", "Dagger", "Ember", "Flint", "Gale", "Haven",
+                    ],
+                ),
+                (
+                    1,
+                    [
+                        "Ion", "Jolt", "Krait", "Lynx", "Mako", "Nova", "Onyx", "Pike",
+                    ],
+                ),
+            ]
+            .into_iter()
+            .flat_map(|(team, names)| {
+                let ships = [
+                    Spider, Spider, Spider, Spider, Spider, Shark, Shark, Terrier,
+                ];
+                names
+                    .into_iter()
+                    .zip(ships)
+                    .map(move |(n, ship)| bot(n, ship, Fixed(team), Normal, PubFighter))
+            })
+            .collect(),
+        },
     ]
 }
 
@@ -249,10 +279,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tw_base_set_is_5_spiders_2_sharks_1_terrier_per_team() {
+        let sets = builtin_sets();
+        let tw = sets
+            .iter()
+            .find(|s| s.name == "TW base (16)")
+            .expect("the set");
+        for team in [0u16, 1] {
+            let ships: Vec<ShipKind> = tw
+                .bots
+                .iter()
+                .filter(|b| b.freq == Freq::Fixed(team))
+                .map(|b| b.ship)
+                .collect();
+            let n = |k| ships.iter().filter(|&&s| s == k).count();
+            assert_eq!(
+                (
+                    n(ShipKind::Spider),
+                    n(ShipKind::Shark),
+                    n(ShipKind::Terrier)
+                ),
+                (5, 2, 1),
+                "team {team}"
+            );
+            assert_eq!(ships.len(), 8);
+        }
+        let mut names: Vec<&str> = tw.bots.iter().map(|b| b.name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), 16, "names are unique");
+    }
+
+    #[test]
     fn round_trip_builtins() {
         let sets = builtin_sets();
         let names: Vec<&str> = sets.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, ["SVS pub (8)", "1v1 duelist", "Target practice"]);
+        assert_eq!(
+            names,
+            [
+                "SVS pub (8)",
+                "1v1 duelist",
+                "Target practice",
+                "TW base (16)"
+            ]
+        );
         for set in &sets {
             let (back, msgs) = parse_set(&write_set(set));
             assert!(msgs.is_empty(), "{msgs:?}");
