@@ -662,8 +662,11 @@ Owner tried v0.0.23 and asked for (all done, DESIGN "The hangar v2"):
   closed; Esc/click opens the bar, the ship coasts to a stop and stays
   highlighted; Left/Right walk the bar; at Options only Up goes into
   Settings.
+- Radar: a neon-green square around your dot on both radars, blinking
+  100% → 50% → 25% → 0%, a quarter second per step.
 
 Open / next:
+- Owner: is the radar blink speed right? (one constant to change)
 - Owner playtest of hangar flying; ship size on the deck.
 - Raptor Hangar font licence (ask before using).
 - Bots: skill tuning feedback; next stage map sectors + base/flag play.

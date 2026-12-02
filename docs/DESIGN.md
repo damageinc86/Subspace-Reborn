@@ -732,6 +732,14 @@ Until the server milestone, the local `World` plays the server's part
   (`FlaggerOnRadar`); these need other players, so they come with the
   server.
 
+## Radar: blinking square around your dot (owner, 2026-12-01; v0.0.24)
+
+On both the small radar and the big (Alt) radar, your own yellow dot sits
+in an 8 x 8 pixel square outline in the game's neon green. It blinks in
+steps: 100%, 50%, 25%, 0% opacity, each held a quarter of a second (one
+second per loop), then repeats. (`radar.rs`, `BLINK_STEP_MS` to change the
+speed.)
+
 ## The hangar v2 (owner, 2026-12-01; built in v0.0.23)
 
 Replaces the still picture below (plan:

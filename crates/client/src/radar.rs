@@ -28,6 +28,17 @@ pub const MAP_ZOOM: u32 = 10;
 
 const BACKGROUND: [u8; 4] = [10, 25, 10, 255];
 
+/// The blinking square around our own dot (owner, 2026-12-01): neon green
+/// at 100%, 50%, 25%, then 0%, each step held this long, over and over.
+pub const BLINK_STEP_MS: u64 = 250;
+const BLINK_STEPS: [f32; 4] = [1.0, 0.5, 0.25, 0.0];
+const NEON: Color = Color::new(0.4, 1.0, 0.45, 1.0);
+
+/// Opacity of the blinking square `ms` milliseconds into the loop.
+pub fn you_blink_alpha(ms: u64) -> f32 {
+    BLINK_STEPS[(ms / BLINK_STEP_MS % 4) as usize]
+}
+
 /// Radar colour of a tile (goals shown as enemy goals until teams exist).
 pub fn tile_colour(id: u8) -> Option<[u8; 4]> {
     match id {
@@ -233,8 +244,19 @@ impl Radar {
                 draw_rectangle(p.0.floor() - 1.0, p.1.floor() - 1.0, 2.0, 2.0, colour);
             }
         }
-        // Our ship: a 2 x 2 dot.
-        draw_rectangle(dot.0.floor() - 1.0, dot.1.floor() - 1.0, 2.0, 2.0, YELLOW);
+        // Our ship: a 2 x 2 dot, inside a blinking neon-green square
+        // outline (owner, 2026-12-01).
+        let (dx, dy) = (dot.0.floor(), dot.1.floor());
+        let a = you_blink_alpha((get_time() * 1000.0) as u64);
+        if a > 0.0 {
+            let c = Color { a, ..NEON };
+            // Four 1-pixel bars: an 8 x 8 square centred on the dot.
+            draw_rectangle(dx - 4.0, dy - 4.0, 8.0, 1.0, c);
+            draw_rectangle(dx - 4.0, dy + 3.0, 8.0, 1.0, c);
+            draw_rectangle(dx - 4.0, dy - 3.0, 1.0, 6.0, c);
+            draw_rectangle(dx + 3.0, dy - 3.0, 1.0, 6.0, c);
+        }
+        draw_rectangle(dx - 1.0, dy - 1.0, 2.0, 2.0, YELLOW);
         // Clock and map square, right-aligned above the radar.
         let label = format!("{clock}  {}", map_square(ship_px.0, ship_px.1));
         let x = crate::view::ui_w() - 5.0 - label.len() as f32 * BitmapFont::W;
@@ -278,6 +300,21 @@ fn draw_sectors(font: &Font, x0: f32, y0: f32, dim: f32, here: String) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn you_blink_steps_down_and_repeats() {
+        let at = |ms| super::you_blink_alpha(ms);
+        assert_eq!(at(0), 1.0);
+        assert_eq!(at(super::BLINK_STEP_MS), 0.5);
+        assert_eq!(at(2 * super::BLINK_STEP_MS), 0.25);
+        assert_eq!(at(3 * super::BLINK_STEP_MS), 0.0);
+        assert_eq!(at(4 * super::BLINK_STEP_MS), 1.0, "the loop repeats");
+        assert_eq!(
+            at(super::BLINK_STEP_MS - 1),
+            1.0,
+            "a step holds until the next"
+        );
+    }
+
     use super::*;
 
     #[test]
