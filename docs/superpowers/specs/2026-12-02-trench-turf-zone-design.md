@@ -71,11 +71,12 @@ key** working, Continuum's **? commands**, **doors**, and a new default
      lists crates; two built-in crates: **"Local test zone (SVS)"** (today's
      zone, converted) and **"Trench Wars test zone"**.
 5. **Trench Wars bots.** zero's basing behaviours, one per ship, rewritten
-   in our `bots` crate: Javelin, Spider, Shark, Terrier (details below). Two
-   even teams, **5 against 5**: each team is Terrier, Shark, Spider and 2
-   Javelins, and the player takes one Javelin's place on their team
-   (player + 4 bots vs 5 bots; matches `ForceEvenTeams`; my call,
-   changeable in Zone Admin and `?bot`).
+   in our `bots` crate: Javelin, Spider, Shark, Terrier (details below).
+   **Default lineup of the Trench Wars zone (owner, 2026-12-02): two bot
+   teams, each 5 Spiders, 2 Sharks and 1 Terrier** (standard Trench Wars
+   basing teams). Players join either team in any ship the arena allows;
+   they don't replace a bot. Zone Admin and `?bot` change the lineup as
+   usual. The Javelin behaviour is built too but is not in the default.
 
 ## Non-goals (later deliverables)
 
@@ -259,7 +260,8 @@ integer maths, our perception rules:
   bomb explosions, stays alive as carrier.
 - **Flag room sector:** computed from the map's flag tiles as zero does,
   stored as a map sector (data the map editor will show later).
-- Lineup: 5 against 5 with the player replacing one Javelin (above).
+- Lineup: 5 Spiders, 2 Sharks, 1 Terrier per team; players add to a team
+  in any ship (above).
 
 ## Testing (all parts)
 
