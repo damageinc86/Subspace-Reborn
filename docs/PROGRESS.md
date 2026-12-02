@@ -649,3 +649,4 @@ Open / next:
   size (1 picture pixel = 1 game pixel) — say if he wants them bigger.
 - Is the Raptor Hangar font free to ship? (ask before using it).
 - `tools/hangar-art/` made the old picture; no longer used.
+- v0.0.23 published and delivered (settings.cfg and zones/ copied from v0.0.22).
