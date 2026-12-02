@@ -667,11 +667,10 @@ Owner tried v0.0.23 and asked for (all done, DESIGN "The hangar v2"):
 
 - Licence now MIT (owner); Stellar Frontier set aside, its menu line and
   licence text removed (no SF code was ever in the game).
-- Owner renaming the GitHub repository to `Subspace-Aeternum` (settings
-  are blocked from Claude's side). After the rename: `git remote set-url
-  origin https://github.com/damageinc86/Subspace-Aeternum` (GitHub also
-  forwards the old address). Whether the game itself takes the new name
-  is still to settle.
+- Owner renamed the GitHub repository to `subspace-eternum`
+  (https://github.com/damageinc86/subspace-eternum); the working copy's
+  remote points there (GitHub forwards the old address). Whether the game
+  itself takes the new name is still to settle.
 
 Open / next:
 - Owner: is the radar blink speed right? (one constant to change)

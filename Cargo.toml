@@ -13,7 +13,7 @@ members = [
 version = "0.0.24"
 edition = "2021"
 license-file = "LICENSE"
-repository = "https://github.com/damageinc86/Subspace-Reborn"
+repository = "https://github.com/damageinc86/subspace-eternum"
 
 [profile.release]
 lto = true
