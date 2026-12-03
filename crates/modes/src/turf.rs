@@ -97,6 +97,10 @@ pub struct Runner {
     /// Seconds since the round ended (or the zone opened).
     between: u32,
     countdown: u32,
+    /// The countdown number on the screen now.
+    shown_countdown: Option<u32>,
+    /// The team that won the last round, until the next one starts.
+    winner: Option<u16>,
 }
 
 impl Runner {
@@ -114,6 +118,8 @@ impl Runner {
             sub: 0,
             between: 0,
             countdown: 0,
+            shown_countdown: None,
+            winner: None,
         }
     }
 
@@ -141,6 +147,55 @@ impl Runner {
             (Some(t), None) => format!("Team {t} holds the flag: {} s left.", self.left),
             (None, None) => "Nobody holds the flag yet.".into(),
         }
+    }
+
+    /// The screen pictures (picture pack numbers, sorted) a player on team
+    /// `viewer_team` sees now, as the Trench Wars bot switched its `.lvz`
+    /// objects (mervbot-trench `graphics.cpp`):
+    /// - the holding clock as MM:SS (10000+, 10010+, 10020+, 10030+ the
+    ///   digit, colon 10060) all round, frozen before the first claim and
+    ///   while a claim runs;
+    /// - the countdown before a round (10040+, 10050+ the digit);
+    /// - chevrons in a round: red on both sides (10100, 10103) while a claim
+    ///   runs, else yellow (10300) for the holding team and blue (10200) for
+    ///   everyone else; in the last 30 seconds they blink, on for the first
+    ///   half of each second;
+    /// - after a win, VICTORY (10500) for the winners and DEFEAT (10501) for
+    ///   everyone else (the pack's show time takes them away).
+    pub fn screen_objects(&self, viewer_team: u16) -> Vec<u16> {
+        let mut o = Vec::new();
+        if self.rules.is_none() {
+            return o;
+        }
+        let digits = |base: u16, n: u32| base + (n % 10) as u16;
+        if self.playing && self.left > 0 {
+            let (m, s) = (self.left / 60, self.left % 60);
+            o.extend([
+                digits(10000, m / 10),
+                digits(10010, m % 10),
+                digits(10020, s / 10),
+                digits(10030, s % 10),
+                10060,
+            ]);
+            let blink_off = self.left <= 30 && self.sub >= 50;
+            match (&self.claim, self.holder) {
+                (Some(_), _) => o.extend([10100, 10103]),
+                (None, Some(h)) if !blink_off => {
+                    o.push(if h == viewer_team { 10300 } else { 10200 })
+                }
+                _ => {}
+            }
+        }
+        if !self.playing {
+            if let Some(n) = self.shown_countdown {
+                o.extend([digits(10040, n % 60 / 10), digits(10050, n % 60 % 10)]);
+            }
+            if let Some(w) = self.winner {
+                o.push(if w == viewer_team { 10500 } else { 10501 });
+            }
+        }
+        o.sort_unstable();
+        o
     }
 
     /// Run with this tick's world events (call once per world tick, after
@@ -197,6 +252,7 @@ impl Runner {
                         sound: Some(SOUND_VICTORY_BELL),
                     });
                     out.push(Out::RoundWon { team });
+                    self.winner = Some(team);
                 }
             }
             return out;
@@ -218,6 +274,7 @@ impl Runner {
         }
         if self.countdown > 0 && self.between > total.saturating_sub(r.countdown) {
             out.push(Out::Countdown(self.countdown));
+            self.shown_countdown = Some(self.countdown);
             self.countdown -= 1;
         }
         if self.between == total.saturating_sub(r.warp_before_start) {
@@ -235,6 +292,8 @@ impl Runner {
             self.claim = None;
             self.left = r.hold;
             self.countdown = 0;
+            self.shown_countdown = None;
+            self.winner = None;
             out.push(Out::Message {
                 text: "Round started!".into(),
                 sound: Some(SOUND_GOAL),
@@ -342,6 +401,94 @@ mod tests {
             out.extend(r.tick(w, &name));
         }
         out
+    }
+
+    const TIMER_1_30: [u16; 5] = [10000, 10011, 10023, 10030, 10060];
+
+    #[test]
+    fn timer_shows_hold_time() {
+        let (_, r) = setup();
+        assert_eq!(
+            r.screen_objects(0),
+            TIMER_1_30,
+            "1:30 at the start, no chevrons"
+        );
+    }
+
+    #[test]
+    fn chevrons_by_team_and_claim() {
+        let (mut w, mut r) = setup();
+        touch(&mut w, 0);
+        r.tick(&mut w, &name);
+        run(&mut w, &mut r, 300);
+        let (mine, theirs) = (r.screen_objects(0), r.screen_objects(1));
+        assert!(mine.contains(&10300) && !mine.contains(&10200), "{mine:?}");
+        assert!(
+            theirs.contains(&10200) && !theirs.contains(&10300),
+            "{theirs:?}"
+        );
+        touch(&mut w, 1);
+        r.tick(&mut w, &name);
+        for v in [0, 1, 7] {
+            let o = r.screen_objects(v);
+            assert!(
+                o.contains(&10100) && o.contains(&10103),
+                "red both sides: {o:?}"
+            );
+            assert!(!o.contains(&10200) && !o.contains(&10300), "{o:?}");
+        }
+    }
+
+    #[test]
+    fn chevrons_blink_in_last_30_s() {
+        let (mut w, mut r) = setup();
+        touch(&mut w, 0);
+        r.tick(&mut w, &name);
+        run(&mut w, &mut r, 300);
+        r.left = 30;
+        r.sub = 0;
+        assert!(r.screen_objects(0).contains(&10300), "on at 30");
+        r.sub = 50;
+        assert!(
+            !r.screen_objects(0).contains(&10300),
+            "off for the second half"
+        );
+        assert!(r.screen_objects(0).contains(&10060), "the timer stays");
+        r.left = 31;
+        assert!(
+            r.screen_objects(0).contains(&10300),
+            "no blinking before 30"
+        );
+    }
+
+    #[test]
+    fn countdown_digits_and_victory_defeat() {
+        let (mut w, mut r) = setup();
+        touch(&mut w, 1);
+        r.tick(&mut w, &name);
+        run(&mut w, &mut r, 300 + 90 * 100 + 100);
+        assert!(!r.playing());
+        assert_eq!(r.screen_objects(1), [10500], "winners: VICTORY, no timer");
+        assert_eq!(r.screen_objects(0), [10501], "others: DEFEAT");
+        let mut seen = false;
+        for _ in 0..60 * 100 {
+            w.events.clear();
+            let out = r.tick(&mut w, &name);
+            if out.contains(&Out::Countdown(9)) {
+                let o = r.screen_objects(0);
+                assert!(o.contains(&10040) && o.contains(&10059), "{o:?}");
+                seen = true;
+            }
+            if out.contains(&Out::RoundStarted) {
+                break;
+            }
+        }
+        assert!(seen);
+        assert_eq!(
+            r.screen_objects(0),
+            TIMER_1_30,
+            "new round: countdown and DEFEAT gone"
+        );
     }
 
     #[test]
