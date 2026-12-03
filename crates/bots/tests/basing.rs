@@ -317,3 +317,66 @@ fn bots_stay_within_cpu_budget() {
         "{per_tick:?} per tick is over the 2 ms budget"
     );
 }
+
+#[test]
+fn lone_bot_of_every_ship_reaches_flag_room_from_either_start() {
+    // Nobody to push it out of a narrow gap: it must get through itself.
+    let room = bots::sector::flag_room(&TileMap::from_lvl(TRENCH_LVL).unwrap()).unwrap();
+    let mut slow = Vec::new();
+    for kind in [
+        ShipKind::Spider,
+        ShipKind::Shark,
+        ShipKind::Terrier,
+        ShipKind::Javelin,
+    ] {
+        for team in [0u16, 1] {
+            let mut w = trench();
+            let bot = w.add_player(kind, team);
+            let reached = run(
+                &mut w,
+                bot,
+                bots::tree::leaf(bots::nodes::go_to_flag_room),
+                12_000,
+                |w, _| {
+                    let s = &w.players[bot as usize].ship;
+                    room.contains(s.x / UNITS_PER_TILE, s.y / UNITS_PER_TILE)
+                },
+            );
+            if !reached {
+                let s = &w.players[bot as usize].ship;
+                slow.push((kind, team, s.x / UNITS_PER_TILE, s.y / UNITS_PER_TILE));
+            }
+        }
+    }
+    assert!(slow.is_empty(), "not in the room after 120 s: {slow:?}");
+}
+
+#[test]
+fn backing_off_a_teammate_does_not_reverse_the_route() {
+    // A teammate right beside us: avoid_team wants us away from it, but
+    // the route to the flag room that follows must fly forward.
+    let mut w = trench();
+    let me = w.add_player(ShipKind::Spider, 0);
+    w.step(&[Input::NONE]);
+    let (x, y) = {
+        let s = &w.players[me as usize].ship;
+        (s.x / UNITS_PER_TILE, s.y / UNITS_PER_TILE)
+    };
+    place(&mut w, ShipKind::Spider, 0, x + 1, y);
+    put(&mut w, me, x, y);
+    let mut bb = Blackboard::default();
+    let mut rng = VieRng::new(3);
+    let mut cache = MapCache::new();
+    let mut c = Ctx {
+        world: &w,
+        me,
+        bb: &mut bb,
+        rng: &mut rng,
+        skill: Skill::Hard,
+        cache: &mut cache,
+    };
+    assert_eq!(basing::avoid_team(&mut c), Status::Success);
+    assert!(c.bb.wish.away);
+    assert_ne!(bots::nodes::go_to_flag_room(&mut c), Status::Failure);
+    assert!(!c.bb.wish.away, "flies the route forward");
+}

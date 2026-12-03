@@ -338,12 +338,21 @@ pub(crate) fn path_to(c: &mut Ctx, goal: (i64, i64)) -> Status {
     };
     let (x, y) = corner(first);
     // A point in a gap barely wider than the ship (it fits there but on
-    // neither side of it): come to rest on it exactly, then go on.
+    // neither side of it), or the point just before one: come to rest on
+    // it exactly, lined up, then go on. (Merely getting near the point
+    // before a gap would leave the ship off the gap's line, unable to see
+    // through it, and so never dropping the point.)
     let r = c.cache.for_radius(&c.world.map, radius).0;
-    let tight = crate::path::tight(r, first);
+    let tight =
+        crate::path::tight(r, first) || c.bb.path.get(1).is_some_and(|&n| crate::path::tight(r, n));
+    // Our own target: whatever an earlier node wished (backing away from a
+    // teammate) must not turn this into flying backward along the route.
+    c.bb.wish.away = false;
     if tight {
         c.bb.wish.arrive = Some((x, y));
+        c.bb.wish.move_to = None;
     } else {
+        c.bb.wish.arrive = None;
         c.bb.wish.move_to = Some((x, y));
     }
     Success

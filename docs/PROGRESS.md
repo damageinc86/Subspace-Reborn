@@ -747,3 +747,29 @@ and which map-sector pieces this needs.
   the art repository to `subspace-eternal-artwork-assets`, and his folder
   to `Documents\subspace-eternal`. All references updated; working copy's
   remote points at github.com/damageinc86/subspace-eternal.
+
+## 2026-12-02 — Session 7: Trench Wars test zone (v0.0.27)
+
+Owner's milestone, one deliverable (spec and plan in `docs/superpowers/`):
+1. F2 roster "Team Full" view (default): Team Sort + Squad/W/L/R/Ave.
+2. Attach (F7 on the selected teammate, silent refusal), every Continuum
+   key and every Continuum ? command (65; offline ones work, online/admin
+   ones say why not). `?kill` now toggles kill messages; old test kill is
+   `?explode`. F8 Graphics = starfield + lights (a guess).
+3. Doors (SVS too), turf flags, `[Periodic]` rewards.
+4. Game modes as files (`crates/modes`), the library and zone crates,
+   "Local Zones" group in the Zones list, "Game mode details" button.
+   Trench Wars test zone: real map + settings, turf mode (3 s claim, 90 s
+   hold, 40 s to the next round, countdown).
+5. Trench Wars bots after zero: Base Spider/Shark/Terrier/Javelin; flag
+   room finder; exact bomb-bounce prediction (`sim::weapon::project_bomb`);
+   bots line up on 2-tile gaps. 16 bots: ~0.19 ms per tick; a turf round
+   is won in ~3.5 min of game time in the tests.
+
+Decisions Claude made on the owner's behalf are the "Ruling:" lines of
+`.superpowers/sdd/2026-12-02-trench-turf-zone/progress.md` (git-ignored;
+summarised to the owner at delivery).
+
+Next (owner's vision, recorded in DESIGN): Crate Builder in Engineering,
+Storage Depot "Deploy crate", Game Mode Editor; Terrier X-radar/entrance
+rush; smoother bot driving through narrow gaps.
