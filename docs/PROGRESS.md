@@ -881,3 +881,16 @@ Next:
 - Owner to try 0.0.31 and judge the look and timing.
 - Later: Game Mode Editor (link packs), map pictures in the map editor's
   Extended Graphics, matching the remaining `.lvz` anchors.
+
+Owner tested 0.0.31: timer, chevrons, countdown, VICTORY/DEFEAT and the
+turret picture "all worked great".
+
+Next session (owner, 2026-12-03):
+- Private-message commands: already in since 0.0.30 (`!behavior` /`!b`,
+  `!setfreq` /`!sf`, `!behaviors`, `!commands`, `!help`; Zone Admin
+  only). Walk the owner through them in the game; adjust what he finds.
+- Make zero's exact Trench Wars `solo`, `team` and `turret` behaviours
+  (`bots/src/zero/trench_other.rs`, reachable now only by `!behavior`)
+  choosable when deploying bots (lineup / bot editor), next to the
+  zero basing ones. The lineup's older "Duelist" and "Turret" are our
+  own approximations, not zero's.
