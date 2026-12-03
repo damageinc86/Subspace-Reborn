@@ -19,6 +19,7 @@ mod fullscreen;
 mod game;
 mod hangar;
 mod help;
+mod hud_graphics;
 mod join;
 mod library;
 mod lighting;
@@ -392,6 +393,8 @@ async fn main() {
     // countdown number (shown until the time given).
     let mut details = mode_details::ModeDetails::default();
     let mut countdown: Option<(u32, f64)> = None;
+    // The game mode's screen pictures (round timer, chevrons, ...).
+    let mut hud_pictures = hud_graphics::HudGraphics::none();
     // The Graphics key (F8) hides the starfield and light effects.
     let mut show_graphics = true;
     let mut help = help::Help {
@@ -800,6 +803,28 @@ async fn main() {
                 modes::Out::RoundWon { .. } | modes::Out::RoundStarted => {}
             }
         }
+        // The mode's picture pack: (re)load it when the zone's mode names
+        // another one, then switch on what the rules show us now.
+        if hud_pictures.name != game.mode_info.graphics {
+            hud_pictures = hud_graphics::HudGraphics::none();
+            if let Some(name) = game.mode_info.graphics.clone() {
+                match library.pack(&name) {
+                    Ok(files) => {
+                        let (g, notices) = hud_graphics::HudGraphics::new(&name, files);
+                        hud_pictures = g;
+                        for n in notices {
+                            chat.add(chat::Kind::Arena, "", &n);
+                        }
+                    }
+                    Err(e) => chat.add(chat::Kind::Arena, "", &format!("{e}.")),
+                }
+                hud_pictures.name = Some(name);
+            }
+        }
+        hud_pictures.update(
+            &game.mode.screen_objects(game.player().frequency),
+            game.tick,
+        );
         effects.on_events(&mut game, &mut sounds, &mut chat);
         effects.exhaust(&game, input, ticks);
         // Engine sounds (zubspace's rules). The low-energy alarm is off: the
@@ -896,6 +921,7 @@ async fn main() {
             draw_hud(&game, &art, &font);
         }
         draw_energy(&game, &art, &effect_tex);
+        hud_pictures.draw(game.tick);
         combat::draw_indicators(&game, &art, &effect_tex, &font);
         if help.page.is_some() {
             help.draw(&menu.font);
@@ -903,8 +929,11 @@ async fn main() {
             statbox.draw(&roster(&game), &menu.font, &menu.tick);
         }
         details.draw(&game, &menu.font);
+        // The big countdown number, unless the mode's pictures show it.
         if let Some((n, until)) = countdown {
-            if get_time() < until {
+            if hud_pictures.name.is_some() {
+                countdown = None;
+            } else if get_time() < until {
                 let t = n.to_string();
                 let size = 72.0;
                 let d = measure_text(&t, None, size as u16, 1.0);

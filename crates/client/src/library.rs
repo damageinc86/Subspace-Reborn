@@ -193,9 +193,18 @@ impl Library {
                     std::fs::read(&p)
                         .map_err(|e| e.to_string())
                         .and_then(|b| crate::lvz::import(&b))
-                        .map(|i| PackFiles {
-                            pack: i.pack,
-                            files: i.files.into_iter().collect(),
+                        .map(|i| {
+                            if i.map_objects_skipped > 0 {
+                                pack_msgs.push(format!(
+                                    "{}: {} map pictures left out (maps will carry those).",
+                                    p.display(),
+                                    i.map_objects_skipped
+                                ));
+                            }
+                            PackFiles {
+                                pack: i.pack,
+                                files: i.files.into_iter().collect(),
+                            }
                         })
                 } else {
                     continue;
