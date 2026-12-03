@@ -269,6 +269,8 @@ async fn main() {
     let mut settings = settings_screen::SettingsScreen::default();
     // Options > Settings > Zone Admin (bots), and the Workshop's bot sets.
     let mut zone_admin = zone_admin::ZoneAdmin::default();
+    let mut roster_up = controls::KeyRepeat::default();
+    let mut roster_down = controls::KeyRepeat::default();
     // Developer option SSR_ADMIN_PAGE=bots|solo|turret: Zone Admin's page
     // (screenshots).
     if let Ok(v) = std::env::var("SSR_ADMIN_PAGE") {
@@ -489,9 +491,26 @@ async fn main() {
             if actions.pressed(A::Statbox) {
                 statbox.next_view();
             }
-            if actions.pressed(A::StatboxUp) || actions.pressed(A::StatboxDown) {
+            // Held PgUp / PgDn keep moving (owner, 2026-12-03).
+            let dt = get_frame_time();
+            let up = roster_up.update(
+                actions.pressed(A::StatboxUp),
+                actions.held(A::StatboxUp),
+                dt,
+            );
+            let down = roster_down.update(
+                actions.pressed(A::StatboxDown),
+                actions.held(A::StatboxDown),
+                dt,
+            );
+            if up + down > 0 {
                 let list = roster(&game);
-                statbox.move_selected(actions.pressed(A::StatboxDown), &list);
+                for _ in 0..up {
+                    statbox.move_selected(false, &list);
+                }
+                for _ in 0..down {
+                    statbox.move_selected(true, &list);
+                }
             }
         }
         if !matches!(screen, Screen::Playing) && std::env::var("SSR_HELP").is_err() {
@@ -867,15 +886,14 @@ async fn main() {
         let shake = effects.shake(&game);
         let strength = options.screen_shake as f32 / 100.0;
         let shake = (shake.0 * strength, shake.1 * strength);
-        // Watching: the camera follows the player ticked in the roster.
-        let followed = if game.spectating() {
-            statbox
-                .selected_id(&roster(&game))
-                .map(|id| game.world.players[id as usize].ship)
-                .unwrap_or(*game.ship())
+        // Watching: the camera (and the ships, radar and sounds drawn
+        // around it) follows the player ticked in the roster.
+        game.watched = if game.spectating() {
+            statbox.selected_id(&roster(&game))
         } else {
-            *game.ship()
+            None
         };
+        let followed = *game.view_ship();
         let cam = (
             followed.x as f32 / 1000.0 + shake.0,
             followed.y as f32 / 1000.0 + shake.1,
@@ -973,7 +991,7 @@ async fn main() {
         let marks = combat::radar_marks(&game, &art);
         radar.draw(
             &menu.font,
-            game.ship().pixel_pos(),
+            game.view_ship().pixel_pos(),
             full_map,
             options.radar_fade as f32 / 100.0,
             &thin_font,
@@ -1207,12 +1225,19 @@ fn zone_admin_keys(
         (KeyCode::Enter, AdminKey::Enter),
         (KeyCode::KpEnter, AdminKey::Enter),
         (KeyCode::Delete, AdminKey::Delete),
+        (KeyCode::Backspace, AdminKey::Backspace),
     ];
     let mut todo: Vec<AdminKey> = keys
         .iter()
         .filter(|(k, _)| pressed(*k))
         .map(|(_, a)| *a)
         .collect();
+    // Digits type a frequency (0-9999).
+    while let Some(c) = get_char_pressed() {
+        if let Some(d) = c.to_digit(10) {
+            todo.push(AdminKey::Digit(d as u8));
+        }
+    }
     if ctrl && pressed(KeyCode::S) {
         todo = vec![AdminKey::Save];
     }
@@ -1844,6 +1869,10 @@ fn draw_ship(
     );
     let p = game.player();
     draw_others(game, art, ships, nightwasp, effects, font, (cx, cy), names);
+    if game.view_ship().x != p.ship.x || game.view_ship().y != p.ship.y {
+        // Watching someone else: our own (parked) ship isn't on screen.
+        return;
+    }
     // While exploding: the explosion instead of the ship. Afterwards
     // nothing until the ship comes back.
     if p.explosion_ticks > 0 {
@@ -1971,8 +2000,10 @@ fn draw_others(
         if p.id == me.id || p.left {
             continue;
         }
-        let x = cx + (p.ship.x - me.ship.x) as f32 / 1000.0;
-        let y = cy + (p.ship.y - me.ship.y) as f32 / 1000.0;
+        // Around the view's centre (ours, or the watched player's).
+        let view = game.view_ship();
+        let x = cx + (p.ship.x - view.x) as f32 / 1000.0;
+        let y = cy + (p.ship.y - view.y) as f32 / 1000.0;
         if x < -size || y < -size || x > vw + size || y > vh + size {
             continue;
         }

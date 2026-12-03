@@ -930,3 +930,24 @@ Next:
 - Walk the owner through the private-message commands in the game.
 - If the owner adds the Continuum .exe to `reference\`, use it for facts
   our other references can't settle.
+
+Owner tested 0.0.32: private-message commands and mouse clicks in the
+bot menu "all worked great".
+
+## 2026-12-03 — Housekeeping: roster keys, frequencies, spectating, Nightwasp bots (v0.0.33)
+
+Done (DESIGN "Housekeeping"):
+- Roster PgUp/PgDn repeat while held.
+- `=123` frequency change (0-9999 under ASSS's and Continuum's rules);
+  Zone Admin and Workshop frequencies 0-9999, typed or stepped.
+- Spectating: ships, radar and sounds follow the watched player.
+- Nightwasp for bots (`!setship 9`), `!setship S` spectates; zero's
+  spectator number moved to 9.
+- Fix: a zone's Nightwasp uses that zone's Spider settings.
+- Continuum40.exe analysed with radare2; results in the owner's
+  `reference\Continuum40-analysis\`.
+
+Next:
+- Owner to try 0.0.33.
+- Continuum analysis: trace how its code reaches its message strings, so
+  each rule can be tied to its function.

@@ -47,6 +47,9 @@ pub struct Game {
     pub mode_out: Vec<modes::Out>,
     /// The zone crate this game came from and its file name, if any.
     pub zone: Option<(String, crate::zonecrate::ZoneCrate)>,
+    /// While spectating: the player we watch (the roster's tick), whose
+    /// view the screen, radar and sounds use. Set every frame.
+    pub watched: Option<u16>,
     /// Key presses waiting for the next tick (each acts once).
     pressed: Input,
     accumulator: f64,
@@ -149,6 +152,7 @@ impl Game {
             mode: modes::Runner::new(&modes::Mode::none()),
             mode_out: Vec::new(),
             zone: None,
+            watched: None,
             pressed: Input::NONE,
             accumulator: 0.0,
         };
@@ -194,6 +198,19 @@ impl Game {
     /// The ship (also while dead: then it shows where it died).
     pub fn ship(&self) -> &Ship {
         &self.player().ship
+    }
+
+    /// The ship the screen is centred on: ours, or while spectating the
+    /// watched player's (Continuum's spectator view follows them: the
+    /// map, the ships, the radar and the sounds).
+    pub fn view_ship(&self) -> &Ship {
+        match self
+            .watched
+            .and_then(|id| self.world.players.get(id as usize))
+        {
+            Some(p) if self.spectating() && !p.left => &p.ship,
+            _ => self.ship(),
+        }
     }
 
     /// Run exactly one tick with `input` (plus any waiting key presses).
@@ -490,6 +507,19 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn spectating_views_the_watched_player() {
+        let mut g = svs_game();
+        let other = g.world.add_player(ShipKind::Terrier, 1);
+        g.world.players[other as usize].ship.x = 512_000 * 16;
+        g.watched = Some(other);
+        assert_eq!(g.view_ship().x, g.ship().x, "playing: our own view");
+        g.toggle_spectate();
+        assert_eq!(g.view_ship().x, 512_000 * 16, "watching: theirs");
+        g.watched = None;
+        assert_eq!(g.view_ship().x, g.ship().x, "nobody ticked: ours");
     }
 
     #[test]

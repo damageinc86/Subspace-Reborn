@@ -246,7 +246,7 @@ impl BehaviorNode for PlayerBoundingBoxQueryNode {
         let Some(Some(p)) = ctx.bb_player(self.0) else {
             return Failure;
         };
-        if p.ship >= 8 {
+        if p.ship >= SPECTATOR {
             return Failure;
         }
         let r = ctx.ship_settings(p.ship).radius_pixels() as f32 / 16.0 * self.2;
@@ -605,7 +605,7 @@ impl BehaviorNode for ShipTraverseQueryNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(p) = ctx.bb.value::<Vector2f>(self.0) else {
@@ -711,7 +711,7 @@ impl BehaviorNode for ShipQueryKey {
         let Some(ship) = ctx.bb.value::<i32>(self.0) else {
             return Failure;
         };
-        if !(0..=8).contains(&ship) {
+        if !(0..=SPECTATOR as i32).contains(&ship) {
             return Failure;
         }
         ok(s.ship as i32 == ship)
@@ -749,7 +749,8 @@ impl BehaviorNode for ShipRequestKey {
         let current = ctx.tick() as i32;
         let next = last.wrapping_add(REQUEST_INTERVAL);
         let allowed = current.wrapping_sub(next) >= 0 || !ctx.bb.has(LAST_REQUEST_KEY);
-        if allowed && (0..8).contains(&ship) {
+        // 0-8 a ship (8 the Nightwasp), 9 spectating.
+        if allowed && (0..=SPECTATOR as i32).contains(&ship) {
             ctx.bot.requested_ship = Some(ship as u8);
             ctx.bb.set(LAST_REQUEST_KEY, current);
         }
@@ -830,7 +831,7 @@ impl BehaviorNode for ShipCapabilityQueryNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         ok(ctx.world.players[ctx.me as usize].ship.capability & self.0 != 0)
@@ -855,7 +856,7 @@ impl BehaviorNode for ShipWeaponCapabilityQueryNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let sh = &ctx.world.players[ctx.me as usize].ship;
@@ -882,7 +883,7 @@ impl BehaviorNode for ShipMineCapableQueryNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         if weapon_on_cooldown(ctx, WeaponType::Bomb) {
@@ -908,7 +909,7 @@ impl BehaviorNode for RepelDistanceQueryNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let d = ctx.world.arena.weapons.repel_distance as f32 / 16.0;
@@ -949,7 +950,7 @@ impl BehaviorNode for NearestTargetNode {
         let mut closest = f32::MAX;
         let players: Vec<ZPlayer> = ctx.players().collect();
         for p in players {
-            if p.ship >= 8 || p.frequency == s.frequency || p.is_respawning() {
+            if p.ship >= SPECTATOR || p.frequency == s.frequency || p.is_respawning() {
                 continue;
             }
             if p.position == Vector2f::default() || !p.synchronized {
@@ -1027,7 +1028,7 @@ impl BehaviorNode for ShotVelocityQueryNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let speed = weapon_speed(ctx, s.ship, self.0);
@@ -1119,10 +1120,10 @@ impl BehaviorNode for AttachNode {
         if s.energy < ctx.max_energy() {
             return Failure;
         }
-        if s.ship >= 8 || s.bounty < w.ships[s.ship as usize].weapons.attach_bounty {
+        if s.ship >= SPECTATOR || s.bounty < w.ships[s.ship as usize].weapons.attach_bounty {
             return Failure;
         }
-        if s.id == d.id || s.frequency != d.frequency || d.ship >= 8 {
+        if s.id == d.id || s.frequency != d.frequency || d.ship >= SPECTATOR {
             return Failure;
         }
         let limit = w.ships[d.ship as usize].weapons.turret_limit as usize;
@@ -1351,7 +1352,7 @@ impl BehaviorNode for FollowPathNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(me) = ctx.me_steer() else {
@@ -1383,7 +1384,7 @@ impl GoToNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(me) = ctx.me_steer() else {
@@ -1462,7 +1463,7 @@ impl BehaviorNode for DodgeIncomingDamage {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let check_distance = self.1;
@@ -1565,7 +1566,7 @@ impl BehaviorNode for IncomingDamageQueryNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let mut check_distance = self.distance;
@@ -1626,7 +1627,7 @@ impl BehaviorNode for DynamicPlayerBoundingBoxQueryNode {
         let Some(Some(p)) = ctx.bb_player(self.0) else {
             return Failure;
         };
-        if p.ship >= 8 {
+        if p.ship >= SPECTATOR {
             return Failure;
         }
         let Some(s) = ctx.self_player() else {
@@ -1650,7 +1651,7 @@ impl BehaviorNode for BurstAreaQueryNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let map = ctx.zmap();

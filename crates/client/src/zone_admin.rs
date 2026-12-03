@@ -130,6 +130,10 @@ pub enum AdminKey {
     Enter,
     Delete,
     Save,
+    /// A digit typed (on a frequency).
+    Digit(u8),
+    /// Backspace (on a frequency).
+    Backspace,
 }
 
 /// What the game must do after a key or click.
@@ -205,6 +209,9 @@ pub struct ZoneAdmin {
     pub zone_name: String,
     /// The turret team's frequency while it has no bots.
     team_freq: Option<u16>,
+    /// Digits are being typed into a frequency (the first one typed
+    /// replaces the number; later ones add to it).
+    typing: bool,
 }
 
 /// The lineup places of `page`'s bots.
@@ -274,13 +281,6 @@ fn cycle<T: Copy + PartialEq>(all: &[T], now: T, up: bool) -> T {
     all[if up { (i + 1) % n } else { (i + n - 1) % n }]
 }
 
-/// Frequencies offered: auto, then 0-9.
-fn freq_choices() -> Vec<Freq> {
-    std::iter::once(Freq::Auto)
-        .chain((0..10).map(Freq::Fixed))
-        .collect()
-}
-
 /// The lowest frequency 2-9 no lineup bot is set to (players are usually
 /// on 0 and 1).
 fn free_freq(lineup: &Lineup) -> Option<u16> {
@@ -327,6 +327,7 @@ impl ZoneAdmin {
         self.bot_scroll = 0;
         self.wheeled = false;
         self.last_bot = None;
+        self.typing = false;
     }
 
     /// The turret team's frequency: its first bot's, else the one chosen,
@@ -341,6 +342,18 @@ impl ZoneAdmin {
             .or(self.team_freq)
             .or_else(|| free_freq(lineup))
             .unwrap_or(2)
+    }
+
+    /// Before a new number is typed: the frequency under the cursor
+    /// starts empty (a bot's becomes auto, the team's 0).
+    fn clear_freq(&mut self, row: Row, lineup: &mut Lineup) {
+        match row {
+            Row::TeamFreq => self.set_team_freq(lineup, 0),
+            Row::Bot(i) if self.page.fields().get(self.column) == Some(&Field::Freq) => {
+                lineup.bots[i].spec.freq = Freq::Auto;
+            }
+            _ => {}
+        }
     }
 
     fn set_team_freq(&mut self, lineup: &mut Lineup, f: u16) {
@@ -367,6 +380,7 @@ impl ZoneAdmin {
         match key {
             AdminKey::Save => return AdminResult::SaveZone,
             AdminKey::Up | AdminKey::Down => {
+                self.typing = false;
                 self.row = if key == AdminKey::Up {
                     self.row.saturating_sub(1)
                 } else {
@@ -381,6 +395,16 @@ impl ZoneAdmin {
         if let Row::Bot(i) = row {
             self.last_bot = Some(i);
         }
+        // The first digit typed starts a new number.
+        let fresh = !self.typing;
+        self.typing = matches!(key, AdminKey::Digit(_) | AdminKey::Backspace);
+        let key = match key {
+            AdminKey::Digit(d) if fresh => {
+                self.clear_freq(row, lineup);
+                AdminKey::Digit(d)
+            }
+            k => k,
+        };
         let up = key == AdminKey::Right;
         let side = matches!(key, AdminKey::Left | AdminKey::Right);
         let fields = self.page.fields();
@@ -446,8 +470,26 @@ impl ZoneAdmin {
                 AdminResult::Changed
             }
             (Row::TeamFreq, _) if side => {
-                let all: Vec<u16> = (0..10).collect();
-                let f = cycle(&all, self.team_freq(lineup), up);
+                let f = match Freq::Fixed(self.team_freq(lineup)).step(up) {
+                    Freq::Fixed(f) => f,
+                    // The team always has a number: 9999 wraps to 0.
+                    Freq::Auto if up => 0,
+                    Freq::Auto => Freq::MAX,
+                };
+                self.set_team_freq(lineup, f);
+                AdminResult::Changed
+            }
+            (Row::TeamFreq, AdminKey::Digit(d)) => {
+                if let Freq::Fixed(f) = Freq::Fixed(self.team_freq(lineup)).type_digit(d) {
+                    self.set_team_freq(lineup, f);
+                }
+                AdminResult::Changed
+            }
+            (Row::TeamFreq, AdminKey::Backspace) => {
+                let f = match Freq::Fixed(self.team_freq(lineup)).erase() {
+                    Freq::Fixed(f) => f,
+                    Freq::Auto => 0,
+                };
                 self.set_team_freq(lineup, f);
                 AdminResult::Changed
             }
@@ -455,10 +497,20 @@ impl ZoneAdmin {
                 let spec = &mut lineup.bots[i].spec;
                 match fields[self.column.min(fields.len() - 1)] {
                     Field::Ship => spec.ship = cycle(&SHIPS, spec.ship, up),
-                    Field::Freq => spec.freq = cycle(&freq_choices(), spec.freq, up),
+                    Field::Freq => spec.freq = spec.freq.step(up),
                     Field::Skill => spec.skill = cycle(&Skill::ALL, spec.skill, up),
                     Field::Behaviour => spec.behaviour = cycle(&Behaviour::ALL, spec.behaviour, up),
                 }
+                AdminResult::Changed
+            }
+            (Row::Bot(i), AdminKey::Digit(_) | AdminKey::Backspace)
+                if fields.get(self.column) == Some(&Field::Freq) =>
+            {
+                let spec = &mut lineup.bots[i].spec;
+                spec.freq = match key {
+                    AdminKey::Digit(d) => spec.freq.type_digit(d),
+                    _ => spec.freq.erase(),
+                };
                 AdminResult::Changed
             }
             (Row::Bot(_), AdminKey::Enter) => {
@@ -647,7 +699,10 @@ impl ZoneAdmin {
             Row::Page => {
                 return "Click a page, or Left/Right: Bots, Zero bot solo, Zero bot turret.".into()
             }
-            Row::TeamFreq => "The turret team's freq: every turret bot flies on it.".into(),
+            Row::TeamFreq => "Team's freq (0-9999): type it or Left/Right.".into(),
+            Row::Bot(_) if self.page.fields().get(self.column) == Some(&Field::Freq) => {
+                "Freq 0-9999: type the number (Backspace erases) or Left/Right.".into()
+            }
             Row::Bot(i) => {
                 let b = &lineup.bots[i];
                 let (freq, state) = match b.state {
@@ -885,6 +940,7 @@ impl ZoneAdmin {
         let same_row = self.row == r;
         self.row = r;
         self.wheeled = false;
+        self.typing = false;
         if !same_row {
             self.column = 0;
         }
@@ -1140,7 +1196,7 @@ mod tests {
         assert_eq!(l.bots[0].spec.ship, ShipKind::Javelin);
         z.handle(AdminKey::Left, &mut l, &lib);
         z.handle(AdminKey::Left, &mut l, &lib);
-        assert_eq!(l.bots[0].spec.ship, ShipKind::Shark, "wraps");
+        assert_eq!(l.bots[0].spec.ship, ShipKind::Nightwasp, "wraps to ship 9");
         z.handle(AdminKey::Enter, &mut l, &lib); // to Freq
         z.handle(AdminKey::Right, &mut l, &lib);
         assert_eq!(l.bots[0].spec.freq, Freq::Fixed(2));
@@ -1324,6 +1380,37 @@ mod tests {
     }
 
     #[test]
+    fn freqs_go_to_9999_and_can_be_typed() {
+        let (mut z, mut l, lib) = loaded();
+        admin_on(Row::Bot(0), &mut z, &l); // Raptor, freq 1
+        z.handle(AdminKey::Enter, &mut l, &lib); // to Freq
+        for d in [8, 0, 2, 5] {
+            z.handle(AdminKey::Digit(d), &mut l, &lib);
+        }
+        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(8025), "typing replaces");
+        z.handle(AdminKey::Backspace, &mut l, &lib);
+        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(802));
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(803));
+        // After another key, typing starts a new number.
+        z.handle(AdminKey::Digit(4), &mut l, &lib);
+        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(4));
+        // Digits elsewhere do nothing.
+        z.column = 0;
+        z.handle(AdminKey::Digit(7), &mut l, &lib);
+        assert_eq!(l.bots[0].spec.ship, ShipKind::Warbird);
+        // The turret team's freq too.
+        z.set_page(Page::Turret);
+        admin_on(Row::TeamFreq, &mut z, &l);
+        for d in [1, 2, 0] {
+            z.handle(AdminKey::Digit(d), &mut l, &lib);
+        }
+        assert_eq!(z.team_freq(&l), 120);
+        z.handle(AdminKey::Left, &mut l, &lib);
+        assert_eq!(z.team_freq(&l), 119);
+    }
+
+    #[test]
     fn pages_cycle_and_have_their_rows() {
         let (mut z, mut l, lib) = loaded();
         assert_eq!(z.page, Page::Bots);
@@ -1363,7 +1450,7 @@ mod tests {
         // Its own ship and freq: columns Ship, Freq, Skill.
         admin_on(Row::Bot(solo[0]), &mut z, &l);
         z.handle(AdminKey::Left, &mut l, &lib);
-        assert_eq!(l.bots[solo[0]].spec.ship, ShipKind::Shark);
+        assert_eq!(l.bots[solo[0]].spec.ship, ShipKind::Nightwasp);
         z.handle(AdminKey::Enter, &mut l, &lib);
         z.handle(AdminKey::Enter, &mut l, &lib);
         z.handle(AdminKey::Enter, &mut l, &lib);
@@ -1404,14 +1491,14 @@ mod tests {
         z.handle(AdminKey::Right, &mut l, &lib);
         assert!(team
             .iter()
-            .all(|&i| l.bots[i].spec.freq == Freq::Fixed((f + 1) % 10)));
+            .all(|&i| l.bots[i].spec.freq == Freq::Fixed(f + 1)));
         // Another turret: a Warbird on the team's freq.
         admin_on(Row::Buttons, &mut z, &l);
         z.column = 2;
         z.handle(AdminKey::Enter, &mut l, &lib);
         let last = *page_bots(&l, Page::Turret).last().unwrap();
         assert_eq!(l.bots[last].spec.ship, ShipKind::Warbird);
-        assert_eq!(l.bots[last].spec.freq, Freq::Fixed((f + 1) % 10));
+        assert_eq!(l.bots[last].spec.freq, Freq::Fixed(f + 1));
         // Turret bots edit Ship and Skill only.
         admin_on(Row::Bot(last), &mut z, &l);
         z.handle(AdminKey::Enter, &mut l, &lib);

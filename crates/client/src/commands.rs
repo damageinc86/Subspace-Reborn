@@ -155,8 +155,64 @@ pub fn arg(line: &str) -> Option<&str> {
     (!rest.is_empty()).then_some(rest)
 }
 
+/// `=123`: the frequency asked for (Continuum's frequency change).
+pub fn freq_wanted(line: &str) -> Option<u32> {
+    let digits = line.trim().strip_prefix('=')?.trim();
+    (!digits.is_empty() && digits.len() <= 9 && digits.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| digits.parse().ok())
+        .flatten()
+}
+
+/// Change our frequency as Continuum and the server would (owner,
+/// 2026-12-03: frequencies far past 9). Continuum: not to the one we're
+/// on, and only with full energy (`Continuum40.exe` messages). ASSS
+/// `freqman.c`: 0 up to `Team:MaxFrequency` - 1 (default 10000, so
+/// 0-9999), and a public team (below `Team:PrivFreqStart`, default 100)
+/// no fuller than `Team:MaxPerTeam`. Returns the message to show.
+pub fn change_freq(game: &mut Game, freq: u32) -> String {
+    let cfg = &game.cfg;
+    let max = cfg
+        .number("Team", "MaxFrequency")
+        .filter(|m| (1..=10000).contains(m))
+        .unwrap_or(10000) as u32;
+    let private_start = cfg
+        .number("Team", "PrivFreqStart")
+        .filter(|f| (0..=9999).contains(f))
+        .unwrap_or(100) as u32;
+    let p = game.player();
+    if freq >= max {
+        return "That frequency is not used in this arena.".into();
+    }
+    let freq16 = freq as u16;
+    if p.frequency == freq16 {
+        return "You are already on that frequency.".into();
+    }
+    let playing = p.in_game && !p.spectating;
+    if playing && p.ship.energy < p.ship.max_energy {
+        return "Not enough energy to change frequencies.".into();
+    }
+    let per_team = game.world.arena.flags.max_per_team;
+    if freq < private_start && per_team > 0 {
+        let on = game
+            .world
+            .players
+            .iter()
+            .filter(|o| !o.left && !o.spectating && o.frequency == freq16)
+            .count();
+        if on >= per_team as usize {
+            return format!("Frequency {freq} is full.");
+        }
+    }
+    let me = game.me;
+    game.world.change_frequency(me, freq16);
+    format!("You are now on frequency {freq}.")
+}
+
 /// The kind of a command line, if it is one of ours.
 pub fn kind(line: &str) -> Option<Kind> {
+    if freq_wanted(line).is_some() {
+        return Some(Offline);
+    }
     let w = word(line);
     ALL.iter().find(|(c, _, _)| *c == w).map(|(_, k, _)| *k)
 }
@@ -247,6 +303,11 @@ pub fn run(line: &str, game: &mut Game, chat: &mut Chat, s: &mut Session, admin:
         }
         Some(Test) => return Effect::Test,
         _ => {}
+    }
+    if let Some(f) = freq_wanted(line) {
+        let message = change_freq(game, f);
+        say(chat, &message);
+        return Effect::None;
     }
     match w.as_str() {
         "?help" => {
@@ -483,6 +544,40 @@ mod tests {
 
     fn last(chat: &Chat) -> &str {
         &chat.messages.last().unwrap().text
+    }
+
+    #[test]
+    fn equals_changes_frequency_up_to_9999() {
+        let (mut g, mut c, mut s) = setup();
+        assert_eq!(freq_wanted("=1234"), Some(1234));
+        assert_eq!(freq_wanted("= 7"), Some(7));
+        assert_eq!(freq_wanted("=x"), None);
+        assert_eq!(freq_wanted("hello = 3"), None);
+        assert!(crate::chat::is_local_command("=8025"));
+        let full = g.ship().max_energy;
+        g.player_mut().ship.energy = full;
+        run("=1234", &mut g, &mut c, &mut s, false);
+        assert_eq!(g.player().frequency, 1234);
+        assert_eq!(last(&c), "You are now on frequency 1234.");
+        g.run_tick(sim::ship::Input::NONE);
+        g.player_mut().ship.energy = g.ship().max_energy;
+        run("=1234", &mut g, &mut c, &mut s, false);
+        assert_eq!(last(&c), "You are already on that frequency.");
+        run("=10000", &mut g, &mut c, &mut s, false);
+        assert_eq!(last(&c), "That frequency is not used in this arena.");
+        // svs.conf: MaxFrequency=9999, so 0-9998.
+        run("=9999", &mut g, &mut c, &mut s, false);
+        assert_eq!(last(&c), "That frequency is not used in this arena.");
+        g.player_mut().ship.energy = 1;
+        run("=9998", &mut g, &mut c, &mut s, false);
+        assert_eq!(last(&c), "Not enough energy to change frequencies.");
+        // Team:MaxFrequency from the arena's settings.
+        g.player_mut().ship.energy = g.ship().max_energy;
+        g.cfg.set("Team", "MaxFrequency", "50");
+        run("=60", &mut g, &mut c, &mut s, false);
+        assert_eq!(last(&c), "That frequency is not used in this arena.");
+        run("=49", &mut g, &mut c, &mut s, false);
+        assert_eq!(g.player().frequency, 49);
     }
 
     #[test]

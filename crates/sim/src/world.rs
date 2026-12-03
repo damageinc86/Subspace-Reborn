@@ -247,8 +247,9 @@ impl World {
     /// settings, or after `?set`).
     pub fn apply_cfg(&mut self, cfg: &crate::cfg::Cfg) {
         self.arena = ArenaSettings::from_cfg(cfg);
-        self.ships =
-            ShipKind::ALL.map(|k| ShipSettings::from_cfg(cfg, k).unwrap_or(ShipSettings::svs(k)));
+        // The Nightwasp takes the zone's `[Spider]` unless it has its own
+        // (it was using the SVS Spider's values in every zone).
+        self.ships = ShipSettings::all_from_cfg(cfg);
     }
 
     /// Add a player about to enter in `kind` on team `frequency`; returns
@@ -1250,6 +1251,17 @@ impl World {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_zones_nightwasp_flies_its_spider_settings() {
+        let mut w = World::new(TileMap::empty());
+        w.apply_cfg(&crate::cfg::Cfg::parse(
+            "[Spider]\nInitialSpeed=111\nInitialBounty=3\n",
+        ));
+        let wasp = &w.ships[ShipKind::Nightwasp.index()];
+        assert_eq!(wasp.initial_speed, 111);
+        assert_eq!(wasp.weapons.initial_bounty, 3);
+    }
+
     use super::*;
     use crate::flaggame::FlagState;
 

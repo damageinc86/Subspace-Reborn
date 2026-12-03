@@ -297,11 +297,17 @@ impl ExecuteContext<'_> {
     }
 }
 
+/// zero's ship number for "spectating". zero (Continuum) uses 8; here 8
+/// is the Nightwasp, our ninth ship (owner, 2026-12-03), so spectating is
+/// 9.
+pub const SPECTATOR: u8 = 9;
+
 /// A player as zero's player manager knows it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ZPlayer {
     pub id: u16,
-    /// 0-7 as zero (Warbird..Shark), 8 = spectating.
+    /// 0-7 as zero (Warbird..Shark), 8 the Nightwasp, [`SPECTATOR`] (9)
+    /// spectating.
     pub ship: u8,
     pub frequency: u16,
     pub position: Vector2f,
@@ -334,7 +340,7 @@ impl ZPlayer {
         let ship = if p.in_game && !p.spectating {
             p.kind.index() as u8
         } else {
-            8
+            SPECTATOR
         };
         let s = &p.ship;
         let synchronized = id == me || {
@@ -372,7 +378,7 @@ impl ZPlayer {
 
     /// `Player::IsRespawning`.
     pub fn is_respawning(&self) -> bool {
-        self.ship != 8 && self.enter_delay > 0.0
+        self.ship != SPECTATOR && self.enter_delay > 0.0
     }
 }
 

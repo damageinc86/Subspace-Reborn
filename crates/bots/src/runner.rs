@@ -94,9 +94,16 @@ impl Runner {
                 self.lineup.bots[i].held = true;
                 continue;
             }
-            if let Some(s) =
+            // zero's ship request: 0-8 a ship (8 the Nightwasp), 9
+            // spectating (owner, 2026-12-03).
+            if ship == Some(crate::zero::behavior::SPECTATOR) {
+                world.spectate(id, true);
+            } else if let Some(s) =
                 ship.and_then(|s| sim::settings::ShipKind::ALL.get(s as usize).copied())
             {
+                if world.players[id as usize].spectating {
+                    world.spectate(id, false);
+                }
                 self.lineup.bots[i].spec.ship = s;
             }
             if let Some(f) = freq {

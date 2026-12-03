@@ -21,7 +21,8 @@ const SHIP_TERRIER: u8 = 4;
 const SHIP_WEASEL: u8 = 5;
 const SHIP_LANCASTER: u8 = 6;
 const SHIP_SHARK: u8 = 7;
-const SHIP_SPECTATOR: u8 = 8;
+const SHIP_SPECTATOR: u8 = SPECTATOR;
+const SHIP_NIGHTWASP: u8 = 8;
 
 /// `TrenchWars::SpawnExecuteCooldownKey`.
 pub const SPAWN_EXECUTE_COOLDOWN_KEY: &str = "tw_spawn_execute_cooldown";
@@ -44,7 +45,7 @@ impl BehaviorNode for FindBaseEnemyNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(tw) = ctx.tw.clone() else {
@@ -58,7 +59,7 @@ impl BehaviorNode for FindBaseEnemyNode {
         let players: Vec<ZPlayer> = ctx.players().collect();
         let map = ctx.zmap();
         for p in players {
-            if p.frequency == s.frequency || p.ship >= 8 {
+            if p.frequency == s.frequency || p.ship >= SPECTATOR {
                 continue;
             }
             if p.position.y > base_start_y || (512.0 - p.position.x).abs() > SEARCH_X {
@@ -94,7 +95,7 @@ impl BehaviorNode for EmptyEntranceNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(tw) = ctx.tw.clone() else {
@@ -104,7 +105,10 @@ impl BehaviorNode for EmptyEntranceNode {
         let top_rect = Rectangle::new(top - v2(8.5, 2.5), top + v2(8.5, 3.5));
         let vertical = Rectangle::new(top - v2(4.0, 3.0), top + v2(4.0, 11.0));
         for p in ctx.players() {
-            if p.ship >= 8 || p.is_respawning() || p.frequency == s.frequency || p.enter_delay > 0.0
+            if p.ship >= SPECTATOR
+                || p.is_respawning()
+                || p.frequency == s.frequency
+                || p.enter_delay > 0.0
             {
                 continue;
             }
@@ -131,7 +135,7 @@ impl BehaviorNode for EmptySideAreaNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(tw) = ctx.tw.clone() else {
@@ -143,7 +147,7 @@ impl BehaviorNode for EmptySideAreaNode {
             Side::East => Rectangle::new(f + v2(8.0, 14.0), f + v2(12.0, 24.0)),
         };
         for p in ctx.players() {
-            if p.ship >= 8 || p.frequency == s.frequency || p.enter_delay > 0.0 {
+            if p.ship >= SPECTATOR || p.frequency == s.frequency || p.enter_delay > 0.0 {
                 continue;
             }
             if rect.contains(p.position) {
@@ -162,7 +166,7 @@ impl BehaviorNode for NearEntranceNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(tw) = ctx.tw.clone() else {
@@ -194,7 +198,7 @@ impl BehaviorNode for SelectBestEntranceSideNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(tw) = ctx.tw.clone() else {
@@ -252,7 +256,7 @@ impl BehaviorNode for FlagroomPresenceNode {
         };
         let mut count = 0;
         for p in ctx.players() {
-            if p.ship >= 8 || p.frequency != s.frequency || p.enter_delay > 0.0 {
+            if p.ship >= SPECTATOR || p.frequency != s.frequency || p.enter_delay > 0.0 {
                 continue;
             }
             if !tw.in_flagroom(p.position) {
@@ -274,14 +278,14 @@ impl BehaviorNode for SafeFlagroomNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(tw) = ctx.tw.clone() else {
             return Failure;
         };
         for p in ctx.players() {
-            if p.ship >= 8 || p.frequency == s.frequency {
+            if p.ship >= SPECTATOR || p.frequency == s.frequency {
                 continue;
             }
             if tw.in_flagroom(p.position) {
@@ -299,7 +303,7 @@ impl BehaviorNode for FlagroomPartitionNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(tw) = ctx.tw.clone() else {
@@ -307,7 +311,7 @@ impl BehaviorNode for FlagroomPartitionNode {
         };
         let mut partition = FlagroomPartition::default();
         for p in ctx.players() {
-            if p.ship >= 8 || p.is_respawning() || !p.synchronized {
+            if p.ship >= SPECTATOR || p.is_respawning() || !p.synchronized {
                 continue;
             }
             if !tw.in_flagroom(p.position) {
@@ -335,14 +339,14 @@ impl BehaviorNode for BestFlagClaimerNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let flag = ctx.bb.value_or("tw_flag_position", v2(512.0, 269.0));
         let mut best = None;
         let mut best_d = 1024.0 * 1024.0;
         for p in ctx.players() {
-            if p.ship >= 8 || p.frequency != s.frequency {
+            if p.ship >= SPECTATOR || p.frequency != s.frequency {
                 continue;
             }
             let d = p.position.distance_sq(flag);
@@ -365,7 +369,7 @@ impl BehaviorNode for BestAttachQueryNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let flag = ctx.bb.value_or("tw_flag_position", v2(512.0, 269.0));
@@ -373,7 +377,7 @@ impl BehaviorNode for BestAttachQueryNode {
         let mut best = None;
         let mut best_d = 1024.0 * 1024.0;
         for p in ctx.players() {
-            if p.id == s.id || p.ship >= 8 || p.frequency != s.frequency {
+            if p.id == s.id || p.ship >= SPECTATOR || p.frequency != s.frequency {
                 continue;
             }
             if self.0 && p.position.distance_sq(flag) > self_d {
@@ -439,7 +443,7 @@ impl BehaviorNode for AfterburnerThresholdNode {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let max = ctx.max_energy();
@@ -948,7 +952,7 @@ pub(crate) mod jav {
             let Some(s) = ctx.self_player() else {
                 return Failure;
             };
-            if s.ship >= 8 {
+            if s.ship >= SPECTATOR {
                 return Failure;
             }
             let Some(target) = ctx.bb.value::<Vector2f>(self.0) else {
@@ -1020,7 +1024,7 @@ pub(crate) mod jav {
             let Some(s) = ctx.self_player() else {
                 return Failure;
             };
-            if s.ship >= 8 {
+            if s.ship >= SPECTATOR {
                 return Failure;
             }
             let me = &ctx.world.players[ctx.me as usize];
@@ -1122,7 +1126,7 @@ pub(crate) mod jav {
             let Some(s) = ctx.self_player() else {
                 return Failure;
             };
-            if s.ship >= 8 {
+            if s.ship >= SPECTATOR {
                 return Failure;
             }
             let mut best = None;
@@ -1347,7 +1351,7 @@ mod terrier {
             let Some(s) = ctx.self_player() else {
                 return Failure;
             };
-            if s.ship >= 8 {
+            if s.ship >= SPECTATOR {
                 return Failure;
             }
             let Some(rect) = ctx.bb.value::<Rectangle>(self.0) else {
@@ -1527,7 +1531,7 @@ mod terrier {
             let Some(s) = ctx.self_player() else {
                 return Failure;
             };
-            if s.ship >= 8 {
+            if s.ship >= SPECTATOR {
                 return Failure;
             }
             let Some(tw) = ctx.tw.clone() else {
@@ -1558,7 +1562,7 @@ mod terrier {
             let Some(s) = ctx.self_player() else {
                 return Failure;
             };
-            if s.ship >= 8 {
+            if s.ship >= SPECTATOR {
                 return Failure;
             }
             let Some(tw) = ctx.tw.clone() else {
@@ -1700,7 +1704,7 @@ mod terrier {
             let Some(s) = ctx.self_player() else {
                 return Failure;
             };
-            if s.ship >= 8 {
+            if s.ship >= SPECTATOR {
                 return Failure;
             }
             let Some(tw) = ctx.tw.clone() else {
@@ -1831,7 +1835,7 @@ mod terrier {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(e) = ctx.bb.value::<Vector2f>("tw_entrance_position") else {
@@ -1970,7 +1974,7 @@ mod terrier {
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
-        if s.ship >= 8 {
+        if s.ship >= SPECTATOR {
             return Failure;
         }
         let Some(tw) = ctx.tw.clone() else {
@@ -2071,6 +2075,8 @@ pub fn tree() -> Node {
         seq(vec![n(ShipQueryNode(SHIP_WEASEL)), spider::tree()]),
         seq(vec![n(ShipQueryNode(SHIP_LANCASTER)), spider::tree()]),
         seq(vec![n(ShipQueryNode(SHIP_SHARK)), shark::tree()]),
+        // The Nightwasp (Spider's settings) flies the Spider tree.
+        seq(vec![n(ShipQueryNode(SHIP_NIGHTWASP)), spider::tree()]),
         seq(vec![n(ShipQueryNode(SHIP_SPECTATOR))]),
         seq(vec![
             // Follow set waypoints.

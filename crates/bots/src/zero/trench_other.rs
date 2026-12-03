@@ -100,13 +100,13 @@ mod solo_warbird {
             let Some(s) = ctx.self_player() else {
                 return Failure;
             };
-            if s.ship >= 8 {
+            if s.ship >= SPECTATOR {
                 return Failure;
             }
             let Some(Some(e)) = ctx.bb_player(self.0) else {
                 return Failure;
             };
-            if e.ship >= 8 {
+            if e.ship >= SPECTATOR {
                 return Failure;
             }
             let speed = weapon_speed(ctx, e.ship, WeaponType::Bullet);
@@ -275,7 +275,8 @@ mod solo_warbird {
 
 /// The eight ships, each running `f()`'s tree.
 fn per_ship(f: fn() -> Node) -> Vec<Node> {
-    (0..8u8)
+    // The eight ships and the Nightwasp (8).
+    (0..9u8)
         .map(|s| seq(vec![n(ShipQueryNode(s)), f()]))
         .collect()
 }
@@ -304,7 +305,7 @@ pub fn solo_tree() -> Node {
         n(DetachNode),
         n(TimerSetNode("attach_cooldown", 100)),
     ]));
-    v.push(seq(vec![n(ShipQueryNode(8))]));
+    v.push(seq(vec![n(ShipQueryNode(SPECTATOR))]));
     v.extend(per_ship(solo_warbird::tree));
     v.extend(waypoints_then_warp());
     sel(v)
@@ -333,7 +334,7 @@ pub fn team_tree() -> Node {
         n(TimerSetNode("next_freq_change_tick", 300)),
         n(PlayerChangeFrequencyNode("request_freq")),
     ]));
-    v.push(seq(vec![n(ShipQueryNode(8))]));
+    v.push(seq(vec![n(ShipQueryNode(SPECTATOR))]));
     v.extend(per_ship(solo_warbird::tree));
     v.extend(waypoints_then_warp());
     sel(v)
@@ -734,8 +735,8 @@ fn turret_attach() -> Node {
 pub fn turret_tree() -> Node {
     let mut v = request_ship_and_cooldown();
     v.push(turret_attach());
-    v.push(seq(vec![n(ShipQueryNode(8))]));
-    let trees: [fn() -> Node; 8] = [
+    v.push(seq(vec![n(ShipQueryNode(SPECTATOR))]));
+    let trees: [fn() -> Node; 9] = [
         turret::gunner,
         turret::bomber,
         turret::gunner,
@@ -744,6 +745,8 @@ pub fn turret_tree() -> Node {
         turret::gunner,
         turret::gunner,
         turret::bomber,
+        // The Nightwasp (Spider's settings) is a gunner, as the Spider.
+        turret::gunner,
     ];
     for (s, f) in trees.iter().enumerate() {
         v.push(seq(vec![n(ShipQueryNode(s as u8)), f()]));

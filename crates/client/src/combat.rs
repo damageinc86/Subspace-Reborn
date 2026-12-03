@@ -134,7 +134,7 @@ impl Effects {
     /// messages for us.
     pub fn on_events(&mut self, game: &mut Game, sounds: &mut Sounds, chat: &mut Chat) {
         let me = game.me;
-        let (mx, my) = (game.ship().x / 1000, game.ship().y / 1000);
+        let (mx, my) = (game.view_ship().x / 1000, game.view_ship().y / 1000);
         // Quieter with distance, silent past half a screen (nullspace).
         let radius = (crate::view::world_w().max(crate::view::world_h()) / 2.0).max(1.0);
         let volume = |x: i64, y: i64| {

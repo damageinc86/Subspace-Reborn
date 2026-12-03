@@ -24,8 +24,8 @@ fn with_map(map: TileMap) -> World {
     let cfg = Cfg::parse(TRENCH_CONF);
     let mut w = World::new(map);
     w.arena = ArenaSettings::from_cfg(&cfg);
-    w.ships =
-        ShipKind::ALL.map(|k| ShipSettings::from_cfg(&cfg, k).unwrap_or(ShipSettings::svs(k)));
+    // As the game loads a zone (the Nightwasp takes the Spider's section).
+    w.ships = ShipSettings::all_from_cfg(&cfg);
     w
 }
 
@@ -814,4 +814,92 @@ fn bomber_turrets_fire_bullets_and_bombs_while_attached() {
     assert!(attached > 0, "the bombers ride the Terrier");
     assert!(bullets > 0, "they fire bullets");
     assert!(bombs > 0, "they fire bombs");
+}
+
+/// Owner (2026-12-03): the Nightwasp is ship 9 for bots too. `!setship 9`
+/// makes a bot a Nightwasp; `!setship S` sends it to spectate (zero's 9
+/// meant spectator); a ship number brings it back.
+#[test]
+fn setship_9_is_the_nightwasp_and_s_spectates() {
+    use bots::behaviours::Behaviour::{ZeroSolo, ZeroTurret};
+    use bots::brain::Reply;
+    use bots::zero::commands::{ChatType, OPERATOR_LEVEL};
+    let mut w = trench();
+    let mut r = lineup_runner(
+        9,
+        &[
+            ("Wasp", ShipKind::Nightwasp, 4, ZeroSolo),
+            ("Carrier", ShipKind::Terrier, 5, ZeroTurret),
+            ("Rider", ShipKind::Nightwasp, 5, ZeroTurret),
+            ("Foe", ShipKind::Warbird, 6, ZeroSolo),
+        ],
+    );
+    for _ in 0..1500 {
+        tick(&mut w, &mut r);
+    }
+    let id = |r: &Runner, i: usize| match r.lineup.bots[i].state {
+        bots::lineup::State::InPlay { id, .. } => id,
+        _ => panic!("bot {i} in play"),
+    };
+    // A Nightwasp solo bot flies (zero's solo tree), a Nightwasp turret
+    // rides its Terrier.
+    let wasp = id(&r, 0);
+    assert_eq!(w.players[wasp as usize].kind, ShipKind::Nightwasp);
+    let start = (
+        w.players[wasp as usize].ship.x,
+        w.players[wasp as usize].ship.y,
+    );
+    for _ in 0..500 {
+        tick(&mut w, &mut r);
+    }
+    let p = &w.players[wasp as usize];
+    assert_ne!((p.ship.x, p.ship.y), start, "the Nightwasp moves");
+    assert_eq!(
+        w.players[id(&r, 2) as usize].attached_to,
+        Some(id(&r, 1)),
+        "the Nightwasp rider rides"
+    );
+    let say = |w: &World, r: &mut Runner, bot: u16, text: &str| -> Vec<String> {
+        r.hear(
+            w,
+            None,
+            "You",
+            OPERATOR_LEVEL,
+            ChatType::Private,
+            Some(bot),
+            text,
+        )
+        .into_iter()
+        .map(|(_, reply)| match reply {
+            Reply::Private { text, .. } | Reply::Public(text) => text,
+        })
+        .collect()
+    };
+    // !setship 9 on a Warbird: a Nightwasp.
+    let foe = id(&r, 3);
+    assert!(say(&w, &mut r, foe, "!setship 9").is_empty());
+    for _ in 0..400 {
+        tick(&mut w, &mut r);
+    }
+    assert_eq!(w.players[foe as usize].kind, ShipKind::Nightwasp);
+    assert!(!w.players[foe as usize].spectating);
+    // !setship S: spectating.
+    assert!(say(&w, &mut r, foe, "!setship S").is_empty());
+    for _ in 0..400 {
+        tick(&mut w, &mut r);
+    }
+    assert!(w.players[foe as usize].spectating, "spectating");
+    // Back in a ship.
+    assert!(say(&w, &mut r, foe, "!setship 1").is_empty());
+    for _ in 0..400 {
+        tick(&mut w, &mut r);
+    }
+    let p = &w.players[foe as usize];
+    assert!(!p.spectating && p.in_game, "playing again");
+    assert_eq!(p.kind, ShipKind::Warbird);
+    // The usage names S.
+    assert_eq!(
+        say(&w, &mut r, foe, "!setship x"),
+        vec!["Usage: !setship [shipNum 1-9|S|previous]".to_string()]
+    );
 }

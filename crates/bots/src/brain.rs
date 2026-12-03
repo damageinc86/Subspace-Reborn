@@ -281,6 +281,16 @@ impl ZeroBrain {
         let Some(p) = world.players.get(me as usize) else {
             return Input::NONE;
         };
+        if p.spectating && !p.left {
+            // zero's trees start by asking for "request_ship" even while
+            // spectating: a `!setship` brings the bot back.
+            let spec = crate::zero::behavior::SPECTATOR as i32;
+            if let Some(s) = self.bb.value::<i32>("request_ship").filter(|&s| s != spec) {
+                self.bot.requested_ship = Some(s as u8);
+            }
+            self.was_alive = false;
+            return Input::NONE;
+        }
         if p.left || !p.in_game || p.is_dead() {
             self.was_alive = false;
             self.bot.energy.update(world, rng);
@@ -414,7 +424,9 @@ impl ZeroBrain {
                         continue;
                     }
                     let args = tokenize(arg, ' ');
-                    let usage = "Usage: !setship [shipNum 1-9|previous]".to_string();
+                    // Owner (2026-12-03): 9 is the Nightwasp, S spectates
+                    // (zero: 9 spectated).
+                    let usage = "Usage: !setship [shipNum 1-9|S|previous]".to_string();
                     if args.len() != 1 {
                         reply(&mut out, usage);
                         continue;
@@ -425,6 +437,8 @@ impl ZeroBrain {
                             Some(s) => s,
                             None => continue,
                         }
+                    } else if value == 's' || value == 'S' {
+                        crate::zero::behavior::SPECTATOR as i32
                     } else if let Some(d) = value.to_digit(10).filter(|d| (1..=9).contains(d)) {
                         d as i32 - 1
                     } else {
@@ -434,10 +448,10 @@ impl ZeroBrain {
                     // `SetPreviousShip`, then the new "request_ship".
                     let previous = self.bb.value::<i32>("request_ship").or_else(|| {
                         world.players.get(me as usize).map(|p| {
-                            if p.in_game {
-                                p.kind.index() as i32
+                            if p.spectating {
+                                crate::zero::behavior::SPECTATOR as i32
                             } else {
-                                8
+                                p.kind.index() as i32
                             }
                         })
                     });

@@ -384,7 +384,7 @@ mod tests {
     #[test]
     fn every_ship_runs_every_behaviour() {
         let mut cache = MapCache::new();
-        for kind in ShipKind::ALL.into_iter().take(8) {
+        for kind in ShipKind::ALL {
             for behaviour in Behaviour::ALL {
                 let mut w = world_with(&[(0, (8000, 8000)), (1, (8300, 8100))]);
                 w.change_ship(0, kind);

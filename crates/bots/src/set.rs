@@ -33,6 +33,40 @@ impl Freq {
             .map(Freq::Fixed)
     }
 
+    /// The highest frequency: 0-9999, as ASSS (`game.c`) and Continuum.
+    pub const MAX: u16 = 9999;
+
+    /// The next (or previous) choice: auto, 0, 1 ... 9999, then auto again.
+    pub fn step(self, up: bool) -> Freq {
+        match (self, up) {
+            (Freq::Auto, true) => Freq::Fixed(0),
+            (Freq::Auto, false) => Freq::Fixed(Self::MAX),
+            (Freq::Fixed(f), true) if f >= Self::MAX => Freq::Auto,
+            (Freq::Fixed(0), false) => Freq::Auto,
+            (Freq::Fixed(f), true) => Freq::Fixed(f + 1),
+            (Freq::Fixed(f), false) => Freq::Fixed(f - 1),
+        }
+    }
+
+    /// A digit typed on the frequency: added on the right (back to just
+    /// that digit when the number would pass 9999).
+    pub fn type_digit(self, d: u8) -> Freq {
+        let d = u16::from(d.min(9));
+        match self {
+            Freq::Fixed(f) if f <= (Self::MAX - d) / 10 => Freq::Fixed(f * 10 + d),
+            _ => Freq::Fixed(d),
+        }
+    }
+
+    /// Backspace on the frequency: the last digit goes; the last one left
+    /// makes it auto.
+    pub fn erase(self) -> Freq {
+        match self {
+            Freq::Fixed(f) if f >= 10 => Freq::Fixed(f / 10),
+            _ => Freq::Auto,
+        }
+    }
+
     pub fn text(self) -> String {
         match self {
             Freq::Auto => "auto".into(),
@@ -58,8 +92,9 @@ pub struct BotSet {
     pub bots: Vec<BotSpec>,
 }
 
-/// The eight ships bots fly.
-pub const SHIPS: [ShipKind; 8] = [
+/// The ships bots fly: the eight, then the Nightwasp (ship 9, owner
+/// 2026-12-03).
+pub const SHIPS: [ShipKind; 9] = [
     ShipKind::Warbird,
     ShipKind::Javelin,
     ShipKind::Spider,
@@ -68,13 +103,14 @@ pub const SHIPS: [ShipKind; 8] = [
     ShipKind::Weasel,
     ShipKind::Lancaster,
     ShipKind::Shark,
+    ShipKind::Nightwasp,
 ];
 
-/// Read a ship by name (any letter case) or number 1-8.
+/// Read a ship by name (any letter case) or number 1-9.
 pub fn parse_ship(s: &str) -> Option<ShipKind> {
     let s = s.trim();
     if let Ok(n) = s.parse::<usize>() {
-        return (1..=8).contains(&n).then(|| SHIPS[n - 1]);
+        return (1..=SHIPS.len()).contains(&n).then(|| SHIPS[n - 1]);
     }
     SHIPS
         .into_iter()
@@ -280,6 +316,24 @@ pub fn builtin_sets() -> Vec<BotSet> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn freq_steps_types_and_erases_up_to_9999() {
+        assert_eq!(Freq::Auto.step(true), Freq::Fixed(0));
+        assert_eq!(Freq::Fixed(9).step(true), Freq::Fixed(10), "past 9");
+        assert_eq!(Freq::Fixed(9999).step(true), Freq::Auto);
+        assert_eq!(Freq::Auto.step(false), Freq::Fixed(9999));
+        assert_eq!(Freq::Fixed(0).step(false), Freq::Auto);
+        let f = [1, 2, 3, 4]
+            .iter()
+            .fold(Freq::Auto, |f, &d| f.type_digit(d));
+        assert_eq!(f, Freq::Fixed(1234));
+        assert_eq!(f.type_digit(5), Freq::Fixed(5), "a fifth digit starts over");
+        assert_eq!(Freq::Fixed(999).type_digit(9), Freq::Fixed(9999));
+        assert_eq!(Freq::Fixed(1234).erase(), Freq::Fixed(123));
+        assert_eq!(Freq::Fixed(7).erase(), Freq::Auto);
+        assert_eq!(Freq::parse("8025"), Some(Freq::Fixed(8025)));
+    }
+
     use super::*;
 
     #[test]

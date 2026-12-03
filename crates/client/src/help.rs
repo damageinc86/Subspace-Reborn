@@ -96,6 +96,7 @@ PrintScrn|Take screenshot",
 
 ?team|Lists the team members of ticked player
 ?spec|Lists any persons spectating you
+=#|Changes your frequency to # (0-9999)
 
 ?best|Shows your best score in timed games
 ?target=x|Sets your radar's minimum target bounty to 'x'

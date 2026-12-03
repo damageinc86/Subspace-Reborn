@@ -69,6 +69,9 @@ pub struct BotEditor {
     last_bot: Option<usize>,
     warned: bool,
     status: Option<String>,
+    /// Digits are being typed into a frequency (the first one typed
+    /// replaces the number).
+    typing: bool,
 }
 
 fn cycle<T: Copy + PartialEq>(all: &[T], now: T, up: bool) -> T {
@@ -97,6 +100,7 @@ impl BotEditor {
             original: library.iter().map(|s| Some(s.name.clone())).collect(),
             last_bot: None,
             warned: false,
+            typing: false,
             status: None,
         }
     }
@@ -186,6 +190,7 @@ impl BotEditor {
 
     pub fn handle(&mut self, key: EditorKey) -> EditorResult {
         self.status = None;
+        self.typing = false;
         match key {
             EditorKey::Back => {
                 if self.dirty() && !self.warned {
@@ -281,12 +286,7 @@ impl BotEditor {
                 match self.column {
                     0 => return EditorResult::None,
                     1 => b.ship = cycle(&SHIPS, b.ship, up),
-                    2 => {
-                        let all: Vec<Freq> = std::iter::once(Freq::Auto)
-                            .chain((0..10).map(Freq::Fixed))
-                            .collect();
-                        b.freq = cycle(&all, b.freq, up);
-                    }
+                    2 => b.freq = b.freq.step(up),
                     3 => b.skill = cycle(&Skill::ALL, b.skill, up),
                     _ => b.behaviour = cycle(&Behaviour::ALL, b.behaviour, up),
                 }
@@ -363,6 +363,15 @@ impl BotEditor {
             return;
         }
         let set = self.set;
+        // On a bot's Freq: digits type the frequency (0-9999).
+        if let (Row::Bot(i), 2, Some(d)) = (self.current(), self.column, c.to_digit(10)) {
+            let b = &mut self.sets[set].bots[i];
+            let from = if self.typing { b.freq } else { Freq::Auto };
+            b.freq = from.type_digit(d as u8);
+            self.typing = true;
+            self.changed();
+            return;
+        }
         match self.current() {
             Row::Name if self.sets[set].name.chars().count() < MAX_SET_NAME => {
                 self.sets[set].name.push(c)
@@ -388,6 +397,11 @@ impl BotEditor {
             }
             Row::Bot(i) if self.column == 0 => {
                 self.sets[set].bots[i].name.pop();
+            }
+            Row::Bot(i) if self.column == 2 => {
+                let b = &mut self.sets[set].bots[i];
+                b.freq = b.freq.erase();
+                self.typing = true;
             }
             _ => return,
         }
@@ -674,6 +688,28 @@ mod tests {
         );
         e.handle(EditorKey::Enter);
         assert_eq!(e.column, 0, "back to the name");
+    }
+
+    #[test]
+    fn freq_types_and_steps_past_9() {
+        let mut e = editor();
+        open_set(&mut e, 0);
+        e.row = 1;
+        e.column = 2; // Freq
+        for c in "8025".chars() {
+            e.type_char(c);
+        }
+        assert_eq!(e.sets[0].bots[0].freq, Freq::Fixed(8025));
+        e.backspace();
+        assert_eq!(e.sets[0].bots[0].freq, Freq::Fixed(802));
+        e.handle(EditorKey::Right);
+        assert_eq!(e.sets[0].bots[0].freq, Freq::Fixed(803));
+        e.type_char('5');
+        assert_eq!(e.sets[0].bots[0].freq, Freq::Fixed(5), "a new number");
+        for _ in 0..6 {
+            e.handle(EditorKey::Right);
+        }
+        assert_eq!(e.sets[0].bots[0].freq, Freq::Fixed(11), "past 9");
     }
 
     #[test]

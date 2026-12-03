@@ -1440,6 +1440,48 @@ Spec: `docs/superpowers/specs/2026-12-03-zero-bot-menus-design.md`.
   drawing share one layout (`ZoneAdmin::lines`). Developer option
   `SSR_ADMIN_PAGE=bots|solo|turret` (screenshots).
 
+## Housekeeping (owner, 2026-12-03; v0.0.33)
+
+- **Roster PgUp/PgDn repeat while held** (`controls::KeyRepeat`): one
+  step on the press, then after 0.5 s about 30 a second (Windows'
+  default key repeat; Continuum moves the roster on the key's own repeat,
+  KB_NEXTPAGE / KB_PREVPAGE).
+- **Frequencies 0-9999** (ASSS `game.c`, `freqman.c`; Continuum):
+  - `=123` changes your frequency. Continuum's own checks: "You are
+    already on that frequency.", "Not enough energy to change
+    frequencies." (full energy needed while playing). ASSS: below
+    `Team:MaxFrequency` (default 10000; svs.conf 9999 so 0-9998,
+    trench.conf 9998) else "That frequency is not used in this arena.";
+    a public team (below `Team:PrivFreqStart`, default 100) holds at most
+    `Team:MaxPerTeam`, else "Frequency N is full." In the F1 help.
+  - Zone Admin (bot Freq, turret Team freq) and the Workshop: Left/Right
+    step through auto, 0-9999; typing digits sets the number (the first
+    digit starts a new one), Backspace erases (`bots::set::Freq::step`,
+    `type_digit`, `erase`). Bots' `!setfreq` and `?bot freq` already
+    took 0-9999.
+- **Spectating shows the watched player's view** (`Game::view_ship`):
+  ships, the radar and sounds were placed around our own parked ship
+  while the map followed the ticked player (owner saw the turret team off
+  to the side of an empty view).
+- **Nightwasp is ship 9 for bots too.** zero used ship 8 for
+  "spectating"; here 8 (0-based) is the Nightwasp, so zero's spectator
+  number is 9 (`zero::behavior::SPECTATOR`). `!setship 9` makes a bot a
+  Nightwasp, `!setship S` spectates it, a number brings it back (the
+  usage reads `!setship [shipNum 1-9|S|previous]`). The Nightwasp flies
+  the Spider's tree in zero's basing and turret (gunner) behaviours and
+  the solo (Warbird) tree in solo/team; bot menus and `?bot ship` offer
+  it. Players: Esc then 9 = Nightwasp, Esc then S = spectate (as before).
+- **Fix:** a zone's Nightwasp now takes that zone's `[Spider]` section
+  (`World::apply_cfg` uses `ShipSettings::all_from_cfg`); it was using the
+  SVS Spider's values in every zone (in Trench Wars: no bounty, so it
+  couldn't attach).
+- **Continuum client analysis:** `reference\Continuum40-analysis\` on the
+  owner's PC (radare2 of the owner's de-obfuscated `Continuum40.exe`:
+  strings, functions, disassembly, pseudo-C, `NOTES.md` of facts). Facts
+  only (no licence). Ghidra's download is blocked in Claude's workspace;
+  radare2 (apt) and angr (pip) work. Game strings aren't referenced by
+  plain addresses: tracing them is left for a later session.
+
 ## Turf round warps (owner, 2026-12-02)
 
 Before each Trench Wars round: first warp (`warp before start`, 2 s
