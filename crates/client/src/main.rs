@@ -269,6 +269,16 @@ async fn main() {
     let mut settings = settings_screen::SettingsScreen::default();
     // Options > Settings > Zone Admin (bots), and the Workshop's bot sets.
     let mut zone_admin = zone_admin::ZoneAdmin::default();
+    // Developer option SSR_ADMIN_PAGE=bots|solo|turret: Zone Admin's page
+    // (screenshots).
+    if let Ok(v) = std::env::var("SSR_ADMIN_PAGE") {
+        let page = match v.to_lowercase().as_str() {
+            "solo" => zone_admin::Page::Solo,
+            "turret" => zone_admin::Page::Turret,
+            _ => zone_admin::Page::Bots,
+        };
+        zone_admin.set_page(page);
+    }
     let mut bot_library = bot_files::library().0;
     let mut bot_editor: Option<bot_editor::BotEditor> = None;
     // Developer option SSR_BOT_EDITOR=1: start in the Workshop's Bot editor.
@@ -455,6 +465,12 @@ async fn main() {
                     zone_admin.show_problems(&problems);
                 }
                 zone_admin_keys(&mut zone_admin, &keyboard, &mut game, &mut bot_library);
+                zone_admin_mouse(
+                    &mut zone_admin,
+                    settings.window_origin(),
+                    &mut game,
+                    &mut bot_library,
+                );
             }
             // Left/Right on a Settings window reached by arrowing along
             // the bar: it closed itself; the bar moves on below.
@@ -1180,7 +1196,7 @@ fn zone_admin_keys(
     library: &mut Vec<bots::set::BotSet>,
 ) {
     use options::KeyState;
-    use zone_admin::{AdminKey, AdminResult};
+    use zone_admin::AdminKey;
     let pressed = |k: KeyCode| kb.pressed(options::Key::Code(k));
     let ctrl = kb.down(options::Key::Ctrl);
     let keys = [
@@ -1201,34 +1217,66 @@ fn zone_admin_keys(
         todo = vec![AdminKey::Save];
     }
     for key in todo {
-        let saved = match za.handle(key, &mut game.bots.lineup, library) {
-            AdminResult::SaveZone => Some(
-                game.save_lineup()
-                    .map(|()| "Lineup saved with the zone.".to_string()),
-            ),
-            AdminResult::SaveSet(name) => {
-                let set = bots::set::BotSet {
-                    name,
-                    bots: game
-                        .bots
-                        .lineup
-                        .bots
-                        .iter()
-                        .map(|b| b.spec.clone())
-                        .collect(),
-                };
-                let r = bot_files::save_set(&set).map(|()| {
-                    format!("Saved as set \"{}\" (rename it in the Workshop).", set.name)
-                });
-                *library = bot_files::library().0;
-                Some(r)
-            }
-            AdminResult::None | AdminResult::Changed => None,
-        };
-        match saved {
-            Some(Ok(m)) | Some(Err(m)) => za.set_status(m),
-            None => {}
+        let result = za.handle(key, &mut game.bots.lineup, library);
+        zone_admin_result(za, result, game, library);
+    }
+}
+
+/// This frame's mouse for Settings > Zone Admin: a left click or the
+/// wheel. `origin` is the Settings window's top-left.
+fn zone_admin_mouse(
+    za: &mut zone_admin::ZoneAdmin,
+    origin: (f32, f32),
+    game: &mut Game,
+    library: &mut Vec<bots::set::BotSet>,
+) {
+    let (mx, my) = view::ui_mouse();
+    let (x, y) = (mx - origin.0, my - origin.1);
+    let wheel = mouse_wheel().1;
+    if wheel != 0.0 && x >= 136.0 {
+        za.wheel(&game.bots.lineup, wheel > 0.0);
+    }
+    if is_mouse_button_pressed(MouseButton::Left) {
+        let result = za.click(x, y, &mut game.bots.lineup, library);
+        zone_admin_result(za, result, game, library);
+    }
+}
+
+/// Carry out what a Zone Admin key or click asked: save the lineup with
+/// the zone, or as a bot set.
+fn zone_admin_result(
+    za: &mut zone_admin::ZoneAdmin,
+    result: zone_admin::AdminResult,
+    game: &mut Game,
+    library: &mut Vec<bots::set::BotSet>,
+) {
+    use zone_admin::AdminResult;
+    let saved = match result {
+        AdminResult::SaveZone => Some(
+            game.save_lineup()
+                .map(|()| "Lineup saved with the zone.".to_string()),
+        ),
+        AdminResult::SaveSet(name) => {
+            let set = bots::set::BotSet {
+                name,
+                bots: game
+                    .bots
+                    .lineup
+                    .bots
+                    .iter()
+                    .map(|b| b.spec.clone())
+                    .collect(),
+            };
+            let r = bot_files::save_set(&set)
+                .map(|()| format!("Saved as set \"{}\" (rename it in the Workshop).", set.name));
+            *library = bot_files::library().0;
+            Some(r)
         }
+        AdminResult::None | AdminResult::Changed => None,
+    };
+    match saved {
+        Some(Ok(m)) | Some(Err(m)) => za.set_status(m),
+        None => {}
     }
 }
 

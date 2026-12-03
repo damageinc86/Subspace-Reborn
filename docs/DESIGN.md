@@ -1382,8 +1382,9 @@ https://github.com/plushmonkey/zero at commit `b3858f8` (MIT; notice in
   (zero bots all hear public chat).
   - Behaviours (`!behavior`): zero's Trench Wars `basing`, `solo`,
     `team`, `turret` and `none` (`zero/trench_other.rs`), each with its
-    `OnInitialize`. Solo and team ask for a Warbird and their own
-    frequency (zero's); a bot's ship and frequency requests are carried
+    `OnInitialize`. Team asks for a Warbird and its own frequency (zero's);
+    solo no longer does (owner, 2026-12-03: see "Zero bot menus"); a bot's
+    ship and frequency requests are carried
     out by the runner (`World::change_frequency`, new: like a ship change,
     the ship comes back at a start point) and written into the lineup so
     it doesn't fight them. zero's Bomber turret tree never fights (an
@@ -1397,6 +1398,47 @@ https://github.com/plushmonkey/zero at commit `b3858f8` (MIT; notice in
   facing, and the riders' name tags stack 12 px apart under the carrier's
   tag, as zero's client draws attached players (`PlayerManager::Render`).
 
+
+## Zero bot menus (owner, 2026-12-03; v0.0.32)
+
+Spec: `docs/superpowers/specs/2026-12-03-zero-bot-menus-design.md`.
+
+- **Zone Admin has three pages** (owner chose separate pages): **Bots**
+  (every bot, sets, dispersal, as before), **Zero bot solo** and **Zero
+  bot turret**. All three are views of the one lineup: a bot's behaviour
+  ("Zero solo" / "Zero turret", new in `bots::behaviours`) decides its
+  page; Ctrl+S saves them all with the zone, and sets save them by name.
+- **Zero solo: the menu wins** (owner). A solo bot keeps the ship and
+  frequency the menu gives it: zero's `SoloBehavior` Warbird request and
+  its hop to a random private frequency when sharing one are left out
+  (also for `!behavior solo`). Since zero's Warbird request is what
+  knocked a riding bot off its carrier, solo detaches instead. The
+  fighting is zero's exact solo (Warbird) tree in any ship. `!setship` /
+  `!setfreq` still work.
+- **Zero turret: bombers fight** (owner: Javelin, Leviathan and Shark
+  turrets should fire bullets and bombs when appropriate while riding a
+  Terrier). zero's `CreateTurretBomberBehavior` never fought (an empty
+  first branch). Rewritten (`turret::bomber_fight_tree`): a bomb when
+  zero's own bomb-path check (`BombRectCollideQuery`, as the basing
+  Javelin) says it hits the nearest enemy; otherwise a bullet aimed with
+  bullet lead (as zero's gunner) when its line meets the enemy; faces the
+  bomb aim beyond 15 tiles, the bullet aim closer; nothing from a safe
+  zone. Gunner and carrier trees stay zero's.
+- Solo page (Claude's calls, owner may fine-tune): rows Ship, Freq,
+  Skill per bot; Bring in; `[Deploy solo] [Recall solo] [Add bot]
+  [Remove]`. A new solo bot: Warbird on the lowest frequency 2-9 no
+  lineup bot uses. Deploy solo lets only solo bots in (other waiting bots
+  are held).
+- Turret page: Team freq (0-9, sets every turret bot); rows Ship, Skill;
+  `[Deploy team] [Recall team] [Add bot] [Remove]`. The first Add bot
+  makes a team: Terrier, Warbird, Spider, Javelin; later ones add a
+  Warbird. Turret bots come in all at once whatever "Bring in" says
+  (`lineup::plan`), so the riders find their Terrier.
+- **Mouse everywhere in Zone Admin:** click a page, a row, a value or its
+  `<` `>`, a bot's column (again to change it), a bot's State (recall /
+  bring back), a button; the wheel scrolls the bot list. Clicks and
+  drawing share one layout (`ZoneAdmin::lines`). Developer option
+  `SSR_ADMIN_PAGE=bots|solo|turret` (screenshots).
 
 ## Turf round warps (owner, 2026-12-02)
 

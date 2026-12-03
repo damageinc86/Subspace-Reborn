@@ -719,7 +719,15 @@ fn current_behaviour(w: &World, r: &mut Runner, bot: u16) -> String {
     use bots::brain::Reply;
     use bots::zero::commands::{ChatType, OPERATOR_LEVEL};
     match r
-        .hear(w, None, "You", OPERATOR_LEVEL, ChatType::Private, Some(bot), "!behavior")
+        .hear(
+            w,
+            None,
+            "You",
+            OPERATOR_LEVEL,
+            ChatType::Private,
+            Some(bot),
+            "!behavior",
+        )
         .pop()
     {
         Some((_, Reply::Private { text, .. })) => text,
@@ -745,7 +753,11 @@ fn menu_solo_keeps_its_ship_and_freq() {
     for _ in 0..3000 {
         tick(&mut w, &mut r);
     }
-    let want = [(ShipKind::Shark, 5), (ShipKind::Lancaster, 5), (ShipKind::Javelin, 6)];
+    let want = [
+        (ShipKind::Shark, 5),
+        (ShipKind::Lancaster, 5),
+        (ShipKind::Javelin, 6),
+    ];
     for (i, (kind, freq)) in want.into_iter().enumerate() {
         let bots::lineup::State::InPlay { id, .. } = r.lineup.bots[i].state else {
             panic!("bot {i} is in play");
@@ -780,7 +792,10 @@ fn bomber_turrets_fire_bullets_and_bombs_while_attached() {
         for (id, i) in r.inputs(&w) {
             inputs[id as usize] = i;
             let p = &w.players[id as usize];
-            let bomber = matches!(p.kind, ShipKind::Javelin | ShipKind::Leviathan | ShipKind::Shark);
+            let bomber = matches!(
+                p.kind,
+                ShipKind::Javelin | ShipKind::Leviathan | ShipKind::Shark
+            );
             if bomber && p.attached_to.is_some() {
                 attached += 1;
                 bullets += i.bullet as u32;

@@ -900,3 +900,33 @@ Owner, later (2026-12-03): wants dedicated Zone Admin menu entries
 turret" (a whole turret team: ship types, one frequency, deploy all at
 once), and mouse clicks on every Zone Admin menu entry. Next session
 starts fresh from `docs/HANDOFF-zero-bot-menus.md`.
+
+## 2026-12-03 — Zero bot menus and mouse in Zone Admin (v0.0.32)
+
+From `docs/HANDOFF-zero-bot-menus.md`. Owner's rulings: separate pages;
+solo bots keep the menu's ship and frequency; zero's bomber turrets
+(Javelin, Leviathan, Shark) fire bullets and bombs while riding;
+"move forward, fine-tune later" (the rest are Claude's calls, listed in
+DESIGN "Zero bot menus").
+
+Done:
+- `Behaviour::ZeroSolo` / `ZeroTurret`; `ZeroBrain::starting`.
+- Solo: no Warbird request, no frequency hop, detaches if riding.
+- Bomber turret rewritten (`turret::bomber_fight_tree`).
+- Turret teams ignore the "Bring in" pace (`lineup::plan`).
+- Zone Admin: pages Bots / Zero bot solo / Zero bot turret, mouse
+  clicks and wheel everywhere (`zone_admin.rs`, `main.rs`
+  `zone_admin_mouse`).
+- Tests: `menu_solo_keeps_its_ship_and_freq`,
+  `bomber_turrets_fire_bullets_and_bombs_while_attached` (60 s: ~690
+  bullets, ~650 bombs from attached bombers), `turret_team_ignores_the_pace`,
+  Zone Admin page/click/wheel tests. Checked on screenshots and with real
+  clicks (xdotool under xvfb).
+- Owner asked about a de-obfuscated Continuum .exe in `reference\`: yes,
+  useful for pointed questions via Ghidra/radare2, facts only.
+
+Next:
+- Owner to try 0.0.32: the two new pages, the mouse, bomber turrets.
+- Walk the owner through the private-message commands in the game.
+- If the owner adds the Continuum .exe to `reference\`, use it for facts
+  our other references can't settle.

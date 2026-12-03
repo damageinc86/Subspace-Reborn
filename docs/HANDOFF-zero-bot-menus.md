@@ -1,3 +1,6 @@
+> **Done 2026-12-03 (v0.0.32)**: see DESIGN "Zero bot menus" and the end of
+> `docs/PROGRESS.md`. Only item 4 (command walkthrough) is ongoing.
+
 # Handoff: finishing the zero bot implementation (Zone Admin menus)
 
 For the next session. Read `CLAUDE.md`, then `docs/DESIGN.md` (sections
