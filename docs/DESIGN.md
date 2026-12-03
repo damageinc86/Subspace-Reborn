@@ -1410,3 +1410,41 @@ without a spot go to a start position as before. On `trench.lvl`: safe
 zones (285, 482) and (738, 482), domes (486, 256) and (538, 256). With
 both teams starting at the flags, rounds are hard fought (a test round
 took about 16 minutes of game time).
+
+## Game-mode pictures (owner, 2026-12-02; v0.0.31)
+
+Game modes carry their own screen pictures, as Continuum zones did with
+`.lvz` files and a server bot. Owner's choice (approach A): our own
+readable **picture pack** format, plus a `.lvz` importer; save in our
+format, never write `.lvz`. Map pictures will go to the map editor's
+"Extended Graphics" later; the Game Mode Editor will link packs later.
+Design: `docs/superpowers/specs/2026-12-02-game-mode-graphics-design.md`.
+
+- A pack is `pack.txt` plus its pictures (`modes::pack`): one line per
+  picture, `id picture x_from x y_from y frames_across frames_down
+  frame_time layer show_time` (`.lvz` screen references: topleft, centre,
+  bottomright, stats, specials, specialsbottom, energy, chat, radar,
+  radartext, weapons, weaponsbottom). Pure black is see-through; pictures
+  are drawn at their own size in HUD pixels.
+- Library: built-in `trench` pack; `library/packs/NAME/` folders and
+  `library/packs/NAME.lvz` files (read in on start; map pictures in a
+  `.lvz` are left out with a note). A mode names its pack with
+  `graphics = NAME`; a crate whose mode needs a missing pack is refused.
+- The `energy` anchor is y 23 (Continuum: the timer's top at 27 = E+4 on
+  the owner's screenshot); centre-based x uses the middle column rounded
+  down. Stats box, specials, chat, radar and weapons anchors measure from
+  the top-left until those parts of the screen are matched.
+- Trench Wars rules (`Runner::screen_objects`, from the mervbot-trench
+  plugin and `cntrtimer.lvz`): the MM:SS holding clock all round (10000+
+  digit per column, colon 10060; frozen before the first claim and during
+  claims); chevrons left of the timer: yellow (10300) for the holding
+  team, blue (10200) for everyone else, red on both sides (10100, 10103)
+  while a claim runs, blinking (on the first half of each second) in the
+  last 30 s; the 10-second countdown before a round (10040+, 10050+;
+  replaces the big yellow number); VICTORY (10500) to the winners, DEFEAT
+  (10501) to the rest, 5 s. The `.lvz`'s blinking 48-px arrows and
+  STARTING SOON are in the pack but the bot never used them.
+- Repelled mines: a Trench Wars Shark mine is an EMP bomb, so a repelled
+  one bursts on the wall with the thin purple `empburst` ring (as zero's
+  client), not the orange bomb explosion (test
+  `repelled_emp_mine_bursts_on_the_wall`).

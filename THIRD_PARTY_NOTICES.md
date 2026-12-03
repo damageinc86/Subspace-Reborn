@@ -78,6 +78,10 @@ Wars zone's own map and settings, from the project owner's archive, kept
 so the test zone and its tests use the real ones. They belong to their
 makers (the Trench Wars staff); no licence was published with them.
 
+The same goes for the round timer, chevron and VICTORY/DEFEAT pictures in
+`assets/packs/trench/`, read in from the zone's `cntrtimer.lvz` (kept as
+`assets/packs/trench-source/cntrtimer.lvz`, from the owner's archive).
+
 ## Read for facts only (no code taken)
 
 - nullspace-rs (Rust) by plushmonkey, https://github.com/plushmonkey/nullspace-rs:

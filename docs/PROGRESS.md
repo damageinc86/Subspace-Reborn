@@ -855,3 +855,26 @@ Next (owner, 2026-12-02): brainstorm game-mode graphics (round timer,
 holding-team graphics under the energy bar; .lvz-like PNGs loaded in the
 Game Mode Editor; map graphics later in the map editor's "Extended
 Graphics").
+
+## 2026-12-02 — game-mode pictures (v0.0.31)
+
+Owner published 0.0.30 and supplied the Trench Wars timer pictures and
+`cntrtimer.lvz`; asked for them under the energy bar, and noticed a
+repelled mine "just vanished".
+
+Done:
+- Picture packs (`modes::pack`), `.lvz` importer (`client/src/lvz.rs`),
+  packs in the library, `graphics = trench` in the turf mode, turf rules
+  for which pictures each player sees, drawing in the HUD
+  (`client/src/hud_graphics.rs`). DESIGN "Game-mode pictures".
+- Checked on a real screenshot (xvfb): red chevrons on both sides during
+  a claim, the clock frozen at 01:25, placed as on the owner's Continuum
+  screenshot.
+- Repelled mine: not a bug; Shark mines are EMP bombs and burst with the
+  purple ring. New test pins it.
+- Plan: `docs/superpowers/plans/2026-12-02-game-mode-graphics.md`.
+
+Next:
+- Owner to try 0.0.31 and judge the look and timing.
+- Later: Game Mode Editor (link packs), map pictures in the map editor's
+  Extended Graphics, matching the remaining `.lvz` anchors.
