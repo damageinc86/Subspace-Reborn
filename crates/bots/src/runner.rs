@@ -136,6 +136,11 @@ impl Runner {
     }
 
     /// The name of the bot playing as player `id`.
+    /// The brain driving player `id`, if a bot (for diagnostics).
+    pub fn brain(&self, id: u16) -> Option<&Brain> {
+        self.brains.get(id as usize).and_then(|b| b.as_ref())
+    }
+
     pub fn name_of(&self, id: u16) -> Option<&str> {
         self.lineup
             .bot_of(id)

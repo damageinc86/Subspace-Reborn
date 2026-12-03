@@ -278,11 +278,22 @@ impl Graph {
     /// sit in round it (`NodeProcessor::CalculateEdges`; zero only ever
     /// fills the first four of its eight edge slots).
     fn cardinal_edges(&self, map: ZMap, x: u16, y: u16, rects: &[OccupiedRect]) -> EdgeSet {
+        self.cardinal_edges_r(map, x, y, rects, self.radius)
+    }
+
+    fn cardinal_edges_r(
+        &self,
+        map: ZMap,
+        x: u16,
+        y: u16,
+        rects: &[OccupiedRect],
+        radius: f32,
+    ) -> EdgeSet {
         let mut edges = EdgeSet::default();
         for (i, &(ox, oy)) in NEIGHBOURS.iter().enumerate().take(4) {
             let wx = (x as i32 + ox) as u16;
             let wy = (y as i32 + oy) as u16;
-            if self.radius <= 0.5 {
+            if radius <= 0.5 {
                 if map.is_solid_empty_doors(wx, wy, 0xFFFF) {
                     continue;
                 }
@@ -310,10 +321,19 @@ impl Graph {
             return false;
         }
         self.doors_seen = map.map.doors_closed;
+        self.mark_dynamic();
+        true
+    }
+
+    /// `MarkDynamicNodes` (after a door change).
+    pub fn mark_dynamic(&mut self) {
         for &(x, y) in &self.dynamic_points {
             self.flags[idx(x, y)] |= DYNAMIC_EMPTY | TRAVERSABLE;
         }
-        true
+    }
+
+    pub fn is_dynamic_empty(&self, x: u16, y: u16) -> bool {
+        (x as usize) < N && (y as usize) < N && self.flags[idx(x, y)] & DYNAMIC_EMPTY != 0
     }
 
     pub fn is_traversable(&self, x: u16, y: u16) -> bool {
@@ -329,7 +349,7 @@ impl Graph {
     }
 
     /// `FindEdges`: the stored edges, minus doors that are shut now.
-    fn find_edges(&self, map: ZMap, x: u16, y: u16) -> EdgeSet {
+    pub fn find_edges(&self, map: ZMap, x: u16, y: u16) -> EdgeSet {
         let mut edges = self.edges[idx(x, y)];
         for (i, &(ox, oy)) in NEIGHBOURS.iter().enumerate() {
             if !edges.dynamic_is_set(i) {
@@ -346,13 +366,26 @@ impl Graph {
     /// `UpdateDynamicNode`: work out again whether a tile near doors can be
     /// flown through with the doors as they are now, and its edges.
     fn update_dynamic_node(&mut self, map: ZMap, x: u16, y: u16, frequency: u32) -> bool {
+        self.update_dynamic_node_r(map, x, y, frequency, self.radius)
+    }
+
+    /// `UpdateDynamicNode` with zero's `ship_radius` argument (Trench Wars
+    /// passes 0.85 when flooding the base).
+    pub fn update_dynamic_node_r(
+        &mut self,
+        map: ZMap,
+        x: u16,
+        y: u16,
+        frequency: u32,
+        ship_radius: f32,
+    ) -> bool {
         let i = idx(x, y);
         if self.flags[i] & DYNAMIC_EMPTY == 0 {
             return self.flags[i] & TRAVERSABLE != 0;
         }
         let at = v2(x as f32, y as f32);
         let mut rects = std::mem::take(&mut self.rects);
-        let n = map.all_occupied_rects(at, self.radius, frequency, &mut rects, true);
+        let n = map.all_occupied_rects(at, ship_radius, frequency, &mut rects, true);
         let rects_now = &rects[..n];
         self.flags[i] &= !(DYNAMIC_EMPTY | TRAVERSABLE);
         self.edges[i] = EdgeSet::default();
@@ -369,7 +402,7 @@ impl Graph {
             if self.flags[i] & TRAVERSABLE == 0 {
                 break 'r false;
             }
-            self.edges[i] = self.cardinal_edges(map, x, y, rects_now);
+            self.edges[i] = self.cardinal_edges_r(map, x, y, rects_now, ship_radius);
             true
         };
         self.rects = rects;

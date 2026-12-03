@@ -170,12 +170,58 @@ impl Rectangle {
     pub fn center(self) -> Vector2f {
         (self.min + self.max) * 0.5
     }
+    /// `Contains`: min inclusive, max exclusive.
+    pub fn contains(self, p: Vector2f) -> bool {
+        p.x >= self.min.x && p.x < self.max.x && p.y >= self.min.y && p.y < self.max.y
+    }
+    pub fn translate(self, v: Vector2f) -> Rectangle {
+        Rectangle::new(self.min + v, self.max + v)
+    }
+    pub fn scale(self, scale: f32) -> Rectangle {
+        let center = (self.max + self.min) * 0.5;
+        let half = (self.max - self.min) * (scale * 0.5);
+        Rectangle::new(center - half, center + half)
+    }
+    pub fn from_position_radius(p: Vector2f, r: f32) -> Rectangle {
+        Rectangle::new(p - v2(r, r), p + v2(r, r))
+    }
     pub fn contains_exclusive(self, p: Vector2f) -> bool {
         p.x > self.min.x && p.x < self.max.x && p.y > self.min.y && p.y < self.max.y
     }
     pub fn contains_inclusive(self, p: Vector2f) -> bool {
         p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y
     }
+}
+
+/// `Ray`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Ray {
+    pub origin: Vector2f,
+    pub direction: Vector2f,
+}
+
+impl Ray {
+    pub fn new(origin: Vector2f, direction: Vector2f) -> Self {
+        Self { origin, direction }
+    }
+    /// `GetClosestPosition`.
+    pub fn closest_position(&self, position: Vector2f) -> Vector2f {
+        let mut t = (position - self.origin).dot(self.direction);
+        if t < 0.0 {
+            t = 0.0;
+        }
+        self.origin + self.direction * t
+    }
+}
+
+/// `BoxBoxIntersect` / `BoxBoxOverlap`.
+pub fn box_box_overlap(a_min: Vector2f, a_max: Vector2f, b_min: Vector2f, b_max: Vector2f) -> bool {
+    a_max.x >= b_min.x && a_min.x < b_max.x && a_max.y >= b_min.y && a_min.y < b_max.y
+}
+
+/// `Absolute`.
+pub fn absolute(v: Vector2f) -> Vector2f {
+    v2(v.x.abs(), v.y.abs())
 }
 
 pub fn box_contains_point(min: Vector2f, max: Vector2f, p: Vector2f) -> bool {

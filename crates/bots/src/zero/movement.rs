@@ -35,6 +35,9 @@ fn tick_diff(a: u32, b: u32) -> i32 {
 pub struct Mover {
     /// `BotController::current_path`.
     pub path: Path,
+    /// Drop the path on any door change, not only a path past doors
+    /// (Trench Wars does).
+    pub clear_on_doors: bool,
     // Blackboard keys of `FollowPathNode`.
     last_bounce_tick: u32,
     last_bounce_tick_check: u32,
@@ -76,7 +79,7 @@ impl Mover {
         };
         if let Some(old) = self.seen.take() {
             // `DoorToggleEvent`.
-            if old.doors != now.doors && self.path.dynamic {
+            if old.doors != now.doors && (self.path.dynamic || self.clear_on_doors) {
                 self.path.clear();
             }
             // `BrickTileEvent`: an enemy brick on our path.

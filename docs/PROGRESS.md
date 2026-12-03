@@ -806,3 +806,27 @@ Next:
 - Ask the owner: SVS bots to zero's SVS behaviours too?
 - Graph build is ~0.4 s once per ship radius (first bot of that size);
   could be spread or threaded if it shows as a hitch.
+
+## 2026-12-02 — Zero bot port, part 2: thinking (v0.0.29)
+
+Released v0.0.28 (part 1) earlier this session; owner found Spiders still
+sitting at walls. Cause (stall report): our old trees charged enemies
+behind walls. Owner asked for an exact copy of zero's basing bots.
+
+Done:
+- `crates/bots/src/zero/`: tree engine + blackboard, energy tracker,
+  Trench Wars zone set-up, generic nodes, the Spider/Shark/Terrier/Javelin
+  trees and `BasingBehavior`, all translated from zero (DESIGN "Zero bot
+  port").
+- The four Base behaviours run zero's basing bot (`brain::ZeroBrain`).
+  SVS behaviours unchanged (owner).
+- New ignored report tests in `crates/bots/tests/basing.rs`:
+  `stall_report`, `game_report`, `flight_report`.
+- All workspace tests pass; clippy clean. Version 0.0.29.
+
+Next:
+- zero's command system by private message (owner: use zero's own
+  commands): `!behavior`, `!setfreq`, `!setship`... with zero's
+  permission levels; port zero's TW solo/team/turret behaviours for it.
+- Turret picture for attached ships (Continuum `turret.bm2`).
+- Remove the old `basing.rs`/`sector.rs`/`path.rs` once unused.

@@ -421,3 +421,104 @@ fn flight_report() {
         }
     }
 }
+
+/// Diagnostics: in the 16-bot lineup, each spell a bot spends nearly still
+/// (under 1 tile/s) for over a second outside the flag room, with what it
+/// was doing.
+#[test]
+#[ignore = "report: run with --release -- --ignored --nocapture"]
+fn stall_report() {
+    let mut w = trench();
+    let mut r = tw_runner(5);
+    let room = bots::sector::flag_room(&w.map).unwrap();
+    let mut still: std::collections::HashMap<u16, u32> = Default::default();
+    let mut total = 0u32;
+    for t in 0..9000u32 {
+        tick(&mut w, &mut r);
+        for p in w
+            .players
+            .iter()
+            .filter(|p| p.in_game && !p.is_dead() && !p.left)
+        {
+            let s = &p.ship;
+            let (tx, ty) = (s.x / UNITS_PER_TILE, s.y / UNITS_PER_TILE);
+            let slow = s.vx.abs().max(s.vy.abs()) < 160 && p.attached_to.is_none();
+            let n = still.entry(p.id).or_default();
+            if slow && !room.contains(tx, ty) {
+                *n += 1;
+                if *n == 100 {
+                    total += 1;
+                }
+                if *n == 100 || (*n).is_multiple_of(500) {
+                    let b = r.brain(p.id).unwrap();
+                    let z = b.zero.as_ref().unwrap();
+                    println!(
+                        "t={:>5.1}s id {:>2} {:?} f{} at ({tx},{ty}) still {:.0}s path {} force {:?} keys {:?}",
+                        t as f32 / 100.0, p.id, p.kind, p.frequency, *n as f32 / 100.0,
+                        z.bot.mover.path.points.len(), z.bot.steering.force, z.bot.input
+                    );
+                }
+            } else {
+                *n = 0;
+            }
+        }
+    }
+    println!("{total} spells of over 1 s nearly still outside the flag room in 90 s");
+}
+
+/// Diagnostics: what 16 basing bots do in 3 minutes.
+#[test]
+#[ignore = "report: run with --release -- --ignored --nocapture"]
+fn game_report() {
+    use sim::world::Event;
+    let mut w = trench();
+    let mut r = tw_runner(5);
+    let room = bots::sector::flag_room(&w.map).unwrap();
+    let (mut kills, mut claims, mut attaches, mut repels) = (0, 0, 0, 0);
+    let mut fired: std::collections::BTreeMap<String, u32> = Default::default();
+    let mut in_room = [0u64; 2];
+    for _ in 0..18000 {
+        tick(&mut w, &mut r);
+        for e in &w.events {
+            match e {
+                Event::Killed { .. } => kills += 1,
+                Event::FlagClaimed { .. } => claims += 1,
+                Event::Attached { .. } => attaches += 1,
+                Event::Repelled { .. } => repels += 1,
+                Event::Fired { player, kind } => {
+                    let k = format!(
+                        "{:?} {}",
+                        w.players[*player as usize].kind,
+                        match kind {
+                            sim::weapon::WeaponKind::Bomb(b)
+                            | sim::weapon::WeaponKind::ProximityBomb(b)
+                                if b.mine =>
+                                "mine",
+                            sim::weapon::WeaponKind::Bomb(_)
+                            | sim::weapon::WeaponKind::ProximityBomb(_) => "bomb",
+                            sim::weapon::WeaponKind::Burst { .. } => "burst",
+                            sim::weapon::WeaponKind::Repel => "repel",
+                            _ => "bullet",
+                        }
+                    );
+                    *fired.entry(k).or_default() += 1;
+                }
+                _ => {}
+            }
+        }
+        for p in w.players.iter().filter(|p| p.in_game && !p.is_dead()) {
+            if room.contains(p.ship.x / UNITS_PER_TILE, p.ship.y / UNITS_PER_TILE) {
+                in_room[p.frequency as usize % 2] += 1;
+            }
+        }
+    }
+    println!("kills {kills}, flag claims {claims}, attaches {attaches}, repel pushes {repels}");
+    println!(
+        "average bots in the flag room: team 0 {:.1}, team 1 {:.1}",
+        in_room[0] as f32 / 18000.0,
+        in_room[1] as f32 / 18000.0
+    );
+    for (k, v) in fired {
+        println!("  {k}: {v}");
+    }
+}

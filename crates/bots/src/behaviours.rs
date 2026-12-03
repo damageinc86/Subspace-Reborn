@@ -68,18 +68,31 @@ impl Behaviour {
             }
             Behaviour::Turret => "Turret: stays where it appears and fires at enemies within half a screen.",
             Behaviour::BaseSpider => {
-                "Base Spider: rides a Terrier toward the base, fights its way to the flag room, claims flags, dodges, rushes weak enemies."
+                "Base Spider: zero's Trench Wars basing bot (its Spider tree in a Warbird, Spider, Weasel or Lancaster): rides a Terrier toward the base, fights its way to the flag room, claims flags."
             }
             Behaviour::BaseShark => {
-                "Base Shark: mines the flags and entrances, repels incoming bombs, rushes enemies in the flag room."
+                "Base Shark: zero's Trench Wars basing bot (its Shark tree): mines the flags and entrances, repels incoming bombs, rushes enemies in the flag room."
             }
             Behaviour::BaseTerrier => {
-                "Base Terrier: carries turrets, waits below the entrance until it's safe, then holds the safest corner of the flag room."
+                "Base Terrier: zero's Trench Wars basing bot (its Terrier tree): carries turrets, waits below the entrance until it's safe, then holds the safest corner of the flag room."
             }
             Behaviour::BaseJavelin => {
-                "Base Javelin: stays near its Terrier and bounces bombs into the flag room when they will land on someone."
+                "Base Javelin: zero's Trench Wars basing bot (its Javelin tree in a Javelin or Leviathan): stays near its Terrier and bounces bombs into the flag room."
             }
         }
+    }
+
+    /// Whether this is one of the Trench Wars base behaviours, which run
+    /// zero's own basing bot (`crate::zero::basing`; zero picks the tree
+    /// by ship).
+    pub fn is_zero_basing(self) -> bool {
+        matches!(
+            self,
+            Behaviour::BaseSpider
+                | Behaviour::BaseShark
+                | Behaviour::BaseTerrier
+                | Behaviour::BaseJavelin
+        )
     }
 
     /// The behaviour's tree.

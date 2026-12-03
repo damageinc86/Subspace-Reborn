@@ -1335,7 +1335,40 @@ https://github.com/plushmonkey/zero at commit `b3858f8` (MIT; notice in
   - Until part 2 our trees' wishes are turned into zero steering calls:
     a path is `GoToNode`, a point is `SeekNode`, "away" seeks the mirror
     point, `arrive` is `ArriveNode(1.25)`, a facing is `FaceNode`.
-- **Part 2, thinking (next):** zero's behaviour-tree framework and nodes,
-  `HeuristicEnergyTracker`, then `zones/trenchwars/*` in full (Spider,
-  Shark, Terrier, Javelin, BasingBehavior). Ask the owner before moving SVS
-  bots to zero's SVS behaviours.
+- **Part 2, thinking (done 2026-12-02):** the four Trench Wars base
+  behaviours (Base Spider/Shark/Terrier/Javelin) now run zero's own basing
+  bot, `BasingBehavior` (which picks the tree by ship, as zero): its tree
+  engine (`zero/behavior.rs`: sequences resume at a running child,
+  zero's parallel and blackboard), every node the basing trees use
+  (`zero/nodes.rs`, `zero/basing.rs`), `HeuristicEnergyTracker`
+  (`zero/energy.rs`: enemy energy is guessed, as the server never sends
+  it; Trench Wars "Maximum") and the zone set-up (`zero/trench.rs`:
+  `BuildFlagroom`, `BuildBase`, base bottom, entrance routes). Included
+  now: Terrier X-radar, entrance rush, stuck-warp; Javelin aim wiggle;
+  zero's own bomb simulation; the waypoint fallback and warp-out.
+  - Owner's ruling: SVS bots stay as they are for now (not zero's SVS).
+  - Where zero read the server, the bots read the world: other players'
+    positions (zero's "synchronized" = within radar range), weapons,
+    flags (turf flags at their tiles), mine counts (`mine_check`).
+  - `request_ship` is the bot's own ship (zero defaults to a Spider and
+    asks the server; our lineup sets ships). zero's `?scorereset` timer
+    and the TW server's ship locks are chat-only and left out.
+  - Map: `trench.lvl` has 3 flags (510-514, 269), so the flag position is
+    (512, 269) as zero's default; flag room 2593 tiles; base bottom row
+    441. `CalculateBaseBottom` ties (C++ hash-map order) take the lowest
+    row.
+  - Results (16-bot lineup, `game_report`/`stall_report` tests): 1 spell
+    of a bot over 1 s nearly still outside the flag room in 90 s (was
+    dozens, up to 50 s, of Spiders pushing into walls: our old trees
+    charged enemies behind walls; zero only takes on enemies it can fly
+    straight at); in 3 min ~134 kills, 19 flag claims, Sharks mine and
+    repel, Spiders ride Terriers; ~0.46 ms per tick; a turf round won.
+  - Old trees in `basing.rs`/`sector.rs` stay only for their unit tests;
+    remove them once nothing needs them.
+- **Next (owner, 2026-12-02):** zero's chat commands to bots by private
+  message, exactly as zero has them (`!behavior <name>` / `!b`,
+  `!setfreq <n>` / `!sf`, `!setship`, `!behaviors`, `!help`, ...) with
+  zero's permission levels (Zone Admin first, players later); this needs
+  zero's Trench Wars `solo`, `team` and `turret` behaviours. And the
+  attached-turret picture (F7): Continuum draws a turret on the carrier
+  (`turret.bm2`), not the rider's whole ship.
