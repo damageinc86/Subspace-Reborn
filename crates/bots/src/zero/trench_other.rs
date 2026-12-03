@@ -282,25 +282,27 @@ fn per_ship(f: fn() -> Node) -> Vec<Node> {
 
 // ============================================================== SoloBehavior
 
-/// `SoloBehavior::OnInitialize`.
+/// `SoloBehavior::OnInitialize`, less its Warbird request: the owner's
+/// ruling (2026-12-03) is that a solo bot keeps the ship the menu gives
+/// it.
 pub fn solo_initialize(ctx: &mut ExecuteContext) {
-    ctx.bb.set("request_ship", 0i32);
     ctx.bb.set("leash_distance", 30.0f32);
     ctx.bb.set("waypoints", waypoints_middle());
 }
 
-/// `SoloBehavior::CreateTree`.
+/// `SoloBehavior::CreateTree`, less its move to a random private
+/// frequency when sharing one (zero: `PlayerFrequencyCountQueryNode` >= 2
+/// -> `RandomNode(100, 9000)` -> `PlayerChangeFrequencyNode`, every 3 s at
+/// full energy): the owner's ruling (2026-12-03) is that a solo bot keeps
+/// the frequency the menu gives it. In zero the Warbird request knocked a
+/// riding bot off its carrier; keeping the ship, the bot detaches instead.
 pub fn solo_tree() -> Node {
     let mut v = request_ship_and_cooldown();
     v.push(seq(vec![
-        // Our own frequency when we can.
-        n(PlayerFrequencyCountQueryNode("self_freq_count")),
-        n(ScalarThresholdUsize("self_freq_count", 2)),
-        n(PlayerEnergyPercentThresholdNode(1.0)),
-        n(TimerExpiredNode("next_freq_change_tick")),
-        n(TimerSetNode("next_freq_change_tick", 300)),
-        n(RandomU16(100, 9000, "random_freq")),
-        n(PlayerChangeFrequencyNode("random_freq")),
+        n(AttachedQueryNode(None)),
+        n(TimerExpiredNode("attach_cooldown")),
+        n(DetachNode),
+        n(TimerSetNode("attach_cooldown", 100)),
     ]));
     v.push(seq(vec![n(ShipQueryNode(8))]));
     v.extend(per_ship(solo_warbird::tree));
@@ -344,6 +346,9 @@ mod turret {
 
     // ------------------------------------------------- TurretBomberBehavior
 
+    /// zero's own `CreateTurretBomberBehavior` aim (never reached in zero;
+    /// replaced by [`bomber_fight_tree`]).
+    #[allow(dead_code)]
     fn bomber_aim_tree() -> Node {
         const CLOSE_BOMB_DISTANCE: f32 = 15.0;
         seq(vec![
@@ -425,19 +430,84 @@ mod turret {
         ])
     }
 
-    /// `CreateTurretBomberBehavior`. (Its first branch is an empty
-    /// "Attach" sequence, which always succeeds, so in zero the fighting
-    /// branch is never reached; kept as zero has it.)
-    pub fn bomber() -> Node {
-        sel(vec![
-            seq(vec![]),
-            seq(vec![
-                position_query("self_position"),
-                n(NearestTargetNode("nearest_target", true)),
-                player_position_query("nearest_target", "nearest_target_position"),
-                sel(vec![bomber_aim_tree()]),
+    /// The bomber turret's fighting, rewritten (owner, 2026-12-03: zero's
+    /// Javelin, Leviathan and Shark turrets never fought; they should fire
+    /// bullets and bombs when appropriate while riding a Terrier).
+    /// - A bomb when zero's own bomb-path check (the basing Javelin's
+    ///   `BombRectCollideQuery`, walls and bounces included) says it hits.
+    /// - Otherwise a bullet, aimed with bullet lead as zero's gunner, when
+    ///   its line meets the enemy.
+    /// - Faces the bomb's aim point when the enemy is over 15 tiles away
+    ///   (zero's `CLOSE_BOMB_DISTANCE`), the bullet's when closer.
+    ///   Nothing from a safe zone.
+    fn bomber_fight_tree() -> Node {
+        const CLOSE_BOMB_DISTANCE: f32 = 15.0;
+        seq(vec![
+            position_query("self_position"),
+            n(SelfEnergyQueryNode("self_energy")),
+            n(AimNode(WeaponType::Bomb, "nearest_target", "bomb_aimshot")),
+            n(AimNode(WeaponType::Bullet, "nearest_target", "aimshot")),
+            sel(vec![
+                seq(vec![
+                    inv(distance_threshold(
+                        "nearest_target_position",
+                        CLOSE_BOMB_DISTANCE,
+                    )),
+                    n(FaceNode("aimshot")),
+                ]),
+                n(FaceNode("bomb_aimshot")),
             ]),
+            succ(sel(vec![
+                super::super::basing::jav::bomb_shoot_tree("nearest_target"),
+                seq(vec![
+                    inv(n(TileQueryNode(SAFE))),
+                    n(VectorSubtractNode(
+                        "aimshot",
+                        "self_position",
+                        "target_direction",
+                        true,
+                    )),
+                    n(ShotVelocityQueryNode(
+                        WeaponType::Bullet,
+                        "bullet_fire_velocity",
+                    )),
+                    n(RayNode(
+                        "self_position",
+                        "bullet_fire_velocity",
+                        "bullet_fire_ray",
+                    )),
+                    n(PlayerBoundingBoxQueryNode(
+                        "nearest_target",
+                        "target_bounds",
+                        3.0,
+                    )),
+                    n(MoveRectangleNode(
+                        "target_bounds",
+                        "aimshot",
+                        "target_bounds",
+                    )),
+                    n(RayRectangleInterceptNode(
+                        "bullet_fire_ray",
+                        "target_bounds",
+                    )),
+                    n(InputActionNode(InputAction::Bullet)),
+                ]),
+            ])),
         ])
+    }
+
+    /// `CreateTurretBomberBehavior`, rewritten (owner, 2026-12-03): zero's
+    /// first branch was an empty "Attach" sequence that always succeeded,
+    /// so its fighting branch (`bomber_aim_tree`, kept below for the
+    /// record) was never reached. Now the bomber fights (see
+    /// [`bomber_fight_tree`]).
+    pub fn bomber() -> Node {
+        sel(vec![seq(vec![
+            position_query("self_position"),
+            n(NearestTargetNode("nearest_target", true)),
+            player_position_query("nearest_target", "nearest_target_position"),
+            sel(vec![bomber_fight_tree()]),
+        ])])
     }
 
     // ------------------------------------------------ TurretCarrierBehavior

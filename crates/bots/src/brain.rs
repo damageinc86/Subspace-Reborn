@@ -34,8 +34,8 @@ impl Brain {
     pub fn new(behaviour: Behaviour, skill: Skill, seed: i32) -> Self {
         let mut b = Self::with_tree(behaviour.tree(), skill, seed);
         b.behaviour = Some(behaviour);
-        if behaviour.is_zero_basing() {
-            b.zero = Some(ZeroBrain::new());
+        if let Some(start) = behaviour.zero_start() {
+            b.zero = Some(ZeroBrain::starting(start));
         }
         b
     }
@@ -178,6 +178,9 @@ pub struct ZeroBrain {
     pub bot: crate::zero::behavior::BotController,
     /// The zone's default behaviour is set on the first tick.
     started: bool,
+    /// The behaviour set on the first tick (zero's Trench Wars default is
+    /// `basing`; the menu's solo and turret bots start in theirs).
+    start: ZeroBehavior,
     was_alive: bool,
     /// `!quit` was heard: the runner sends the bot out.
     pub quit: bool,
@@ -191,6 +194,11 @@ impl Default for ZeroBrain {
 
 impl ZeroBrain {
     pub fn new() -> Self {
+        Self::starting(ZeroBehavior::Basing)
+    }
+
+    /// A zero bot that starts in `start`.
+    pub fn starting(start: ZeroBehavior) -> Self {
         let mut bot = crate::zero::behavior::BotController::default();
         // Trench Wars: every door change drops the path
         // (`TrenchWars::HandleEvent(DoorToggleEvent)`).
@@ -201,6 +209,7 @@ impl ZeroBrain {
             bb: Default::default(),
             bot,
             started: false,
+            start,
             was_alive: false,
             quit: false,
         }
@@ -289,12 +298,13 @@ impl ZeroBrain {
             self.bot.mover.observe(world, &m);
         }
         self.bot.energy.update(world, rng);
-        let start = !self.started;
+        let start = (!self.started).then_some(self.start);
         self.started = true;
         self.with_ctx(world, me, cache, rng, |ctx, tree, name| {
-            if start {
-                // `TwController::CreateBehaviors`: "basing".
-                Self::set_behavior(ctx, tree, name, Some(ZeroBehavior::Basing));
+            if let Some(b) = start {
+                // `TwController::CreateBehaviors`: "basing" (or the
+                // menu's solo / turret).
+                Self::set_behavior(ctx, tree, name, Some(b));
             }
             if let Some(t) = tree.as_mut() {
                 t.execute(ctx);

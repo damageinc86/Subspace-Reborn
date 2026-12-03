@@ -285,12 +285,18 @@ pub fn plan(
     }
 
     let mut room = target - in_play;
-    if let BringIn::Every(secs) = lineup.dispersal.bring_in {
-        if room > 0 && tick.wrapping_sub(last_entry_tick) < secs * 100 && last_entry_tick != 0 {
-            return (actions, note);
+    // "One every N s" paces the bots, except a zero turret team, which
+    // comes in all at once so its riders find their Terrier (owner,
+    // 2026-12-03: "deploy them all at once").
+    let mut paced_room = match lineup.dispersal.bring_in {
+        BringIn::AllAtOnce => usize::MAX,
+        BringIn::Every(secs)
+            if tick.wrapping_sub(last_entry_tick) < secs * 100 && last_entry_tick != 0 =>
+        {
+            0
         }
-        room = room.min(1);
-    }
+        BringIn::Every(_) => 1,
+    };
     // Everyone's frequencies, as bots get placed.
     let mut freqs: Vec<u16> = humans.to_vec();
     let mut human_freqs: Vec<u16> = humans.to_vec();
@@ -307,6 +313,10 @@ pub fn plan(
             break;
         }
         if b.state != State::Waiting || b.held {
+            continue;
+        }
+        let team = b.spec.behaviour == crate::behaviours::Behaviour::ZeroTurret;
+        if !team && paced_room == 0 {
             continue;
         }
         // A bot with a fixed team keeps it; the rule fills `auto` ones.
@@ -327,6 +337,9 @@ pub fn plan(
         freqs.push(f);
         actions.push(Action::Enter { bot: i, freq: f });
         room -= 1;
+        if !team {
+            paced_room -= 1;
+        }
     }
     (actions, note)
 }
@@ -377,6 +390,26 @@ mod tests {
             }
         }
         freqs
+    }
+
+    #[test]
+    fn turret_team_ignores_the_pace() {
+        let mut l = lineup(2, Teams::Even, BringIn::Every(3));
+        for name in ["T1", "T2", "T3"] {
+            l.add(BotSpec {
+                behaviour: Behaviour::ZeroTurret,
+                ..spec(name, Freq::Fixed(4))
+            });
+        }
+        l.deploy_all = true;
+        // One paced bot and the whole team at once.
+        let (a, _) = plan(&l, &[], None, 10, 0);
+        assert_eq!(apply(&mut l, &a, 10), vec![0, 4, 4, 4]);
+        // The next paced bot waits its 3 s.
+        let (a, _) = plan(&l, &[], None, 100, 10);
+        assert!(a.is_empty());
+        let (a, _) = plan(&l, &[], None, 310, 10);
+        assert_eq!(a.len(), 1);
     }
 
     #[test]

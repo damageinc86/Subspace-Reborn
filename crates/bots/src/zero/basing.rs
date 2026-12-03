@@ -935,7 +935,7 @@ mod shark {
 
 // ========================================================== JavBehavior.cpp
 
-mod jav {
+pub(crate) mod jav {
     use super::*;
     pub const LEASH_DISTANCE: f32 = 35.0;
     pub const AVOID_TEAM_DISTANCE: f32 = 2.0;

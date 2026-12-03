@@ -594,7 +594,7 @@ fn zero_commands_by_private_message() {
             "none, basing, solo, turret, team".to_string()
         ]
     );
-    // Zone Admin: solo. zero's solo asks for a Warbird and its own frequency.
+    // Zone Admin: solo.
     let out = texts(r.hear(
         &w,
         None,
@@ -608,13 +608,22 @@ fn zero_commands_by_private_message() {
     for _ in 0..1500 {
         tick(&mut w, &mut r);
     }
+    // Owner (2026-12-03): solo keeps the lineup's ship and frequency
+    // (zero's solo would take a Warbird and its own frequency), and gets
+    // off a carrier it was riding.
     let p = &w.players[bot as usize];
-    assert_eq!(p.kind, ShipKind::Warbird, "solo flies a Warbird");
-    assert!(
-        p.frequency >= 100,
-        "solo moves to its own frequency: {}",
-        p.frequency
-    );
+    assert_eq!(p.kind, ShipKind::Spider, "solo keeps the menu's ship");
+    let lineup_freq = r
+        .lineup
+        .bots
+        .iter()
+        .find_map(|b| match b.state {
+            bots::lineup::State::InPlay { id, freq, .. } if id == bot => Some(freq),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(p.frequency, lineup_freq, "solo keeps the menu's frequency");
+    assert_eq!(p.attached_to, None, "solo rides no carrier");
     // !setfreq.
     let out = r.hear(
         &w,
@@ -685,4 +694,109 @@ fn every_zero_behaviour_runs() {
         }
         println!("{b}: ticks attached {attached}, kills {kills}");
     }
+}
+
+/// A runner whose lineup is `bots` (name, ship, freq, behaviour), all
+/// brought in at once.
+fn lineup_runner(seed: i32, bots: &[(&str, ShipKind, u16, bots::behaviours::Behaviour)]) -> Runner {
+    use bots::set::{BotSpec, Freq};
+    let mut r = Runner::new(seed);
+    for &(name, ship, freq, behaviour) in bots {
+        r.lineup.add(BotSpec {
+            name: name.into(),
+            ship,
+            freq: Freq::Fixed(freq),
+            skill: Skill::Hard,
+            behaviour,
+        });
+    }
+    r.lineup.dispersal.bring_in = BringIn::AllAtOnce;
+    r.lineup.deploy_all = true;
+    r
+}
+
+fn current_behaviour(w: &World, r: &mut Runner, bot: u16) -> String {
+    use bots::brain::Reply;
+    use bots::zero::commands::{ChatType, OPERATOR_LEVEL};
+    match r
+        .hear(w, None, "You", OPERATOR_LEVEL, ChatType::Private, Some(bot), "!behavior")
+        .pop()
+    {
+        Some((_, Reply::Private { text, .. })) => text,
+        other => panic!("no answer: {other:?}"),
+    }
+}
+
+/// Owner (2026-12-03): a zero solo bot keeps the ship and frequency the
+/// menu gives it (zero's solo would take a Warbird and hop to a private
+/// frequency when it shares one).
+#[test]
+fn menu_solo_keeps_its_ship_and_freq() {
+    use bots::behaviours::Behaviour::ZeroSolo;
+    let mut w = trench();
+    let mut r = lineup_runner(
+        3,
+        &[
+            ("Solo A", ShipKind::Shark, 5, ZeroSolo),
+            ("Solo B", ShipKind::Lancaster, 5, ZeroSolo),
+            ("Solo C", ShipKind::Javelin, 6, ZeroSolo),
+        ],
+    );
+    for _ in 0..3000 {
+        tick(&mut w, &mut r);
+    }
+    let want = [(ShipKind::Shark, 5), (ShipKind::Lancaster, 5), (ShipKind::Javelin, 6)];
+    for (i, (kind, freq)) in want.into_iter().enumerate() {
+        let bots::lineup::State::InPlay { id, .. } = r.lineup.bots[i].state else {
+            panic!("bot {i} is in play");
+        };
+        let p = &w.players[id as usize];
+        assert_eq!((p.kind, p.frequency), (kind, freq), "bot {i}");
+        assert_eq!(current_behaviour(&w, &mut r, id), "Current: solo");
+    }
+}
+
+/// Owner (2026-12-03): zero's bomber turrets (Javelin, Leviathan, Shark)
+/// never fought; now they fire bullets and bombs while riding a Terrier.
+#[test]
+fn bomber_turrets_fire_bullets_and_bombs_while_attached() {
+    use bots::behaviours::Behaviour::{ZeroSolo, ZeroTurret};
+    let mut w = trench();
+    let mut r = lineup_runner(
+        11,
+        &[
+            ("Carrier", ShipKind::Terrier, 0, ZeroTurret),
+            ("Jav", ShipKind::Javelin, 0, ZeroTurret),
+            ("Levi", ShipKind::Leviathan, 0, ZeroTurret),
+            ("Shark", ShipKind::Shark, 0, ZeroTurret),
+            ("Enemy 1", ShipKind::Warbird, 1, ZeroSolo),
+            ("Enemy 2", ShipKind::Spider, 1, ZeroSolo),
+        ],
+    );
+    let (mut bullets, mut bombs, mut attached) = (0, 0, 0);
+    for _ in 0..9000 {
+        r.manage(&mut w, &[]);
+        let mut inputs = vec![Input::NONE; w.players.len()];
+        for (id, i) in r.inputs(&w) {
+            inputs[id as usize] = i;
+            let p = &w.players[id as usize];
+            let bomber = matches!(p.kind, ShipKind::Javelin | ShipKind::Leviathan | ShipKind::Shark);
+            if bomber && p.attached_to.is_some() {
+                attached += 1;
+                bullets += i.bullet as u32;
+                bombs += i.bomb as u32;
+            }
+        }
+        w.step(&inputs);
+    }
+    for i in 0..4 {
+        let bots::lineup::State::InPlay { id, .. } = r.lineup.bots[i].state else {
+            panic!("turret {i} is in play");
+        };
+        assert_eq!(current_behaviour(&w, &mut r, id), "Current: turret");
+    }
+    println!("attached ticks {attached}, bullets {bullets}, bombs {bombs}");
+    assert!(attached > 0, "the bombers ride the Terrier");
+    assert!(bullets > 0, "they fire bullets");
+    assert!(bombs > 0, "they fire bombs");
 }

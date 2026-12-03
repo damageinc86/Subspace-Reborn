@@ -17,10 +17,15 @@ pub enum Behaviour {
     BaseShark,
     BaseTerrier,
     BaseJavelin,
+    /// zero's Trench Wars `solo`; keeps the lineup's ship and frequency
+    /// (owner, 2026-12-03).
+    ZeroSolo,
+    /// zero's Trench Wars `turret` (its bomber riders fight: owner).
+    ZeroTurret,
 }
 
 impl Behaviour {
-    pub const ALL: [Behaviour; 7] = [
+    pub const ALL: [Behaviour; 9] = [
         Behaviour::PubFighter,
         Behaviour::Duelist,
         Behaviour::Turret,
@@ -28,6 +33,8 @@ impl Behaviour {
         Behaviour::BaseShark,
         Behaviour::BaseTerrier,
         Behaviour::BaseJavelin,
+        Behaviour::ZeroSolo,
+        Behaviour::ZeroTurret,
     ];
 
     pub fn name(self) -> &'static str {
@@ -39,6 +46,8 @@ impl Behaviour {
             Behaviour::BaseShark => "Base Shark",
             Behaviour::BaseTerrier => "Base Terrier",
             Behaviour::BaseJavelin => "Base Javelin",
+            Behaviour::ZeroSolo => "Zero solo",
+            Behaviour::ZeroTurret => "Zero turret",
         }
     }
 
@@ -53,6 +62,8 @@ impl Behaviour {
             "base shark" | "baseshark" => Some(Behaviour::BaseShark),
             "base terrier" | "baseterrier" => Some(Behaviour::BaseTerrier),
             "base javelin" | "basejavelin" | "base jav" => Some(Behaviour::BaseJavelin),
+            "zero solo" | "zerosolo" => Some(Behaviour::ZeroSolo),
+            "zero turret" | "zeroturret" => Some(Behaviour::ZeroTurret),
             _ => None,
         }
     }
@@ -79,6 +90,12 @@ impl Behaviour {
             Behaviour::BaseJavelin => {
                 "Base Javelin: zero's Trench Wars basing bot (its Javelin tree in a Javelin or Leviathan): stays near its Terrier and bounces bombs into the flag room."
             }
+            Behaviour::ZeroSolo => {
+                "Zero solo: zero's Trench Wars solo bot (its Warbird fighting): hunts the nearest enemy; keeps the ship and freq set here."
+            }
+            Behaviour::ZeroTurret => {
+                "Zero turret: zero's Trench Wars turret team: a Terrier carries the others, who ride it and shoot."
+            }
         }
     }
 
@@ -95,7 +112,19 @@ impl Behaviour {
         )
     }
 
-    /// The behaviour's tree.
+    /// zero's behaviour a zero bot starts in (`None`: not a zero bot).
+    pub fn zero_start(self) -> Option<crate::brain::ZeroBehavior> {
+        use crate::brain::ZeroBehavior;
+        match self {
+            b if b.is_zero_basing() => Some(ZeroBehavior::Basing),
+            Behaviour::ZeroSolo => Some(ZeroBehavior::Solo),
+            Behaviour::ZeroTurret => Some(ZeroBehavior::Turret),
+            _ => None,
+        }
+    }
+
+    /// The behaviour's tree (zero bots don't use it: their `ZeroBrain`
+    /// runs zero's trees).
     pub fn tree(self) -> Node {
         match self {
             Behaviour::PubFighter => pub_fighter(),
@@ -105,6 +134,8 @@ impl Behaviour {
             Behaviour::BaseShark => crate::basing::shark(),
             Behaviour::BaseTerrier => crate::basing::terrier(),
             Behaviour::BaseJavelin => crate::basing::javelin(),
+            Behaviour::ZeroSolo => duelist(),
+            Behaviour::ZeroTurret => turret(),
         }
     }
 }
