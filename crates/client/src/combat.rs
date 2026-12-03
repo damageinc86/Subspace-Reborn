@@ -96,6 +96,25 @@ pub fn jitter_offset(tick: u64, start: u64, jitter_time: i16) -> (f32, f32) {
     )
 }
 
+/// The picture (effect, frame count, ticks) and sound of a weapon going
+/// off: bullets and shrapnel `explode0`, bombs `explode2`, EMP bombs the
+/// purple `empburst`; other weapons show nothing.
+fn explosion_look(kind: &WeaponKind) -> Option<(Effect, u32, u32, Sfx)> {
+    match kind {
+        WeaponKind::Bullet(_) | WeaponKind::BouncingBullet(_) | WeaponKind::Shrapnel { .. } => {
+            Some((Effect::BulletExplosion, 7, 7 * 6, Sfx::Explode0))
+        }
+        WeaponKind::Bomb(b) | WeaponKind::ProximityBomb(b) | WeaponKind::Thor(b) => {
+            if b.emp {
+                Some((Effect::EmpExplosion, 10, 40, Sfx::EbombEx))
+            } else {
+                Some((Effect::BombExplosion, 44, 44 * 3, Sfx::Explode2))
+            }
+        }
+        _ => None,
+    }
+}
+
 /// Bomb flash: 6 frames over 18 ticks.
 const BOMB_FLASH_TICKS: u64 = 18;
 /// The rocket's ignition sound (`rocket1`) lasts 32 751 samples at
@@ -148,25 +167,9 @@ impl Effects {
                 Event::Explosion(e) => {
                     let (x, y) = ((e.x / 1000) as f32, (e.y / 1000) as f32);
                     let v = volume(e.x, e.y);
-                    match &e.kind {
-                        WeaponKind::Bullet(_)
-                        | WeaponKind::BouncingBullet(_)
-                        | WeaponKind::Shrapnel { .. } => {
-                            self.add(Effect::BulletExplosion, 0, 7, 7 * 6, x, y, tick, true);
-                            sounds.play_at(Sfx::Explode0, v);
-                        }
-                        WeaponKind::Bomb(b)
-                        | WeaponKind::ProximityBomb(b)
-                        | WeaponKind::Thor(b) => {
-                            if b.emp {
-                                self.add(Effect::EmpExplosion, 0, 10, 40, x, y, tick, true);
-                                sounds.play_at(Sfx::EbombEx, v);
-                            } else {
-                                self.add(Effect::BombExplosion, 0, 44, 44 * 3, x, y, tick, true);
-                                sounds.play_at(Sfx::Explode2, v);
-                            }
-                        }
-                        _ => {}
+                    if let Some((effect, frames, ticks, sfx)) = explosion_look(&e.kind) {
+                        self.add(effect, 0, frames, ticks, x, y, tick, true);
+                        sounds.play_at(sfx, v);
                     }
                 }
                 Event::Damaged { player, bomb: true } if player == me => {
@@ -868,6 +871,58 @@ mod tests {
 
     use super::*;
     use sim::weapon::{BombWeapon, BulletWeapon};
+
+    /// A Trench Wars Shark mine (an EMP bomb there) pushed into a wall by
+    /// an enemy repel goes off with the purple EMP burst on screen.
+    #[test]
+    fn repelled_emp_mine_bursts_on_the_wall() {
+        use sim::settings::{ArenaSettings, ShipKind, ShipSettings};
+        let cfg = sim::cfg::Cfg::parse(include_str!("../../../assets/ships/trench.conf"));
+        let mut map = sim::map::TileMap::empty();
+        for y in 490..530 {
+            map.set(530, y, 1);
+        }
+        let mut g = crate::game::Game::new(map);
+        g.world.arena = ArenaSettings::from_cfg(&cfg);
+        g.world.ships =
+            ShipKind::ALL.map(|k| ShipSettings::from_cfg(&cfg, k).unwrap_or(ShipSettings::svs(k)));
+        let me = g.me;
+        g.world.players[me as usize].kind = ShipKind::Shark;
+        let shark = g.world.add_player(ShipKind::Shark, 1);
+        g.run_tick(sim::ship::Input::NONE);
+        let c = 512 * 16000 + 8000;
+        for (id, x) in [(me, c), (shark, c + 6 * 16000)] {
+            let s = &mut g.world.players[id as usize].ship;
+            (s.x, s.y, s.vx, s.vy) = (x, c, 0, 0);
+            s.energy = s.max_energy;
+            s.repels = 3;
+        }
+        let mut lay = vec![sim::ship::Input::NONE; 2];
+        lay[shark as usize].mine = true;
+        g.world.step(&lay);
+        g.world.players[shark as usize].ship.y = c - 200 * 16000;
+        assert!(g
+            .world
+            .weapons
+            .list
+            .iter()
+            .any(|w| w.kind.bomb().is_some_and(|b| b.mine && b.emp)));
+        let repel = sim::ship::Input {
+            repel: true,
+            ..sim::ship::Input::NONE
+        };
+        g.run_tick(repel);
+        let mut burst = false;
+        for _ in 0..400 {
+            g.run_tick(sim::ship::Input::NONE);
+            for e in std::mem::take(&mut g.events) {
+                if let sim::world::Event::Explosion(x) = e {
+                    burst |= explosion_look(&x.kind).map(|l| l.0) == Some(Effect::EmpExplosion);
+                }
+            }
+        }
+        assert!(burst, "the EMP burst is drawn where the mine hits the wall");
+    }
 
     #[test]
     fn firing_sounds() {
