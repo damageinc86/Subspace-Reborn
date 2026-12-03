@@ -773,3 +773,9 @@ summarised to the owner at delivery).
 Next (owner's vision, recorded in DESIGN): Crate Builder in Engineering,
 Storage Depot "Deploy crate", Game Mode Editor; Terrier X-radar/entrance
 rush; smoother bot driving through narrow gaps.
+
+After v0.0.27 (same evening): owner says the TW bots must behave exactly
+like zero's (they stick on walls and idle). Approved: translate zero's
+movement stack and behaviour trees file by file, in a new chat — see
+`docs/HANDOFF-zero-bot-port.md`. Also done: F2 roster back to
+Continuum's views, Team Sort first (unreleased).
