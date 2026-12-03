@@ -822,7 +822,9 @@ async fn main() {
             }
         }
         hud_pictures.update(
-            &game.mode.screen_objects(game.player().frequency),
+            &game
+                .mode
+                .screen_objects(hud_graphics::viewer_team(game.player())),
             game.tick,
         );
         effects.on_events(&mut game, &mut sounds, &mut chat);

@@ -252,9 +252,9 @@ pub enum Effect {
     Prizes,
     /// `colors.bm2`: radar colours, one row per kind, cycling across.
     Colors,
-    /// `turret2.bm2`: a rider's turret on its carrier, 16 x 16, one frame
-    /// per facing direction (20 x 2), as zero's client draws attached
-    /// players.
+    /// `turret.bm2`: a rider's turret on its carrier, 40 x 40 with its
+    /// ring, one frame per facing direction (8 x 5); the owner's choice for
+    /// the whole game (2026-12-02).
     Turret,
 }
 
@@ -442,10 +442,10 @@ impl Effect {
                 1,
             ),
             Effect::Turret => (
-                "turret2.bm2",
-                include_bytes!("../../../assets/graphics/turret2.bm2"),
-                20,
-                2,
+                "turret.bm2",
+                include_bytes!("../../../assets/graphics/turret.bm2"),
+                8,
+                5,
             ),
         }
     }
@@ -869,7 +869,8 @@ mod tests {
     fn turret_picture_has_a_frame_per_direction() {
         let art = Art::load_from(&[], &[]);
         let t = art.effect(Effect::Turret);
-        assert_eq!(t.frame_size(), (16, 16));
+        // turret.bm2 (owner, 2026-12-02: the turret picture game-wide).
+        assert_eq!(t.frame_size(), (40, 40));
         assert_eq!(t.frames(), DIRECTIONS);
         // Frame 10 (facing right) is not empty.
         let (x, y, w, h) = t.frame_rect(10);

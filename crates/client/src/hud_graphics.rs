@@ -26,6 +26,17 @@ pub fn anchor_origin(a: Anchor, w: f32, h: f32) -> (f32, f32) {
     }
 }
 
+/// The team whose view of the mode's pictures a player gets: their own,
+/// or for a spectator no team at all (the Trench Wars bot showed watchers
+/// the other team's view: blue chevrons, DEFEAT; owner, 2026-12-02).
+pub fn viewer_team(p: &sim::player::Player) -> u16 {
+    if p.spectating {
+        u16::MAX
+    } else {
+        p.frequency
+    }
+}
+
 /// Whether a picture switched on at `on_since` still shows at `tick`:
 /// `show_time` is in 1/10 s, 0 = until switched off.
 pub fn shown(on_since: u64, show_time: u16, tick: u64) -> bool {
@@ -154,6 +165,15 @@ mod tests {
             anchor_origin(Anchor::BottomRight, 1024.0, 768.0),
             (1024.0, 768.0)
         );
+    }
+
+    #[test]
+    fn spectators_see_the_other_team_view() {
+        let mut w = sim::world::World::new(sim::map::TileMap::empty());
+        let id = w.add_player(sim::settings::ShipKind::Warbird, 1);
+        assert_eq!(viewer_team(&w.players[id as usize]), 1);
+        w.spectate(id, true);
+        assert_eq!(viewer_team(&w.players[id as usize]), u16::MAX);
     }
 
     #[test]

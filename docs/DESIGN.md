@@ -1391,11 +1391,11 @@ https://github.com/plushmonkey/zero at commit `b3858f8` (MIT; notice in
   - Chat: typed public/team/private lines go to the bots
     (`chat::Sent`); `/` is the player selected in the roster.
 - **Attached turret picture (done 2026-12-02):** a rider isn't drawn as a
-  ship. Each rider shows as `turret2.bm2` (16 x 16, a frame per facing,
-  20 x 2) centred on its carrier, turned to the rider's facing, and the
-  riders' name tags stack 12 px apart under the carrier's tag: as zero's
-  own client draws attached players (`PlayerManager::Render`).
-  `turret.bm2` (40 x 40 with a ring) is not used by it.
+  ship. Each rider shows as `turret.bm2` (40 x 40 with its ring, a frame
+  per facing, 8 x 5; owner's choice for the whole game, replacing zero's
+  16 x 16 `turret2.bm2`) centred on its carrier, turned to the rider's
+  facing, and the riders' name tags stack 12 px apart under the carrier's
+  tag, as zero's client draws attached players (`PlayerManager::Render`).
 
 
 ## Turf round warps (owner, 2026-12-02)
@@ -1442,7 +1442,8 @@ Design: `docs/superpowers/specs/2026-12-02-game-mode-graphics-design.md`.
   while a claim runs, blinking (on the first half of each second) in the
   last 30 s; the 10-second countdown before a round (10040+, 10050+;
   replaces the big yellow number); VICTORY (10500) to the winners, DEFEAT
-  (10501) to the rest, 5 s. The `.lvz`'s blinking 48-px arrows and
+  (10501) to the rest, 5 s. Spectators get the other team's view (blue
+  chevrons, DEFEAT), as the bot gave them (owner: keep). The `.lvz`'s blinking 48-px arrows and
   STARTING SOON are in the pack but the bot never used them.
 - Repelled mines: a Trench Wars Shark mine is an EMP bomb, so a repelled
   one bursts on the wall with the thin purple `empburst` ring (as zero's

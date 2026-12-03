@@ -873,6 +873,9 @@ Done:
 - Repelled mine: not a bug; Shark mines are EMP bombs and burst with the
   purple ring. New test pins it.
 - Plan: `docs/superpowers/plans/2026-12-02-game-mode-graphics.md`.
+- Owner: spectators keep the bot's "other team" view (blue chevrons,
+  DEFEAT): done. Turret picture is now `turret.bm2` (40 x 40 with its ring)
+  game-wide, owner's choice.
 
 Next:
 - Owner to try 0.0.31 and judge the look and timing.
