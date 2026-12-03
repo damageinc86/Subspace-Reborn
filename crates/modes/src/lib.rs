@@ -6,6 +6,7 @@
 //! deterministic too. The first one is the Trench Wars turf rounds
 //! ([`turf`]).
 
+pub mod pack;
 pub mod turf;
 
 pub use turf::{Out, Runner, TurfRules};
