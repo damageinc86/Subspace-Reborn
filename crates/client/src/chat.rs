@@ -87,6 +87,9 @@ pub struct Chat {
     pub messages: Vec<Message>,
     /// Commands typed since the last frame, for the game to carry out.
     pub local_commands: Vec<String>,
+    /// Chat lines typed since the last frame (public, team or private),
+    /// for whoever hears them (the arena's bots).
+    pub sent: Vec<Sent>,
     backspace_held: f32,
     /// Settings: lines shown (0 = Auto) and the name column's width
     /// (0 = the classic 10).
@@ -98,6 +101,16 @@ pub struct Chat {
     pub no_pub_chat: bool,
     /// `?log`: every message added is also written here.
     pub log: Option<std::fs::File>,
+}
+
+/// A chat line we typed: its kind, who it is for (`:name:` private
+/// messages; `None` for `/` = the player selected in the roster) and its
+/// text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sent {
+    pub kind: Kind,
+    pub to: Option<String>,
+    pub text: String,
 }
 
 /// Whether `line` is one of Continuum's `?` commands or one of this
@@ -237,6 +250,19 @@ impl Chat {
             _ => &line[..],
         };
         self.add(kind, me, text.trim_start());
+        let to = match kind {
+            Kind::Private if line.starts_with(':') => {
+                line[1..].split_once(':').map(|(n, _)| n.to_string())
+            }
+            _ => None,
+        };
+        if matches!(kind, Kind::Public | Kind::Team | Kind::Private) {
+            self.sent.push(Sent {
+                kind,
+                to,
+                text: text.trim_start().to_string(),
+            });
+        }
     }
 
     /// Draw the input line at `bottom` (top of the line below it) and the
@@ -330,6 +356,41 @@ mod tests {
         assert_eq!(wrap("one two three", 5), ["one", "two", "three"]);
         assert_eq!(wrap("abcdefghij", 4), ["abcd", "efgh", "ij"]);
         assert_eq!(wrap("", 10), [""]);
+    }
+
+    #[test]
+    fn typed_lines_are_kept_for_listeners() {
+        let mut chat = Chat {
+            input: ":Bot1:!behavior solo".into(),
+            ..Default::default()
+        };
+        chat.send("You");
+        chat.input = "/!setfreq 1".into();
+        chat.send("You");
+        chat.input = "!help".into();
+        chat.send("You");
+        chat.input = "?kill".into();
+        chat.send("You");
+        assert_eq!(
+            chat.sent,
+            vec![
+                Sent {
+                    kind: Kind::Private,
+                    to: Some("Bot1".into()),
+                    text: "!behavior solo".into()
+                },
+                Sent {
+                    kind: Kind::Private,
+                    to: None,
+                    text: "!setfreq 1".into()
+                },
+                Sent {
+                    kind: Kind::Public,
+                    to: None,
+                    text: "!help".into()
+                },
+            ]
+        );
     }
 
     #[test]

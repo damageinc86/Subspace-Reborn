@@ -26,7 +26,7 @@ pub struct Brain {
     pub skill: Skill,
     tree: Node,
     pub bb: Blackboard,
-    rng: VieRng,
+    pub(crate) rng: VieRng,
 }
 
 impl Brain {
@@ -99,14 +99,88 @@ impl Brain {
     }
 }
 
-/// One zero basing bot: its tree (with the tree's own memory), its
-/// blackboard and its bot controller (zero's `ZeroBot` + `BotController`).
+/// A zero Trench Wars behaviour (zero's `BehaviorRepository` entries).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZeroBehavior {
+    Basing,
+    Solo,
+    Turret,
+    Team,
+}
+
+impl ZeroBehavior {
+    /// Registered as zero's `TwController::CreateBehaviors` does.
+    pub const ALL: [ZeroBehavior; 4] = [
+        ZeroBehavior::Basing,
+        ZeroBehavior::Solo,
+        ZeroBehavior::Turret,
+        ZeroBehavior::Team,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            ZeroBehavior::Basing => "basing",
+            ZeroBehavior::Solo => "solo",
+            ZeroBehavior::Turret => "turret",
+            ZeroBehavior::Team => "team",
+        }
+    }
+
+    /// `BehaviorRepository::Find` (exact name, as zero).
+    pub fn find(name: &str) -> Option<ZeroBehavior> {
+        Self::ALL.into_iter().find(|b| b.name() == name)
+    }
+
+    fn initialize(self, ctx: &mut crate::zero::behavior::ExecuteContext) {
+        use crate::zero::{basing, trench_other as other};
+        match self {
+            ZeroBehavior::Basing => basing::on_initialize(ctx),
+            ZeroBehavior::Solo => other::solo_initialize(ctx),
+            ZeroBehavior::Turret => other::turret_initialize(ctx),
+            ZeroBehavior::Team => other::team_initialize(ctx),
+        }
+    }
+
+    fn tree(self) -> crate::zero::behavior::Node {
+        use crate::zero::{basing, trench_other as other};
+        match self {
+            ZeroBehavior::Basing => basing::tree(),
+            ZeroBehavior::Solo => other::solo_tree(),
+            ZeroBehavior::Turret => other::turret_tree(),
+            ZeroBehavior::Team => other::team_tree(),
+        }
+    }
+}
+
+/// A reply a bot sends: privately to someone, or publicly.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reply {
+    Private { to: String, text: String },
+    Public(String),
+}
+
+/// What a command asks of the arena besides replies.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommandOutcome {
+    pub replies: Vec<Reply>,
+    /// `!quit`: the bot leaves.
+    pub quit: bool,
+}
+
+/// One zero Trench Wars bot: its behaviour tree (with the tree's own
+/// memory), its blackboard and its bot controller (zero's `ZeroBot` +
+/// `BotController`).
 pub struct ZeroBrain {
-    tree: crate::zero::behavior::Node,
+    tree: Option<crate::zero::behavior::Node>,
+    /// `behavior_name` ("none" with no tree).
+    pub behavior_name: String,
     pub bb: crate::zero::behavior::Blackboard,
     pub bot: crate::zero::behavior::BotController,
-    initialized: bool,
+    /// The zone's default behaviour is set on the first tick.
+    started: bool,
     was_alive: bool,
+    /// `!quit` was heard: the runner sends the bot out.
+    pub quit: bool,
 }
 
 impl Default for ZeroBrain {
@@ -122,11 +196,63 @@ impl ZeroBrain {
         // (`TrenchWars::HandleEvent(DoorToggleEvent)`).
         bot.mover.clear_on_doors = true;
         Self {
-            tree: crate::zero::basing::tree(),
+            tree: None,
+            behavior_name: String::new(),
             bb: Default::default(),
             bot,
-            initialized: false,
+            started: false,
             was_alive: false,
+            quit: false,
+        }
+    }
+
+    fn with_ctx<T>(
+        &mut self,
+        world: &World,
+        me: u16,
+        cache: &mut MapCache,
+        rng: &mut VieRng,
+        f: impl FnOnce(
+            &mut crate::zero::behavior::ExecuteContext,
+            &mut Option<crate::zero::behavior::Node>,
+            &mut String,
+        ) -> T,
+    ) -> T {
+        let tw = world
+            .players
+            .get(me as usize)
+            .and_then(|p| cache.zero_tw(world, world.ships[p.kind.index()].radius_pixels()));
+        let mut ctx = crate::zero::behavior::ExecuteContext {
+            bb: &mut self.bb,
+            world,
+            me,
+            bot: &mut self.bot,
+            cache,
+            tw,
+            rng,
+            dt: 0.01,
+        };
+        f(&mut ctx, &mut self.tree, &mut self.behavior_name)
+    }
+
+    /// `ZoneController::SetBehavior` / `!behavior`: run the behaviour's
+    /// `OnInitialize`, then use its tree.
+    fn set_behavior(
+        ctx: &mut crate::zero::behavior::ExecuteContext,
+        tree: &mut Option<crate::zero::behavior::Node>,
+        name: &mut String,
+        b: Option<ZeroBehavior>,
+    ) {
+        match b {
+            Some(b) => {
+                b.initialize(ctx);
+                *tree = Some(b.tree());
+                *name = b.name().to_string();
+            }
+            None => {
+                *tree = None;
+                *name = "none".to_string();
+            }
         }
     }
 
@@ -140,7 +266,6 @@ impl ZeroBrain {
         cache: &mut MapCache,
         rng: &mut VieRng,
     ) -> Input {
-        use crate::zero::behavior::ExecuteContext;
         self.bot.last_input = self.bot.input;
         self.bot.input = Input::NONE;
         self.bot.steering.reset();
@@ -160,33 +285,244 @@ impl ZeroBrain {
                 world.tick.wrapping_add(50),
             );
         }
-        let radius_px = world.ships[p.kind.index()].radius_pixels();
-        let tw = cache.zero_tw(world, radius_px);
         if let Some(m) = Me::read(world, me) {
             self.bot.mover.observe(world, &m);
         }
         self.bot.energy.update(world, rng);
-        let mut ctx = ExecuteContext {
-            bb: &mut self.bb,
-            world,
-            me,
-            bot: &mut self.bot,
-            cache,
-            tw,
-            rng,
-            dt: 0.01,
-        };
-        if !self.initialized {
-            crate::zero::basing::on_initialize(&mut ctx);
-            self.initialized = true;
-        }
-        self.tree.execute(&mut ctx);
+        let start = !self.started;
+        self.started = true;
+        self.with_ctx(world, me, cache, rng, |ctx, tree, name| {
+            if start {
+                // `TwController::CreateBehaviors`: "basing".
+                Self::set_behavior(ctx, tree, name, Some(ZeroBehavior::Basing));
+            }
+            if let Some(t) = tree.as_mut() {
+                t.execute(ctx);
+            }
+        });
         let mut input = self.bot.input;
         if let Some(m) = Me::read(world, me) {
             crate::zero::steering::actuate(&m, &self.bot.steering, &mut input);
         }
         self.bot.input = input;
         input
+    }
+
+    /// `CommandSystem::OnChatPacket` for one chat line heard by this bot.
+    /// `level` is the sender's security level.
+    #[allow(clippy::too_many_arguments)]
+    pub fn hear(
+        &mut self,
+        world: &World,
+        me: u16,
+        cache: &mut MapCache,
+        rng: &mut VieRng,
+        arena_name: &str,
+        owner: &str,
+        sender: &str,
+        level: i32,
+        chat: crate::zero::commands::ChatType,
+        msg: &str,
+    ) -> CommandOutcome {
+        use crate::zero::commands::{commands_list, parse, tokenize, Command};
+        let locked = self.bb.value_or("CmdLock", false);
+        let mut out = CommandOutcome::default();
+        let reply = |out: &mut CommandOutcome, text: String| {
+            out.replies.push(Reply::Private {
+                to: sender.to_string(),
+                text,
+            })
+        };
+        for p in parse(msg, chat, level, locked) {
+            let arg = p.arg.as_str();
+            match p.command {
+                Command::Help => {
+                    if sender.is_empty() {
+                        continue;
+                    }
+                    reply(
+                        &mut out,
+                        "-- !commands {.c} -- see command list (pm)".into(),
+                    );
+                    reply(&mut out, "Code: https://github.com/plushmonkey/zero".into());
+                    reply(&mut out, format!("Owner: {owner}"));
+                }
+                Command::Commands => {
+                    if sender.is_empty() {
+                        continue;
+                    }
+                    for line in commands_list(level) {
+                        reply(&mut out, line);
+                    }
+                }
+                Command::Behaviors => {
+                    reply(&mut out, format!("Current: {}", self.current_behavior()));
+                    // zero joins them after "none" (its starting text).
+                    let mut output = "none".to_string();
+                    for b in ZeroBehavior::ALL {
+                        output += ", ";
+                        output += b.name();
+                    }
+                    reply(&mut out, output);
+                }
+                Command::Behavior => {
+                    if arg.is_empty() {
+                        reply(&mut out, format!("Current: {}", self.current_behavior()));
+                        continue;
+                    }
+                    let found = if arg == "none" {
+                        Some(None)
+                    } else {
+                        ZeroBehavior::find(arg).map(Some)
+                    };
+                    match found {
+                        Some(b) => {
+                            self.started = true;
+                            self.with_ctx(world, me, cache, rng, |ctx, tree, name| {
+                                Self::set_behavior(ctx, tree, name, b)
+                            });
+                            reply(&mut out, format!("Behavior set to '{arg}'."));
+                        }
+                        None => reply(
+                            &mut out,
+                            format!("Failed to find behavior '{arg}'. PM !behaviors to see the full list."),
+                        ),
+                    }
+                }
+                Command::SetFreq => {
+                    let args = tokenize(arg, ' ');
+                    let freq = (args.len() == 1)
+                        .then(|| atoi(args[0]))
+                        .filter(|f| (0..=9999).contains(f));
+                    match freq {
+                        Some(f) => self.bot.requested_freq = Some(f as u16),
+                        None => reply(&mut out, "Usage: !setfreq [freq]".into()),
+                    }
+                }
+                Command::SetShip => {
+                    if sender.is_empty() {
+                        continue;
+                    }
+                    let args = tokenize(arg, ' ');
+                    let usage = "Usage: !setship [shipNum 1-9|previous]".to_string();
+                    if args.len() != 1 {
+                        reply(&mut out, usage);
+                        continue;
+                    }
+                    let value = args[0].chars().next().unwrap_or(' ');
+                    let new_ship = if value == 'p' || value == 'P' {
+                        match self.bb.value::<i32>("previous_ship") {
+                            Some(s) => s,
+                            None => continue,
+                        }
+                    } else if let Some(d) = value.to_digit(10).filter(|d| (1..=9).contains(d)) {
+                        d as i32 - 1
+                    } else {
+                        reply(&mut out, usage);
+                        continue;
+                    };
+                    // `SetPreviousShip`, then the new "request_ship".
+                    let previous = self.bb.value::<i32>("request_ship").or_else(|| {
+                        world.players.get(me as usize).map(|p| {
+                            if p.in_game {
+                                p.kind.index() as i32
+                            } else {
+                                8
+                            }
+                        })
+                    });
+                    if let Some(prev) = previous {
+                        self.bb.set("previous_ship", prev);
+                    }
+                    self.bb.set("request_ship", new_ship);
+                }
+                Command::Info => {
+                    if sender.is_empty() {
+                        continue;
+                    }
+                    let Some(p) = world.players.get(me as usize) else {
+                        continue;
+                    };
+                    let pos = crate::zero::steering::to_tiles(p.ship.x, p.ship.y);
+                    let mx = (pos.x / (1024.0 / 20.0)).floor() as u32;
+                    let my = (pos.y / (1024.0 / 20.0)).floor() as u32 + 1;
+                    let letter = (b'A' + mx as u8) as char;
+                    reply(
+                        &mut out,
+                        format!(
+                            "Location: 'TrenchWars:{arena_name}' {letter}{my} ({}, {})",
+                            pos.x as u32, pos.y as u32
+                        ),
+                    );
+                    reply(&mut out, format!("Behavior: {}", self.current_behavior()));
+                }
+                Command::Say => {
+                    let filters = ["?password", "?passwd", "?squad"];
+                    if filters.iter().any(|f| arg.contains(f)) {
+                        reply(&mut out, "Message filtered.".into());
+                        continue;
+                    }
+                    if let Some(rest) = arg.strip_prefix(':') {
+                        if let Some(end) = rest.find(':') {
+                            out.replies.push(Reply::Private {
+                                to: rest[..end].to_string(),
+                                text: rest[end + 1..].to_string(),
+                            });
+                            continue;
+                        }
+                    }
+                    out.replies.push(Reply::Public(arg.to_string()));
+                }
+                Command::Quit => out.quit = true,
+                Command::Reload => reply(
+                    &mut out,
+                    "Failed to reload config: Unknown file path.".into(),
+                ),
+                Command::Lock => {
+                    let mut v = !self.bb.value_or("CmdLock", false);
+                    match arg.chars().next() {
+                        Some('t') | Some('T') => v = true,
+                        Some('f') | Some('F') => v = false,
+                        _ => {}
+                    }
+                    self.bb.set("CmdLock", v);
+                    reply(
+                        &mut out,
+                        format!("Bot commands {}", if v { "locked" } else { "unlocked" }),
+                    );
+                }
+            }
+        }
+        out
+    }
+
+    /// `GetCurrentBehaviorName`.
+    pub fn current_behavior(&self) -> String {
+        if self.behavior_name.is_empty() {
+            "none".into()
+        } else {
+            self.behavior_name.clone()
+        }
+    }
+}
+
+/// C's `atoi`: leading digits (with a sign), 0 if none.
+fn atoi(s: &str) -> i64 {
+    let s = s.trim_start();
+    let (neg, digits) = match s.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, s.strip_prefix('+').unwrap_or(s)),
+    };
+    let n: i64 = digits
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .fold(0i64, |a, c| {
+            a.saturating_mul(10).saturating_add(c as i64 - '0' as i64)
+        });
+    if neg {
+        -n
+    } else {
+        n
     }
 }
 

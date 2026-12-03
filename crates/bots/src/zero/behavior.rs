@@ -46,6 +46,7 @@ pub struct MineView {
 pub enum Value {
     F32(f32),
     U32(u32),
+    U16(u16),
     I32(i32),
     Usize(usize),
     Bool(bool),
@@ -83,6 +84,7 @@ macro_rules! bb_type {
 }
 bb_type!(f32, F32);
 bb_type!(u32, U32);
+bb_type!(u16, U16);
 bb_type!(i32, I32);
 bb_type!(usize, Usize);
 bb_type!(bool, Bool);
@@ -202,6 +204,11 @@ pub struct BotController {
     pub input: Input,
     pub last_input: Input,
     pub energy: EnergyTracker,
+    /// A ship (0-7) asked for (zero sends `SendShipRequest`); the runner
+    /// changes it.
+    pub requested_ship: Option<u8>,
+    /// A frequency asked for (zero sends `SendFrequencyChange`).
+    pub requested_freq: Option<u16>,
 }
 
 /// `ExecuteContext` (with what `ctx.bot` reaches in zero).

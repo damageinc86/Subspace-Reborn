@@ -1365,10 +1365,30 @@ https://github.com/plushmonkey/zero at commit `b3858f8` (MIT; notice in
     repel, Spiders ride Terriers; ~0.46 ms per tick; a turf round won.
   - Old trees in `basing.rs`/`sector.rs` stay only for their unit tests;
     remove them once nothing needs them.
-- **Next (owner, 2026-12-02):** zero's chat commands to bots by private
-  message, exactly as zero has them (`!behavior <name>` / `!b`,
-  `!setfreq <n>` / `!sf`, `!setship`, `!behaviors`, `!help`, ...) with
-  zero's permission levels (Zone Admin first, players later); this needs
-  zero's Trench Wars `solo`, `team` and `turret` behaviours. And the
-  attached-turret picture (F7): Continuum draws a turret on the carrier
-  (`turret.bm2`), not the rider's whole ship.
+- **Commands (done 2026-12-02; owner: "use the commands the zero bot
+  code expects"):** zero's `CommandSystem` (`zero/commands.rs`), answered
+  by every zero bot (the Trench Wars base bots). Exactly zero's: `!` or
+  `.`, `;` between commands (only the first takes the `!`), aliases
+  (`!behavior`/`!b`, `!behaviors`, `!setfreq`/`!sf`, `!setship`/`!ss`,
+  `!info`/`!i`, `!say`, `!help`/`!h`, `!commands`/`!c`, `!lock`,
+  `!quit`, `!reload`), which chats each answers on (most: public, team
+  and private; `!behaviors`/`!help` private only; `!commands`/`!lock`
+  private), replies word for word, and security levels (0: behaviors,
+  info, help, commands; 1: behavior, setship, setfreq; 10: say, quit,
+  reload, lock). Zone Admin (the launcher) is level 10 (a zero owner),
+  everyone else 0 (zero's `*default*`). Left out: `!go` (one arena).
+  `!quit` sends the bot out (as recalled); `!reload` says there is no
+  config. A public `!behavior x` from an operator switches every zero bot
+  (zero bots all hear public chat).
+  - Behaviours (`!behavior`): zero's Trench Wars `basing`, `solo`,
+    `team`, `turret` and `none` (`zero/trench_other.rs`), each with its
+    `OnInitialize`. Solo and team ask for a Warbird and their own
+    frequency (zero's); a bot's ship and frequency requests are carried
+    out by the runner (`World::change_frequency`, new: like a ship change,
+    the ship comes back at a start point) and written into the lineup so
+    it doesn't fight them. zero's Bomber turret tree never fights (an
+    empty first branch that always succeeds): kept.
+  - Chat: typed public/team/private lines go to the bots
+    (`chat::Sent`); `/` is the player selected in the roster.
+- **Next:** the attached-turret picture (F7): Continuum draws a turret on
+  the carrier (`turret.bm2`), not the rider's whole ship.

@@ -8,6 +8,7 @@
 //! deterministic too on one machine.
 pub mod basing;
 pub mod behavior;
+pub mod commands;
 pub mod energy;
 pub mod map;
 pub mod math;
@@ -17,3 +18,4 @@ pub mod path;
 pub mod regions;
 pub mod steering;
 pub mod trench;
+pub mod trench_other;

@@ -830,3 +830,19 @@ Next:
   permission levels; port zero's TW solo/team/turret behaviours for it.
 - Turret picture for attached ships (Continuum `turret.bm2`).
 - Remove the old `basing.rs`/`sector.rs`/`path.rs` once unused.
+
+## 2026-12-02 — zero's chat commands and other TW behaviours
+
+Owner played 0.0.29: "felt like the correct zero bots". Asked for bot
+commands by private message (zero's own commands) and the turret picture.
+
+Done:
+- zero's command system and Trench Wars solo/team/turret behaviours
+  (DESIGN "Zero bot port" > Commands). `World::change_frequency`.
+- Tests: `zero_commands_by_private_message`, `every_zero_behaviour_runs`,
+  chat `typed_lines_are_kept_for_listeners`, command parsing.
+
+Next:
+- Turret picture for attached ships (Continuum `turret.bm2`).
+- Later: let players (not only Zone Admin) use some commands (zero's
+  `[CommandAccess]` levels), when the owner asks.

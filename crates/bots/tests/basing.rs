@@ -522,3 +522,167 @@ fn game_report() {
         println!("  {k}: {v}");
     }
 }
+
+#[test]
+fn zero_commands_by_private_message() {
+    use bots::brain::Reply;
+    use bots::zero::commands::{ChatType, DEFAULT_SECURITY_LEVEL, OPERATOR_LEVEL};
+    let mut w = trench();
+    let mut r = tw_runner(5);
+    for _ in 0..200 {
+        tick(&mut w, &mut r);
+    }
+    let bot = w
+        .players
+        .iter()
+        .find(|p| p.kind == ShipKind::Spider)
+        .unwrap()
+        .id;
+    let texts = |v: Vec<(u16, Reply)>| -> Vec<String> {
+        v.into_iter()
+            .map(|(_, r)| match r {
+                Reply::Private { text, .. } | Reply::Public(text) => text,
+            })
+            .collect()
+    };
+    // A player (level 0) can't change behaviours; nothing happens.
+    let out = r.hear(
+        &w,
+        None,
+        "Joe",
+        DEFAULT_SECURITY_LEVEL,
+        ChatType::Private,
+        Some(bot),
+        "!behavior solo",
+    );
+    assert!(out.is_empty());
+    // (Even asking which needs level 1 in zero.)
+    assert!(r
+        .hear(
+            &w,
+            None,
+            "Joe",
+            DEFAULT_SECURITY_LEVEL,
+            ChatType::Private,
+            Some(bot),
+            "!behavior"
+        )
+        .is_empty());
+    let out = texts(r.hear(
+        &w,
+        None,
+        "You",
+        OPERATOR_LEVEL,
+        ChatType::Private,
+        Some(bot),
+        "!behavior",
+    ));
+    assert_eq!(out, vec!["Current: basing".to_string()]);
+    let out = texts(r.hear(
+        &w,
+        None,
+        "Joe",
+        DEFAULT_SECURITY_LEVEL,
+        ChatType::Private,
+        Some(bot),
+        "!behaviors",
+    ));
+    assert_eq!(
+        out,
+        vec![
+            "Current: basing".to_string(),
+            "none, basing, solo, turret, team".to_string()
+        ]
+    );
+    // Zone Admin: solo. zero's solo asks for a Warbird and its own frequency.
+    let out = texts(r.hear(
+        &w,
+        None,
+        "You",
+        OPERATOR_LEVEL,
+        ChatType::Private,
+        Some(bot),
+        "!b solo",
+    ));
+    assert_eq!(out, vec!["Behavior set to 'solo'.".to_string()]);
+    for _ in 0..1500 {
+        tick(&mut w, &mut r);
+    }
+    let p = &w.players[bot as usize];
+    assert_eq!(p.kind, ShipKind::Warbird, "solo flies a Warbird");
+    assert!(
+        p.frequency >= 100,
+        "solo moves to its own frequency: {}",
+        p.frequency
+    );
+    // !setfreq.
+    let out = r.hear(
+        &w,
+        None,
+        "You",
+        OPERATOR_LEVEL,
+        ChatType::Private,
+        Some(bot),
+        "!setfreq 5",
+    );
+    assert!(out.is_empty());
+    tick(&mut w, &mut r);
+    assert_eq!(w.players[bot as usize].frequency, 5);
+    // Bad usage gets zero's message.
+    let out = texts(r.hear(
+        &w,
+        None,
+        "You",
+        OPERATOR_LEVEL,
+        ChatType::Private,
+        Some(bot),
+        "!sf",
+    ));
+    assert_eq!(out, vec!["Usage: !setfreq [freq]".to_string()]);
+    // A private message reaches only that bot.
+    let out = r.hear(
+        &w,
+        None,
+        "You",
+        OPERATOR_LEVEL,
+        ChatType::Private,
+        Some(bot),
+        "!info",
+    );
+    assert_eq!(out.len(), 2);
+    assert!(out.iter().all(|(id, _)| *id == bot));
+}
+
+#[test]
+fn every_zero_behaviour_runs() {
+    use bots::zero::commands::{ChatType, OPERATOR_LEVEL};
+    for b in ["turret", "team", "solo", "none", "basing"] {
+        let mut w = trench();
+        let mut r = tw_runner(7);
+        for _ in 0..100 {
+            tick(&mut w, &mut r);
+        }
+        // A public command: every zero bot hears it.
+        let out = r.hear(
+            &w,
+            None,
+            "You",
+            OPERATOR_LEVEL,
+            ChatType::Public,
+            None,
+            &format!("!behavior {b}"),
+        );
+        assert_eq!(out.len(), 16, "{b}: every bot answers");
+        let (mut attached, mut kills) = (0, 0);
+        for _ in 0..3000 {
+            tick(&mut w, &mut r);
+            attached += w.players.iter().filter(|p| p.attached_to.is_some()).count();
+            kills += w
+                .events
+                .iter()
+                .filter(|e| matches!(e, sim::world::Event::Killed { .. }))
+                .count();
+        }
+        println!("{b}: ticks attached {attached}, kills {kills}");
+    }
+}

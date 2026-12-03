@@ -21,6 +21,10 @@ pub struct Runner {
     seed: i32,
     /// Why the lineup's wish can't be met right now (for Zone Admin).
     pub note: Option<String>,
+    /// The arena's name and the zone owner's, for zero's `!info` and
+    /// `!help`.
+    pub arena_name: String,
+    pub owner: String,
 }
 
 impl Runner {
@@ -32,6 +36,8 @@ impl Runner {
             last_entry_tick: 0,
             seed,
             note: None,
+            arena_name: String::new(),
+            owner: String::new(),
         }
     }
 
@@ -65,6 +71,44 @@ impl Runner {
         for id in ours {
             if self.lineup.bot_of(id).is_none() {
                 self.leave(world, id);
+            }
+        }
+
+        // What zero bots asked of the arena: a ship, a frequency, to leave.
+        for i in 0..self.lineup.bots.len() {
+            let State::InPlay { id, .. } = self.lineup.bots[i].state else {
+                continue;
+            };
+            let Some(z) = self
+                .brains
+                .get_mut(id as usize)
+                .and_then(|b| b.as_mut())
+                .and_then(|b| b.zero.as_mut())
+            else {
+                continue;
+            };
+            let ship = z.bot.requested_ship.take();
+            let freq = z.bot.requested_freq.take();
+            let quit = std::mem::take(&mut z.quit);
+            if quit {
+                self.lineup.bots[i].held = true;
+                continue;
+            }
+            if let Some(s) =
+                ship.and_then(|s| sim::settings::ShipKind::ALL.get(s as usize).copied())
+            {
+                self.lineup.bots[i].spec.ship = s;
+            }
+            if let Some(f) = freq {
+                if world.players[id as usize].frequency != f {
+                    world.change_frequency(id, f);
+                }
+                if let State::InPlay { freq, .. } = &mut self.lineup.bots[i].state {
+                    *freq = f;
+                }
+                if matches!(self.lineup.bots[i].spec.freq, Freq::Fixed(_)) {
+                    self.lineup.bots[i].spec.freq = Freq::Fixed(f);
+                }
             }
         }
 
@@ -131,6 +175,64 @@ impl Runner {
             if let Some(b) = brain {
                 out.push((id as u16, b.think(world, id as u16, &mut self.cache)));
             }
+        }
+        out
+    }
+
+    /// A chat line `sender` (named `sender_name`, of security `level`)
+    /// typed: zero bots that hear it answer commands (`!behavior` ...).
+    /// Private lines go to bot `to`; public lines to every bot; team lines
+    /// to the sender's teammates. Returns (bot id, reply) pairs.
+    #[allow(clippy::too_many_arguments)]
+    pub fn hear(
+        &mut self,
+        world: &World,
+        sender: Option<u16>,
+        sender_name: &str,
+        level: i32,
+        chat: crate::zero::commands::ChatType,
+        to: Option<u16>,
+        text: &str,
+    ) -> Vec<(u16, crate::brain::Reply)> {
+        use crate::zero::commands::ChatType;
+        let mut out = Vec::new();
+        let sender_freq = sender
+            .and_then(|s| world.players.get(s as usize))
+            .map(|p| p.frequency);
+        for id in 0..self.brains.len() as u16 {
+            if Some(id) == sender {
+                continue;
+            }
+            let hears = match chat {
+                ChatType::Private | ChatType::RemotePrivate => to == Some(id),
+                ChatType::Team => {
+                    sender_freq.is_some_and(|f| world.players[id as usize].frequency == f)
+                }
+                _ => true,
+            };
+            if !hears {
+                continue;
+            }
+            let Some(Brain {
+                zero: Some(z), rng, ..
+            }) = self.brains[id as usize].as_mut()
+            else {
+                continue;
+            };
+            let o = z.hear(
+                world,
+                id,
+                &mut self.cache,
+                rng,
+                &self.arena_name,
+                &self.owner,
+                sender_name,
+                level,
+                chat,
+                text,
+            );
+            z.quit |= o.quit;
+            out.extend(o.replies.into_iter().map(|r| (id, r)));
         }
         out
     }

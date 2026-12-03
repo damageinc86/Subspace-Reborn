@@ -755,6 +755,9 @@ async fn main() {
             !menu_had_keyboard && !menu.selectable() && !settings.open,
             "You",
         );
+        for line in std::mem::take(&mut chat.sent) {
+            bots_hear(&mut game, &mut chat, &statbox, &line);
+        }
         for command in std::mem::take(&mut chat.local_commands) {
             // The zone's launcher is always its admin (local games).
             let effect = commands::run(&command, &mut game, &mut chat, &mut session, true);
@@ -1326,6 +1329,70 @@ fn mode_sound(n: Option<u8>) -> Option<sound::Sfx> {
         modes::turf::SOUND_VICTORY_BELL => Some(sound::Sfx::Victory),
         modes::turf::SOUND_GOAL => Some(sound::Sfx::Goal),
         _ => None,
+    }
+}
+
+/// A chat line we typed reaches the arena's bots: zero bots answer their
+/// commands (`!behavior`, `!setfreq` ...). Our security level is an
+/// operator's (we launched the zone, so we are its admin).
+fn bots_hear(
+    game: &mut Game,
+    chat: &mut chat::Chat,
+    statbox: &statbox::Statbox,
+    line: &chat::Sent,
+) {
+    use bots::zero::commands::{ChatType, DEFAULT_SECURITY_LEVEL, OPERATOR_LEVEL};
+    let kind = match line.kind {
+        chat::Kind::Public => ChatType::Public,
+        chat::Kind::Team => ChatType::Team,
+        chat::Kind::Private => ChatType::Private,
+        _ => return,
+    };
+    let to = match kind {
+        ChatType::Private => {
+            let name = line.to.clone().or_else(|| statbox.selected_name.clone());
+            let Some(name) = name else { return };
+            let found = game
+                .world
+                .players
+                .iter()
+                .filter(|p| !p.left)
+                .find(|p| {
+                    game.bots
+                        .name_of(p.id)
+                        .is_some_and(|n| n.eq_ignore_ascii_case(&name))
+                })
+                .map(|p| p.id);
+            let Some(id) = found else { return };
+            Some(id)
+        }
+        _ => None,
+    };
+    let level = if game.allowed("You", true, "zero") {
+        OPERATOR_LEVEL
+    } else {
+        DEFAULT_SECURITY_LEVEL
+    };
+    game.bots.owner = game
+        .permissions
+        .admins
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "You".into());
+    game.bots.arena_name = game.zone.as_ref().map(|z| z.0.clone()).unwrap_or_default();
+    let me = game.me;
+    let replies = game
+        .bots
+        .hear(&game.world, Some(me), "You", level, kind, to, &line.text);
+    for (bot, reply) in replies {
+        let name = game.bots.name_of(bot).unwrap_or("Bot").to_string();
+        match reply {
+            bots::brain::Reply::Private { to, text } if to.eq_ignore_ascii_case("You") => {
+                chat.add(chat::Kind::Private, &name, &text);
+            }
+            bots::brain::Reply::Private { .. } => {}
+            bots::brain::Reply::Public(text) => chat.add(chat::Kind::Public, &name, &text),
+        }
     }
 }
 

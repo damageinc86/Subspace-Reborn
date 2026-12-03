@@ -226,6 +226,38 @@ impl BehaviorNode for PlayerEnergyQueryNode {
     }
 }
 
+/// `PlayerEnergyQueryNode(output_key)` (ourselves).
+pub struct SelfEnergyQueryNode(pub &'static str);
+impl BehaviorNode for SelfEnergyQueryNode {
+    fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        let Some(s) = ctx.self_player() else {
+            return Failure;
+        };
+        let energy = ctx.bot.energy.energy(s.id, s.energy);
+        ctx.bb.set(self.0, energy);
+        Success
+    }
+}
+
+/// `PlayerBoundingBoxQueryNode(player_key, output_key, radius_multiplier)`.
+pub struct PlayerBoundingBoxQueryNode(pub &'static str, pub &'static str, pub f32);
+impl BehaviorNode for PlayerBoundingBoxQueryNode {
+    fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        let Some(Some(p)) = ctx.bb_player(self.0) else {
+            return Failure;
+        };
+        if p.ship >= 8 {
+            return Failure;
+        }
+        let r = ctx.ship_settings(p.ship).radius_pixels() as f32 / 16.0 * self.2;
+        ctx.bb.set(
+            self.1,
+            Rectangle::new(p.position - v2(r, r), p.position + v2(r, r)),
+        );
+        Success
+    }
+}
+
 /// `PlayerCurrentEnergyQueryNode`.
 pub struct PlayerCurrentEnergyQueryNode(pub &'static str);
 impl BehaviorNode for PlayerCurrentEnergyQueryNode {
@@ -407,6 +439,78 @@ impl BehaviorNode for ScalarThresholdUsize {
             return Failure;
         };
         ok(v >= self.1)
+    }
+}
+
+/// `PerpendicularNode(position_key1, position_key2, output_key, normalize)`.
+pub struct PerpendicularNode(
+    pub &'static str,
+    pub &'static str,
+    pub &'static str,
+    pub bool,
+);
+impl BehaviorNode for PerpendicularNode {
+    fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        let Some(a) = ctx.bb.value::<Vector2f>(self.0) else {
+            return Failure;
+        };
+        let Some(b) = ctx.bb.value::<Vector2f>(self.1) else {
+            return Failure;
+        };
+        let mut r = perpendicular(a - b);
+        if self.3 {
+            r = normalize(r);
+        }
+        ctx.bb.set(self.2, r);
+        Success
+    }
+}
+
+/// `VectorAddNode(a_key, b_key, output_key, normalize)`.
+pub struct VectorAddNode(
+    pub &'static str,
+    pub &'static str,
+    pub &'static str,
+    pub bool,
+);
+impl BehaviorNode for VectorAddNode {
+    fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        let Some(a) = ctx.bb.value::<Vector2f>(self.0) else {
+            return Failure;
+        };
+        let Some(b) = ctx.bb.value::<Vector2f>(self.1) else {
+            return Failure;
+        };
+        let mut r = a + b;
+        if self.3 {
+            r = normalize(r);
+        }
+        ctx.bb.set(self.2, r);
+        Success
+    }
+}
+
+/// `VectorSubtractNode(a_key, b_key, output_key, normalize)`: a - b.
+pub struct VectorSubtractNode(
+    pub &'static str,
+    pub &'static str,
+    pub &'static str,
+    pub bool,
+);
+impl BehaviorNode for VectorSubtractNode {
+    fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        let Some(a) = ctx.bb.value::<Vector2f>(self.0) else {
+            return Failure;
+        };
+        let Some(b) = ctx.bb.value::<Vector2f>(self.1) else {
+            return Failure;
+        };
+        let mut r = a - b;
+        if self.3 {
+            r = normalize(r);
+        }
+        ctx.bb.set(self.2, r);
+        Success
     }
 }
 
@@ -625,12 +729,13 @@ impl BehaviorNode for ShipQueryNode {
     }
 }
 
-/// `ShipRequestNode(ship_key)`. Our bots' ships are set by the bot
-/// lineup (`request_ship` is our own ship), so this only ever finds us
-/// already in it; asking for another ship is left to the lineup.
+/// `ShipRequestNode(ship_key)`: ask for the ship (at most every 3 s) and
+/// wait in the meantime.
 pub struct ShipRequestKey(pub &'static str);
 impl BehaviorNode for ShipRequestKey {
     fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        const REQUEST_INTERVAL: i32 = 300;
+        const LAST_REQUEST_KEY: &str = "last_ship_request_tick";
         let Some(s) = ctx.self_player() else {
             return Failure;
         };
@@ -640,7 +745,70 @@ impl BehaviorNode for ShipRequestKey {
         if s.ship as i32 == ship {
             return Success;
         }
+        let last: i32 = ctx.bb.value_or(LAST_REQUEST_KEY, 0i32);
+        let current = ctx.tick() as i32;
+        let next = last.wrapping_add(REQUEST_INTERVAL);
+        let allowed = current.wrapping_sub(next) >= 0 || !ctx.bb.has(LAST_REQUEST_KEY);
+        if allowed && (0..8).contains(&ship) {
+            ctx.bot.requested_ship = Some(ship as u8);
+            ctx.bb.set(LAST_REQUEST_KEY, current);
+        }
         Running
+    }
+}
+
+/// `PlayerFrequencyQueryNode(output_key)` (ourselves).
+pub struct PlayerFrequencyQueryNode(pub &'static str);
+impl BehaviorNode for PlayerFrequencyQueryNode {
+    fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        let Some(s) = ctx.self_player() else {
+            return Failure;
+        };
+        ctx.bb.set(self.0, s.frequency);
+        Success
+    }
+}
+
+/// `PlayerChangeFrequencyNode(frequency_key)`.
+pub struct PlayerChangeFrequencyNode(pub &'static str);
+impl BehaviorNode for PlayerChangeFrequencyNode {
+    fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        let Some(f) = ctx.bb.value::<u16>(self.0) else {
+            return Failure;
+        };
+        let Some(s) = ctx.self_player() else {
+            return Failure;
+        };
+        if s.frequency == f {
+            return Success;
+        }
+        ctx.bot.requested_freq = Some(f);
+        Success
+    }
+}
+
+/// `EqualityNode<u16>(a_key, b_key)`.
+pub struct EqualityU16(pub &'static str, pub &'static str);
+impl BehaviorNode for EqualityU16 {
+    fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        let Some(b) = ctx.bb.value::<u16>(self.1) else {
+            return Failure;
+        };
+        let Some(a) = ctx.bb.value::<u16>(self.0) else {
+            return Failure;
+        };
+        ok(a == b)
+    }
+}
+
+/// `RandomIntNode<u16>(min, max, output_key)` (uniform, both ends in).
+pub struct RandomU16(pub u16, pub u16, pub &'static str);
+impl BehaviorNode for RandomU16 {
+    fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        let span = (self.1 as u32 - self.0 as u32) + 1;
+        let v = self.0 + (ctx.rng.next() % span) as u16;
+        ctx.bb.set(self.2, v);
+        Success
     }
 }
 
@@ -1098,6 +1266,26 @@ impl BehaviorNode for SeekNode {
         } else {
             st.seek(&me, position);
         }
+        Success
+    }
+}
+
+/// `SeekNode(position_key, target_distance_key, type)`.
+pub struct SeekKeyNode(pub &'static str, pub &'static str, pub DistanceResolve);
+impl BehaviorNode for SeekKeyNode {
+    fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        let Some(d) = ctx.bb.value::<f32>(self.1) else {
+            return Failure;
+        };
+        SeekNode(self.0, d, self.2).execute(ctx)
+    }
+}
+
+/// `RotationThresholdSetNode(threshold)`.
+pub struct RotationThresholdSetNode(pub f32);
+impl BehaviorNode for RotationThresholdSetNode {
+    fn execute(&mut self, ctx: &mut ExecuteContext) -> R {
+        ctx.bot.steering.set_rotation_threshold(self.0);
         Success
     }
 }

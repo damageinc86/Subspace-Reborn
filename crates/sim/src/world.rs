@@ -302,6 +302,24 @@ impl World {
         self.players[id as usize].change_ship(kind);
     }
 
+    /// Change a player's frequency (Continuum's `=freq`, or a bot's
+    /// frequency change): as a ship change, its flags drop, its weapons
+    /// vanish, turret links break, and the ship comes back at a start
+    /// position next tick.
+    pub fn change_frequency(&mut self, id: u16, frequency: u16) {
+        let i = id as usize;
+        if i >= self.players.len() || self.players[i].left {
+            return;
+        }
+        self.drop_flags(i, false);
+        self.weapons.clear_owner(id);
+        self.unlink(id);
+        let p = &mut self.players[i];
+        p.frequency = frequency;
+        let kind = p.kind;
+        p.change_ship(kind);
+    }
+
     /// Warp player `id` to a start position (a game mode's round start);
     /// with `reset`, the ship also starts over (full energy, starting
     /// prizes), as `*shipreset` does.
