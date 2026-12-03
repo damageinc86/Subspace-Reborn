@@ -16,13 +16,12 @@ const ROWS: usize = 20;
 /// The stat box views, in F2 order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum View {
-    /// Team Sort's grouping with Full's columns (owner, 2026-12-02): the
-    /// default, first in the F2 cycle.
-    #[default]
-    TeamFull,
     Names,
     Points,
     PointSort,
+    /// Players grouped by frequency (owner, 2026-12-02: the default; F2
+    /// cycles on from here).
+    #[default]
     TeamSort,
     Full,
     Frequency,
@@ -87,8 +86,7 @@ impl Statbox {
             View::TeamSort => View::Full,
             View::Full => View::Frequency,
             View::Frequency => View::Hidden,
-            View::Hidden => View::TeamFull,
-            View::TeamFull => View::Names,
+            View::Hidden => View::Names,
         };
     }
 
@@ -116,7 +114,7 @@ impl Statbox {
     /// (headings are skipped), and bring a hidden box back.
     pub fn move_selected(&mut self, down: bool, players: &[RosterPlayer]) {
         if self.view == View::Hidden {
-            self.view = View::TeamFull;
+            self.view = View::TeamSort;
             return;
         }
         let my_freq = players.iter().find(|p| p.me).map_or(0, |p| p.freq);
@@ -199,7 +197,6 @@ fn heading(view: View, count: usize) -> (String, String) {
         View::Points => "Points".into(),
         View::PointSort => "Point Sort".into(),
         View::TeamSort => "Team Sort".into(),
-        View::TeamFull => format!("Team Sort  {}", full_columns_heading()),
         View::Full => format!(
             "{:<w$} {:>4} {:>4} {:>4} {:>4}",
             "Squad",
@@ -220,31 +217,6 @@ fn heading(view: View, count: usize) -> (String, String) {
     (left, right)
 }
 
-fn full_columns_heading() -> String {
-    format!(
-        "{:<w$} {:>4} {:>4} {:>4} {:>4}",
-        "Squad",
-        "W",
-        "L",
-        "R",
-        "Ave",
-        w = SQUAD_LEN
-    )
-}
-
-/// Full's columns for one player: squad, wins, losses, rating, average.
-fn full_columns(p: &RosterPlayer) -> String {
-    let games = (p.wins + p.losses).max(1) as f32;
-    format!(
-        "{:<SQUAD_LEN$} {:>4} {:>4} {:>4} {:>4.1}",
-        cut(&p.squad, SQUAD_LEN),
-        p.wins,
-        p.losses,
-        0,
-        p.points as f32 / games
-    )
-}
-
 fn cut(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
@@ -260,7 +232,7 @@ pub fn sorted(view: View, players: &[RosterPlayer]) -> Vec<usize> {
                 .cmp(&players[*a].points)
                 .then(name(a).cmp(&name(b)))
         }),
-        View::TeamSort | View::TeamFull | View::Frequency => v.sort_by(|a, b| {
+        View::TeamSort | View::Frequency => v.sort_by(|a, b| {
             players[*a]
                 .freq
                 .cmp(&players[*b].freq)
@@ -312,7 +284,7 @@ pub fn lines(view: View, players: &[RosterPlayer], my_freq: u16) -> Vec<Line> {
                 )
             })
             .collect(),
-        View::TeamSort | View::TeamFull => {
+        View::TeamSort => {
             let mut out = Vec::new();
             let mut last = None;
             for i in order {
@@ -331,11 +303,7 @@ pub fn lines(view: View, players: &[RosterPlayer], my_freq: u16) -> Vec<Line> {
                         player: None,
                     });
                 }
-                let mut text = format!("{:<NAME_LEN$}{:>8}", cut(&p.name, NAME_LEN), p.points);
-                if view == View::TeamFull {
-                    text.push(' ');
-                    text.push_str(&full_columns(p));
-                }
+                let text = format!("{:<NAME_LEN$}{:>8}", cut(&p.name, NAME_LEN), p.points);
                 out.push(row(i, text));
             }
             out
@@ -465,18 +433,17 @@ mod tests {
     }
 
     #[test]
-    fn team_full_is_default_and_first_in_cycle() {
+    fn team_sort_is_default_then_continuums_cycle() {
         let mut s = Statbox::default();
-        assert_eq!(s.view, View::TeamFull, "owner 2026-12-02: the default");
+        assert_eq!(s.view, View::TeamSort, "owner 2026-12-02: the default");
         let order = [
+            View::Full,
+            View::Frequency,
+            View::Hidden,
             View::Names,
             View::Points,
             View::PointSort,
             View::TeamSort,
-            View::Full,
-            View::Frequency,
-            View::Hidden,
-            View::TeamFull,
         ];
         for v in order {
             s.next_view();
@@ -485,32 +452,14 @@ mod tests {
     }
 
     #[test]
-    fn team_full_rows_group_by_team_with_full_columns() {
-        let mut amy = p("amy", 1, 30);
-        amy.squad = "Aces".into();
-        amy.wins = 3;
-        amy.losses = 1;
-        let players = vec![p("zed", 2, 10), amy, p("bob", 1, 5)];
-        let lines = lines(View::TeamFull, &players, 1);
-        let text: Vec<String> = lines.iter().map(|l| l.text()).collect();
-        assert_eq!(text[0], "0001-------------  2", "Team Sort's heading");
-        assert!(text[1].starts_with("amy"));
-        assert!(text[1].contains("30") && text[1].contains("Aces"));
-        let cols: Vec<&str> = text[1].split_whitespace().collect();
-        assert_eq!(cols[cols.len() - 4..], ["3", "1", "0", "7.5"], "W L R Ave");
-        assert_eq!(text[3], "0002-------------  1");
-        assert_eq!(lines[0].colour, Colour::Heading);
-        let (_, right) = heading(View::TeamFull, 3);
-        assert!(right.starts_with("Team Sort") && right.ends_with("Ave"));
-    }
-
-    #[test]
-    fn team_full_selection_skips_headings() {
-        let players = vec![p("Amy", 0, 0), p("Bob", 1, 0)];
-        let mut s = Statbox::default();
+    fn hidden_box_comes_back_as_team_sort() {
+        let players = vec![p("Amy", 0, 0)];
+        let mut s = Statbox {
+            view: View::Hidden,
+            ..Default::default()
+        };
         s.move_selected(true, &players);
-        assert_eq!(s.selected_name.as_deref(), Some("Bob"));
-        assert_eq!(s.selected_row(&players), Some(3));
+        assert_eq!(s.view, View::TeamSort);
     }
 
     #[test]

@@ -1213,9 +1213,11 @@ they don't need adding one by one later.
   ?prize ?players). `?kill` now toggles kill messages as in Continuum; the
   old test command that blew up your ship is `?explode`. Unknown words
   answer "Unknown command".
-- F2 roster: the default view is **Team Full** (Team Sort grouping with
-  Squad, W, L, R and Ave columns); F2 cycles Team Full → Names → … →
-  Hidden → Team Full.
+- F2 roster (owner, 2026-12-02, revised the same evening): Continuum's
+  own views only; the default is **Team Sort** (players grouped by
+  frequency) and F2 cycles Team Sort → Full → Frequency → Hidden → Names →
+  Points → Point Sort → Team Sort. (A combined "Team Full" view was tried
+  in v0.0.27 and removed.)
 
 ## Game modes, the library and zone crates (owner, 2026-12-02; v0.0.27)
 
