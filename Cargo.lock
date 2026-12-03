@@ -132,6 +132,7 @@ dependencies = [
  "gilrs",
  "image 0.25.10",
  "macroquad",
+ "miniz_oxide 0.8.9",
  "modes",
  "sim",
  "windows-sys",

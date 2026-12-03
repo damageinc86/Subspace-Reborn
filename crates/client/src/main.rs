@@ -22,6 +22,7 @@ mod help;
 mod join;
 mod library;
 mod lighting;
+mod lvz;
 mod mode_details;
 mod options;
 mod radar;
