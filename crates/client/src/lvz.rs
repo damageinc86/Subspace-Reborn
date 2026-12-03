@@ -229,7 +229,8 @@ mod tests {
     #[ignore]
     fn write_trench_pack() {
         let i = import(CNTRTIMER).unwrap();
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/packs/trench");
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/packs/trench");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("pack.txt"), modes::pack::write_pack(&i.pack)).unwrap();
         for (name, bytes) in &i.files {

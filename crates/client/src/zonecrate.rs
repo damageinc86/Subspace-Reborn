@@ -97,6 +97,14 @@ pub fn check(c: &ZoneCrate, lib: &Library) -> Result<(), String> {
         return Err(format!("ship settings \"{}\" are missing", c.ships));
     }
     let mode = lib.mode(&c.mode)?;
+    if let Some(g) = &mode.graphics {
+        if !lib.packs.contains_key(g) {
+            return Err(format!(
+                "game mode \"{}\" needs picture pack \"{g}\", which is missing",
+                c.mode
+            ));
+        }
+    }
     if mode.needs_flags() {
         let flags = (0..1024).any(|y| (0..1024).any(|x| tiles.get(x, y) == 170));
         if !flags {
@@ -154,6 +162,18 @@ mod tests {
         // Non-traditional mixes are fine: SVS ships on the Trench Wars map.
         let c = parse("name = X\nmap = trench\nships = svs\nmode = trench-turf\n").unwrap();
         assert_eq!(check(&c, &lib), Ok(()));
+    }
+
+    #[test]
+    fn mode_needs_its_picture_pack() {
+        let mut lib = Library::builtin();
+        lib.modes
+            .insert("x".into(), "kind = turf\ngraphics = nothere\n".into());
+        let c = parse("name = X\nmap = trench\nships = trench\nmode = x\n").unwrap();
+        assert_eq!(
+            check(&c, &lib),
+            Err("game mode \"x\" needs picture pack \"nothere\", which is missing".into())
+        );
     }
 
     #[test]

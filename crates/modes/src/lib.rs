@@ -27,6 +27,9 @@ pub struct Mode {
     pub kind: ModeKind,
     /// The `[Details]` text shown by the in-zone "Game mode details".
     pub details: Vec<String>,
+    /// The picture pack (library name) whose screen pictures the rules
+    /// switch on and off (`graphics = NAME`).
+    pub graphics: Option<String>,
 }
 
 impl Mode {
@@ -36,6 +39,7 @@ impl Mode {
             name: "Free play".into(),
             kind: ModeKind::None,
             details: Vec::new(),
+            graphics: None,
         }
     }
 
@@ -58,6 +62,7 @@ pub fn parse(text: &str) -> Result<Mode, String> {
     let mut kind = None;
     let mut turf = TurfRules::default();
     let mut details = Vec::new();
+    let mut graphics = None;
     let mut in_details = false;
     for (n, raw) in text.lines().enumerate() {
         let line = raw.trim_start_matches('\u{feff}').trim();
@@ -87,6 +92,7 @@ pub fn parse(text: &str) -> Result<Mode, String> {
         };
         match key.as_str() {
             "name" => name = Some(value.to_owned()),
+            "graphics" => graphics = (!value.is_empty()).then(|| value.to_ascii_lowercase()),
             "kind" => {
                 kind = Some(match value.to_ascii_lowercase().as_str() {
                     "none" => "none",
@@ -142,6 +148,7 @@ pub fn parse(text: &str) -> Result<Mode, String> {
         name: name.unwrap_or_else(|| "Unnamed mode".into()),
         kind,
         details,
+        graphics,
     })
 }
 
@@ -166,6 +173,8 @@ mod tests {
             "file = defaults, plus the Trench Wars warp spots"
         );
         assert!(m.details().iter().any(|l| l.contains("90 seconds")));
+        assert_eq!(m.graphics.as_deref(), Some("trench"));
+        assert_eq!(parse("kind = none\n").unwrap().graphics, None);
         assert!(m.needs_flags());
         assert_eq!(
             parse("kind = turf\nhold time = soon\n"),

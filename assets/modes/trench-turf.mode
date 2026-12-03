@@ -2,6 +2,8 @@
 ; Times are in seconds. Change a value and restart the zone to try it.
 name = Trench Wars turf
 kind = turf
+; The pictures under the energy bar (round timer, chevrons, VICTORY/DEFEAT).
+graphics = trench
 claim delay = 3
 hold time = 90
 announce delay = 10

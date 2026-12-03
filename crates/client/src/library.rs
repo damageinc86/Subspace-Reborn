@@ -5,6 +5,8 @@
 //! - `library/maps/NAME.lvl`
 //! - `library/ships/NAME.conf`
 //! - `library/modes/NAME.mode`
+//! - `library/packs/NAME/` (a picture pack: `pack.txt` and its pictures)
+//!   or `library/packs/NAME.lvz` (a Continuum `.lvz`, read in as a pack)
 //! - `crates/NAME.crate` (the zone crates, including saved lineups)
 //!
 //! Bot sets stay in `bots/` (see `bot_files`).
@@ -19,6 +21,76 @@ pub struct Library {
     pub modes: BTreeMap<String, String>,
     /// File name (without `.crate`) -> crate text.
     pub crates: BTreeMap<String, String>,
+    /// Picture packs game modes show on the screen.
+    pub packs: BTreeMap<String, PackFiles>,
+}
+
+/// A picture pack and its picture files (file name -> bytes).
+#[derive(Clone, Debug, Default)]
+pub struct PackFiles {
+    pub pack: modes::pack::Pack,
+    pub files: BTreeMap<String, Vec<u8>>,
+}
+
+/// The Trench Wars timer pack that comes with the game (read in from the
+/// zone's `cntrtimer.lvz`).
+fn builtin_trench_pack() -> PackFiles {
+    macro_rules! files {
+        ($($f:literal),*) => {
+            [$(($f, &include_bytes!(concat!("../../../assets/packs/trench/", $f))[..])),*]
+        };
+    }
+    let files = files!(
+        "0w.png",
+        "1w.png",
+        "2w.png",
+        "3w.png",
+        "4w.png",
+        "5w.png",
+        "6w.png",
+        "7w.png",
+        "8w.png",
+        "9w.png",
+        "arrowalb.png",
+        "arrowalr.png",
+        "arrowaly.png",
+        "arrowarb.png",
+        "arrowarr.png",
+        "arrowary.png",
+        "arrowlb.png",
+        "arrowlr.png",
+        "arrowly.png",
+        "arrowrb.png",
+        "arrowrr.png",
+        "arrowry.png",
+        "colonw.png",
+        "defeat_new.png",
+        "startingsoon.png",
+        "victory_new.png"
+    );
+    PackFiles {
+        pack: modes::pack::parse_pack(include_str!("../../../assets/packs/trench/pack.txt"))
+            .expect("built-in pack is valid"),
+        files: files
+            .iter()
+            .map(|(n, b)| (n.to_string(), b.to_vec()))
+            .collect(),
+    }
+}
+
+/// A pack folder: `pack.txt` and the pictures it names.
+fn read_pack_folder(dir: &Path) -> Result<PackFiles, String> {
+    let text =
+        std::fs::read_to_string(dir.join("pack.txt")).map_err(|e| format!("pack.txt: {e}"))?;
+    let pack = modes::pack::parse_pack(&text).map_err(|e| format!("pack.txt {e}"))?;
+    let mut files = BTreeMap::new();
+    for name in pack.pictures() {
+        // A missing picture is skipped when drawing (with a notice then).
+        if let Ok(b) = std::fs::read(dir.join(name)) {
+            files.insert(name.to_owned(), b);
+        }
+    }
+    Ok(PackFiles { pack, files })
 }
 
 impl Library {
@@ -57,6 +129,7 @@ impl Library {
             "trench".into(),
             include_str!("../../../assets/crates/trench.crate").into(),
         );
+        l.packs.insert("trench".into(), builtin_trench_pack());
         l
     }
 
@@ -104,6 +177,38 @@ impl Library {
         each("crates", "crate", &mut |n, b| {
             l.crates.insert(n, text(b));
         });
+        // Picture packs: folders, and .lvz files read in.
+        let mut pack_msgs = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(dir.join("library/packs")) {
+            let mut entries: Vec<_> = rd.flatten().map(|e| e.path()).collect();
+            entries.sort();
+            for p in entries {
+                let name = p
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_lowercase())
+                    .unwrap_or_default();
+                let read = if p.is_dir() {
+                    read_pack_folder(&p)
+                } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lvz")) {
+                    std::fs::read(&p)
+                        .map_err(|e| e.to_string())
+                        .and_then(|b| crate::lvz::import(&b))
+                        .map(|i| PackFiles {
+                            pack: i.pack,
+                            files: i.files.into_iter().collect(),
+                        })
+                } else {
+                    continue;
+                };
+                match read {
+                    Ok(pack) => {
+                        l.packs.insert(name, pack);
+                    }
+                    Err(e) => pack_msgs.push(format!("{}: can't be read ({e})", p.display())),
+                }
+            }
+        }
+        msgs.extend(pack_msgs);
         // The old zone file (before crates): its lineup goes into the SVS
         // crate once, saved as crates/svs.crate.
         let old = dir.join("zones").join("local-svs.txt");
@@ -125,6 +230,13 @@ impl Library {
             }
         }
         (l, msgs)
+    }
+
+    /// A picture pack by name.
+    pub fn pack(&self, name: &str) -> Result<&PackFiles, String> {
+        self.packs
+            .get(name)
+            .ok_or_else(|| format!("picture pack \"{name}\" is missing"))
     }
 
     /// A game mode by name.
@@ -198,5 +310,36 @@ mod tests {
         let (l, _) = Library::load_from(&d);
         let c = crate::zonecrate::parse(&l.crates["svs"]).unwrap();
         assert_eq!(c.lineup.as_deref(), Some(old));
+    }
+
+    #[test]
+    fn packs_load_from_folders_and_lvz() {
+        let d = temp_dir("packs");
+        let packs = d.join("library/packs");
+        std::fs::create_dir_all(packs.join("a")).unwrap();
+        std::fs::write(
+            packs.join("a/pack.txt"),
+            "1 p.png centre 0 energy 4 1 1 100 5 0\n",
+        )
+        .unwrap();
+        std::fs::write(packs.join("a/p.png"), b"png").unwrap();
+        std::fs::write(
+            packs.join("b.lvz"),
+            include_bytes!("../../../assets/packs/trench-source/cntrtimer.lvz"),
+        )
+        .unwrap();
+        std::fs::write(packs.join("c.lvz"), b"junk").unwrap();
+        let (l, msgs) = Library::load_from(&d);
+        let a = l.pack("a").unwrap();
+        assert_eq!(a.pack.objects.len(), 1);
+        assert_eq!(a.files["p.png"], b"png");
+        assert_eq!(l.pack("b").unwrap().pack.objects.len(), 88);
+        assert!(l.pack("trench").is_ok(), "built-in");
+        assert!(l.pack("c").is_err());
+        assert_eq!(msgs.len(), 1, "{msgs:?}");
+        assert!(
+            msgs[0].contains("c.lvz") && msgs[0].contains("can't be read"),
+            "{msgs:?}"
+        );
     }
 }
