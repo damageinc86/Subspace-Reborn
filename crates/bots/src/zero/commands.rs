@@ -214,7 +214,10 @@ mod tests {
         // zero strips one '!' from the line, then splits on ';'.
         let p = parse("!b solo;sf 1", ChatType::Private, OPERATOR_LEVEL, false);
         assert_eq!(p.len(), 2);
-        assert_eq!(parse("!b solo;!sf 1", ChatType::Private, 10, false).len(), 1);
+        assert_eq!(
+            parse("!b solo;!sf 1", ChatType::Private, 10, false).len(),
+            1
+        );
         assert_eq!(p[0].command, Command::Behavior);
         assert_eq!(p[0].arg, "solo");
         assert_eq!(p[1].command, Command::SetFreq);

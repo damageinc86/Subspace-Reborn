@@ -105,6 +105,30 @@ pub fn parse(text: &str) -> Result<Mode, String> {
                     .map(|w| w.parse::<u32>().map_err(|_| err("warn at: whole numbers")))
                     .collect::<Result<_, _>>()?
             }
+            k if k.starts_with("first warp ") || k.starts_with("start warp ") => {
+                let (which, freq) = k.split_at(11);
+                let freq: u16 = freq.trim().parse().map_err(|_| {
+                    err(&format!("{which}needs a frequency, as \"{which}0 = x y\""))
+                })?;
+                let xy: Vec<i64> = value
+                    .split_whitespace()
+                    .map(|w| w.parse::<i64>())
+                    .collect::<Result<_, _>>()
+                    .map_err(|_| err("expected two tile numbers, x y"))?;
+                let [x, y] = xy[..] else {
+                    return Err(err("expected two tile numbers, x y"));
+                };
+                if !(0..1024).contains(&x) || !(0..1024).contains(&y) {
+                    return Err(err("tiles go from 0 to 1023"));
+                }
+                let list = if which.starts_with("first") {
+                    &mut turf.first_warp
+                } else {
+                    &mut turf.start_warp
+                };
+                list.retain(|s| s.0 != freq);
+                list.push((freq, x, y));
+            }
             _ => return Err(err(&format!("unknown setting \"{key}\""))),
         }
     }
@@ -133,8 +157,12 @@ mod tests {
         assert_eq!(m.name, "Trench Wars turf");
         assert_eq!(
             m.kind,
-            ModeKind::Turf(TurfRules::default()),
-            "file = defaults"
+            ModeKind::Turf(TurfRules {
+                first_warp: vec![(0, 285, 482), (1, 738, 482)],
+                start_warp: vec![(0, 486, 256), (1, 538, 256)],
+                ..TurfRules::default()
+            }),
+            "file = defaults, plus the Trench Wars warp spots"
         );
         assert!(m.details().iter().any(|l| l.contains("90 seconds")));
         assert!(m.needs_flags());

@@ -1390,5 +1390,23 @@ https://github.com/plushmonkey/zero at commit `b3858f8` (MIT; notice in
     empty first branch that always succeeds): kept.
   - Chat: typed public/team/private lines go to the bots
     (`chat::Sent`); `/` is the player selected in the roster.
-- **Next:** the attached-turret picture (F7): Continuum draws a turret on
-  the carrier (`turret.bm2`), not the rider's whole ship.
+- **Attached turret picture (done 2026-12-02):** a rider isn't drawn as a
+  ship. Each rider shows as `turret2.bm2` (16 x 16, a frame per facing,
+  20 x 2) centred on its carrier, turned to the rider's facing, and the
+  riders' name tags stack 12 px apart under the carrier's tag: as zero's
+  own client draws attached players (`PlayerManager::Render`).
+  `turret.bm2` (40 x 40 with a ring) is not used by it.
+
+
+## Turf round warps (owner, 2026-12-02)
+
+Before each Trench Wars round: first warp (`warp before start`, 2 s
+before): freq 0 to the left safe zone, freq 1 to the right safe zone; the
+second warp, as the round starts (the goal sound plays): freq 0 to the
+flag room's top-left dome, freq 1 to its top-right dome. In the mode file:
+`first warp <freq> = x y` and `start warp <freq> = x y` (tiles;
+`World::warp_to_tile`, the ship lands in the tile's middle); frequencies
+without a spot go to a start position as before. On `trench.lvl`: safe
+zones (285, 482) and (738, 482), domes (486, 256) and (538, 256). With
+both teams starting at the flags, rounds are hard fought (a test round
+took about 16 minutes of game time).

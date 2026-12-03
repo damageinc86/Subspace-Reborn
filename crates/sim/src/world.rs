@@ -320,6 +320,31 @@ impl World {
         p.change_ship(kind);
     }
 
+    /// Warp player `id` to the middle of tile (`tx`, `ty`) (a game mode's
+    /// own spot, as a zone bot's `*warpto`); with `reset`, the ship also
+    /// starts over, as `*shipreset`.
+    pub fn warp_to_tile(&mut self, id: u16, tx: i64, ty: i64, reset: bool) {
+        let i = id as usize;
+        let p = &self.players[i];
+        if !p.in_game || p.left || p.is_dead() {
+            return;
+        }
+        let s = self.settings_of(i);
+        let arena = self.arena;
+        let tick = self.tick;
+        self.detach(id);
+        let p = &mut self.players[i];
+        if reset {
+            p.reset_ship(&s, &arena, tick);
+        }
+        p.ship.x = tx * UNITS_PER_TILE + UNITS_PER_TILE / 2;
+        p.ship.y = ty * UNITS_PER_TILE + UNITS_PER_TILE / 2;
+        p.ship.vx = 0;
+        p.ship.vy = 0;
+        p.flash();
+        self.events.push(Event::Warped { player: id });
+    }
+
     /// Warp player `id` to a start position (a game mode's round start);
     /// with `reset`, the ship also starts over (full energy, starting
     /// prizes), as `*shipreset` does.

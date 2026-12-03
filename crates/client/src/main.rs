@@ -1774,6 +1774,10 @@ fn draw_ship(
     if p.is_dead() || !p.in_game {
         return;
     }
+    // Riding another ship: we show as a turret on it (drawn with it).
+    if p.attached_to.is_some() {
+        return;
+    }
     let frame = art.ship_frame();
     let index = game.kind().index() as u32;
     // The Nightwasp has its own picture (one ship's 4 rows).
@@ -1799,6 +1803,7 @@ fn draw_ship(
         let f = one_shot_frame(sheet, sim::player::FLASH_TICKS, p.flash_ticks);
         draw_effect(art, effects, Effect::Flash, f, cx, cy);
     }
+    draw_turrets(game, art, effects, p.id, cx, cy);
     // Settings > HUD > Names on ships: "Name(bounty)", "Name(bounty:flags)"
     // while carrying flags, in Continuum's own font (owner, 2026-11-29).
     let Some(label) = names.tag("You", p.ship.bounty, p.ship.flags) else {
@@ -1810,6 +1815,57 @@ fn draw_ship(
         (cy + half - 2.0).round(),
         ui::TextColour::Yellow,
     );
+    draw_turret_names(game, font, p.id, cx + half - 4.0, cy + half - 2.0, names);
+}
+
+/// The riders on `carrier` (at `(x, y)` on screen): each a turret picture
+/// in its own facing, centred on the carrier, as zero's client draws
+/// attached players (they aren't drawn as ships).
+fn draw_turrets(game: &Game, art: &Art, effects: &[Texture2D], carrier: u16, x: f32, y: f32) {
+    for c in game.world.players.iter() {
+        if c.left || c.attached_to != Some(carrier) {
+            continue;
+        }
+        if c.id != game.me && !combat::ship_drawn(game, c.id) {
+            continue;
+        }
+        draw_effect(art, effects, Effect::Turret, c.ship.direction(), x, y);
+    }
+}
+
+/// The riders' name tags, one line (12 px) each under the carrier's tag
+/// at `(x, y)` (zero's client).
+fn draw_turret_names(
+    game: &Game,
+    font: &ui::BitmapFont,
+    carrier: u16,
+    x: f32,
+    y: f32,
+    names: options::Names,
+) {
+    let me = game.player();
+    let mut y = y;
+    for c in game.world.players.iter() {
+        if c.left || c.attached_to != Some(carrier) {
+            continue;
+        }
+        y += 12.0;
+        let name = if c.id == game.me {
+            "You".to_owned()
+        } else {
+            game.bots
+                .name_of(c.id)
+                .map_or_else(|| format!("Player {}", c.id), str::to_owned)
+        };
+        if let Some(label) = names.tag(&name, c.ship.bounty, c.ship.flags) {
+            let colour = if c.frequency == me.frequency {
+                ui::TextColour::Yellow
+            } else {
+                ui::TextColour::Blue
+            };
+            font.draw(&label, x.round(), y.round(), colour);
+        }
+    }
 }
 
 /// Everyone else's ships (the bots), where they are relative to ours at
@@ -1848,6 +1904,10 @@ fn draw_others(
         if !combat::ship_drawn(game, p.id) {
             continue;
         }
+        // Riders are drawn as turrets on their carrier.
+        if p.attached_to.is_some() {
+            continue;
+        }
         let team = p.frequency == me.frequency;
         let (tex, index) = if p.kind == ShipKind::Nightwasp {
             (nightwasp, 0)
@@ -1865,6 +1925,7 @@ fn draw_others(
                 ..Default::default()
             },
         );
+        draw_turrets(game, art, effects, p.id, x, y);
         if p.flash_ticks > 0 {
             let sheet = art.effect(Effect::Flash);
             let f = one_shot_frame(sheet, sim::player::FLASH_TICKS, p.flash_ticks);
@@ -1887,6 +1948,7 @@ fn draw_others(
                 colour,
             );
         }
+        draw_turret_names(game, font, p.id, x + half - 4.0, y + half - 2.0, names);
     }
 }
 

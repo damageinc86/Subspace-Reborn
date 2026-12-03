@@ -252,10 +252,14 @@ pub enum Effect {
     Prizes,
     /// `colors.bm2`: radar colours, one row per kind, cycling across.
     Colors,
+    /// `turret2.bm2`: a rider's turret on its carrier, 16 x 16, one frame
+    /// per facing direction (20 x 2), as zero's client draws attached
+    /// players.
+    Turret,
 }
 
 impl Effect {
-    pub const ALL: [Effect; 25] = [
+    pub const ALL: [Effect; 26] = [
         Effect::EnergyFont,
         Effect::HealthBar,
         Effect::Gradient,
@@ -281,6 +285,7 @@ impl Effect {
         Effect::Rocket,
         Effect::Prizes,
         Effect::Colors,
+        Effect::Turret,
     ];
 
     /// File name, built-in bytes and frame grid.
@@ -435,6 +440,12 @@ impl Effect {
                 include_bytes!("../../../assets/graphics/colors.bm2"),
                 1,
                 1,
+            ),
+            Effect::Turret => (
+                "turret2.bm2",
+                include_bytes!("../../../assets/graphics/turret2.bm2"),
+                20,
+                2,
             ),
         }
     }
@@ -852,6 +863,21 @@ mod tests {
         );
         // Black is see-through: the top-left corner of the Warbird facing up.
         assert_eq!(art.ships.get(0, 0)[3], 0);
+    }
+
+    #[test]
+    fn turret_picture_has_a_frame_per_direction() {
+        let art = Art::load_from(&[], &[]);
+        let t = art.effect(Effect::Turret);
+        assert_eq!(t.frame_size(), (16, 16));
+        assert_eq!(t.frames(), DIRECTIONS);
+        // Frame 10 (facing right) is not empty.
+        let (x, y, w, h) = t.frame_rect(10);
+        let lit = (x..x + w)
+            .flat_map(|px| (y..y + h).map(move |py| (px, py)))
+            .filter(|&(px, py)| t.image.get(px, py)[3] > 0)
+            .count();
+        assert!(lit > 10, "{lit}");
     }
 
     #[test]

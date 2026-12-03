@@ -417,12 +417,14 @@ mod tests {
 
     #[test]
     fn full_turf_round_ends_with_a_winner() {
-        // The Trench Wars zone with its 16 basing bots: within 15 minutes
-        // of game time one team holds the flags long enough to win.
+        // The Trench Wars zone with its 16 basing bots: within an hour of
+        // game time one team holds the flags long enough to win. (Both
+        // teams start each round in the flag room's domes, so rounds are
+        // hard fought: about 16 minutes in this test.)
         let mut g = from_builtin("trench");
         assert_eq!(g.world.players.len(), 1, "bots come in on the first tick");
         let mut winner = None;
-        for t in 0..90_000u32 {
+        for t in 0..360_000u32 {
             g.run_tick(Input::NONE);
             if t == 10 {
                 assert!(g.world.players.len() >= 17, "the 16 bots are in");
@@ -437,6 +439,57 @@ mod tests {
             }
         }
         assert!(winner.is_some(), "a team wins a turf round");
+    }
+
+    /// Diagnostics: claims, kills and where the bots are during a long
+    /// turf game. `cargo test --release -p client turf_report -- --ignored --nocapture`
+    #[test]
+    #[ignore = "report"]
+    fn turf_report() {
+        let mut g = from_builtin("trench");
+        let (mut claims, mut kills) = (0, 0);
+        for t in 0..90_000u32 {
+            g.run_tick(Input::NONE);
+            for e in &g.events {
+                match e {
+                    Event::FlagClaimed { .. } => claims += 1,
+                    Event::Killed { .. } => kills += 1,
+                    _ => {}
+                }
+            }
+            g.events.clear();
+            for o in &g.mode_out {
+                match o {
+                    modes::Out::Message { text, .. } => println!("{:>4}s {text}", t / 100),
+                    modes::Out::RoundWon { team } => println!("{:>4}s WON by {team}", t / 100),
+                    modes::Out::RoundStarted => println!("{:>4}s started", t / 100),
+                    _ => {}
+                }
+            }
+            g.mode_out.clear();
+            if t % 6000 == 0 {
+                let still = g
+                    .world
+                    .players
+                    .iter()
+                    .filter(|p| {
+                        p.in_game && !p.is_dead() && p.ship.vx.abs().max(p.ship.vy.abs()) < 160
+                    })
+                    .count();
+                let pos: Vec<_> = g
+                    .world
+                    .players
+                    .iter()
+                    .filter(|p| p.in_game && !p.is_dead())
+                    .map(|p| (p.frequency, p.ship.x / 16000, p.ship.y / 16000))
+                    .collect();
+                println!(
+                    "{:>4}s claims {claims} kills {kills} still {still} {:?}",
+                    t / 100,
+                    pos
+                );
+            }
+        }
     }
 
     #[test]

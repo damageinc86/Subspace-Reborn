@@ -29,6 +29,12 @@ pub struct TurfRules {
     /// A completed claim is announced when this few seconds were left
     /// (the plugin: 30, 10, 1 with rising excitement).
     pub warn_at: Vec<u32>,
+    /// Where each frequency is warped `warp before start` seconds before
+    /// the round (tile `x`, `y`), as (frequency, x, y); other frequencies go
+    /// to a start position.
+    pub first_warp: Vec<(u16, i64, i64)>,
+    /// Where each frequency is warped as the round starts.
+    pub start_warp: Vec<(u16, i64, i64)>,
 }
 
 impl Default for TurfRules {
@@ -42,6 +48,8 @@ impl Default for TurfRules {
             countdown: 10,
             warp_before_start: 2,
             warn_at: vec![30, 10, 1],
+            first_warp: Vec::new(),
+            start_warp: Vec::new(),
         }
     }
 }
@@ -213,11 +221,7 @@ impl Runner {
             self.countdown -= 1;
         }
         if self.between == total.saturating_sub(r.warp_before_start) {
-            for id in 0..world.players.len() as u16 {
-                if playing(&world.players[id as usize]) {
-                    world.send_to_start(id, true);
-                }
-            }
+            warp_all(world, &r.first_warp, true);
         }
         if self.between >= total {
             for f in &mut world.flag_game.flags {
@@ -225,11 +229,7 @@ impl Runner {
                     *owner = None;
                 }
             }
-            for id in 0..world.players.len() as u16 {
-                if playing(&world.players[id as usize]) {
-                    world.send_to_start(id, false);
-                }
-            }
+            warp_all(world, &r.start_warp, false);
             self.playing = true;
             self.holder = None;
             self.claim = None;
@@ -242,6 +242,21 @@ impl Runner {
             out.push(Out::RoundStarted);
         }
         out
+    }
+}
+
+/// Warp everyone playing: to their frequency's spot in `spots` if it has
+/// one, else to a start position; `reset` starts their ships over.
+fn warp_all(world: &mut World, spots: &[(u16, i64, i64)], reset: bool) {
+    for id in 0..world.players.len() as u16 {
+        let p = &world.players[id as usize];
+        if !playing(p) {
+            continue;
+        }
+        match spots.iter().find(|s| s.0 == p.frequency) {
+            Some(&(_, x, y)) => world.warp_to_tile(id, x, y, reset),
+            None => world.send_to_start(id, reset),
+        }
     }
 }
 
@@ -432,6 +447,10 @@ mod tests {
         // warp 2 s before the start, start at 40 s.
         let (mut announce, mut warp, mut start) = (None, None, None);
         let mut counts = Vec::new();
+        let tile = |w: &World, id: usize| {
+            let s = &w.players[id].ship;
+            (s.x / sim::UNITS_PER_TILE, s.y / sim::UNITS_PER_TILE)
+        };
         for t in 1..=4000u32 {
             w.players[0].ship.x = 123_456;
             for o in run(&mut w, &mut r, 1) {
@@ -444,8 +463,14 @@ mod tests {
             }
             if w.players[0].ship.x != 123_456 && warp.is_none() {
                 warp = Some(t);
+                // First warp: each team to its safe zone.
+                assert_eq!(tile(&w, 0), (285, 482), "freq 0: left safe zone");
+                assert_eq!(tile(&w, 1), (738, 482), "freq 1: right safe zone");
             }
         }
+        // Second warp, at the start: the flag room's top domes.
+        assert_eq!(tile(&w, 0), (486, 256), "freq 0: top-left dome");
+        assert_eq!(tile(&w, 1), (538, 256), "freq 1: top-right dome");
         assert_eq!(announce, Some(1000));
         assert_eq!(counts.first(), Some(&(3100, 10)));
         assert_eq!(counts.last(), Some(&(4000, 1)));

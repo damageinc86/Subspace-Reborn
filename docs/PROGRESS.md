@@ -846,3 +846,12 @@ Next:
 - Turret picture for attached ships (Continuum `turret.bm2`).
 - Later: let players (not only Zone Admin) use some commands (zero's
   `[CommandAccess]` levels), when the owner asks.
+
+Also this session (v0.0.30):
+- Attached turret picture (zero's client: `turret2.bm2` on the carrier).
+- Turf warps: safe zones first, then the flag room's top domes (owner).
+
+Next (owner, 2026-12-02): brainstorm game-mode graphics (round timer,
+holding-team graphics under the energy bar; .lvz-like PNGs loaded in the
+Game Mode Editor; map graphics later in the map editor's "Extended
+Graphics").
