@@ -1,9 +1,10 @@
 //! Built-in bots: they fly ships through the same keys a player has
 //! ([`sim::ship::Input`]), so physics stays identical.
 //!
-//! Rules for this crate (as for `sim`): no dependencies but `sim`, no
-//! floating point, deterministic (the same world and seeds give the same
-//! fight, tick for tick).
+//! Rules for this crate: no dependencies but `sim`, deterministic (the same
+//! world and seeds give the same fight, tick for tick). Floating point is
+//! allowed for the zero port ([`zero`]), as zero uses it; it only chooses
+//! keys, the physics stays integer in `sim`.
 pub mod admin;
 pub mod basing;
 pub mod behaviours;
@@ -21,3 +22,4 @@ pub mod set;
 pub mod skill;
 pub mod steer;
 pub mod tree;
+pub mod zero;

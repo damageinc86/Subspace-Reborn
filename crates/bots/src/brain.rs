@@ -7,6 +7,9 @@ use crate::sector::FlagRoom;
 use crate::skill::Skill;
 use crate::steer::{steer, Wish};
 use crate::tree::{Blackboard, Ctx, Node};
+use crate::zero::map::ZMap;
+use crate::zero::path::{Graph as ZGraph, Search as ZSearch};
+use crate::zero::steering::Me;
 use sim::map::TileMap;
 use sim::rng::VieRng;
 use sim::ship::Input;
@@ -57,10 +60,14 @@ impl Brain {
             self.bb.goal = None;
             self.bb.path.clear();
             self.bb.path_goal = None;
+            self.bb.mover.path.clear();
             self.bb.roam_to = None;
             self.bb.dodge_to = None;
             self.bb.want_multifire = None;
             self.bb.want_antiwarp = None;
+        }
+        if let Some(m) = Me::read(world, me) {
+            self.bb.mover.observe(world, &m);
         }
         for t in self.bb.timers.iter_mut() {
             *t = t.saturating_sub(1);
@@ -75,7 +82,8 @@ impl Brain {
             cache,
         };
         self.tree.run(&mut ctx);
-        steer(&p.ship, &world.ships[p.kind.index()], &self.bb.wish)
+        let me_now = Me::read(world, me);
+        steer(&p.ship, me_now.as_ref(), &self.bb.wish)
     }
 }
 
@@ -87,7 +95,13 @@ pub struct MapCache {
     /// The flag room, worked out once (`None` inside: the map has none).
     flag_room: Option<Option<FlagRoom>>,
     /// Path searches done this tick (the runner resets it each tick).
+    /// zero has no such limit and neither do its paths here; kept for the
+    /// counters tests and the runner reset.
     pub searches: u32,
+    /// zero's path graphs, one per ship radius (pixels), and the search
+    /// scratch they share.
+    zero: Vec<(i64, ZGraph)>,
+    search: Option<Box<ZSearch>>,
 }
 
 impl MapCache {
@@ -100,6 +114,24 @@ impl MapCache {
         self.flag_room
             .get_or_insert_with(|| crate::sector::flag_room(map))
             .as_ref()
+    }
+
+    /// zero's path graph for ships of `radius_px` pixels (built when first
+    /// asked for), with the search scratch, doors brought up to date.
+    pub fn zero_graph(&mut self, map: &TileMap, radius_px: i64) -> (&mut ZGraph, &mut ZSearch) {
+        let z = ZMap::new(map);
+        let i = match self.zero.iter().position(|e| e.0 == radius_px) {
+            Some(i) => i,
+            None => {
+                self.zero
+                    .push((radius_px, ZGraph::build(z, radius_px as f32 / 16.0)));
+                self.zero.len() - 1
+            }
+        };
+        let graph = &mut self.zero[i].1;
+        graph.sync_doors(z);
+        let search = self.search.get_or_insert_with(Default::default);
+        (graph, search)
     }
 
     /// Reach and path finder for ships of `radius_px` pixels.

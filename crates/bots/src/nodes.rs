@@ -5,8 +5,10 @@
 
 use crate::maths::{direction_to, lead_time, FULL_TURN};
 use crate::perceive::{can_see, is_enemy, visible_enemies, VIEW_HALF_PX};
-use crate::reach::{line_clear, ship_line_clear, Reach};
+use crate::reach::{line_clear, Reach};
 use crate::tree::{Ctx, Status, Timer};
+use crate::zero::map::ZMap;
+use crate::zero::steering::{to_tiles, Me, Steering};
 use sim::map::TILE_SAFE;
 use sim::player::Player;
 use sim::settings::{ShipKind, ShipSettings};
@@ -19,10 +21,6 @@ use Status::{Failure, Running, Success};
 
 /// Ticks a target may stay out of sight before it is forgotten.
 const FORGET_TICKS: u32 = 300;
-/// Re-plan a path at least this often (ticks).
-const REPLAN_TICKS: u32 = 50;
-/// At most this many path searches per tick for all bots together.
-pub const SEARCHES_PER_TICK: u32 = 2;
 /// Leash: how far from the target a fighter hovers (tiles).
 const LEASH_TILES: i64 = 15;
 /// How far roaming goes (tiles).
@@ -284,77 +282,33 @@ pub fn danger(c: &mut Ctx) -> Status {
 
 // --------------------------------------------------------------- movement
 
-/// Follow a path to `goal` (position units): re-plan when the goal moved
-/// more than 3 tiles or every half second, within the per-tick search
-/// budget. Sets the wish to fly to the next point.
+/// Fly to `goal` (position units) along a path round the walls, as
+/// zero's `GoToNode`: the path is rebuilt unless the goal is within 3 tiles
+/// of the old one and a point of it is still in clear view, then followed
+/// (`FollowPathNode`). Failure when there is no path.
 pub(crate) fn path_to(c: &mut Ctx, goal: (i64, i64)) -> Status {
-    let p = me(c);
-    let here = pos(p);
-    let radius = settings(c, p).radius_pixels();
+    let Some(m) = Me::read(c.world, c.me) else {
+        return Failure;
+    };
+    let radius_px = settings(c, me(c)).radius_pixels();
+    let target = to_tiles(goal.0, goal.1);
+    let map = ZMap::new(&c.world.map);
     let tick = c.world.tick;
-    let (from, to, linked) = {
-        let reach = c.cache.for_radius(&c.world.map, radius).0;
-        let (Some(from), Some(to)) = (fitting_tile(reach, here), fitting_tile(reach, goal)) else {
-            return Failure;
-        };
-        (from, to, reach.connected(from, to))
-    };
-    if !linked {
-        c.bb.path.clear();
+    let (graph, search) = c.cache.zero_graph(&c.world.map, radius_px);
+    let mut st = Steering::default();
+    if c.bb
+        .mover
+        .go_to(&m, map, graph, search, target, tick, &mut st)
+        .is_none()
+    {
         return Failure;
     }
-    let moved = match c.bb.path_goal {
-        Some(g) => {
-            (g.0 as i64 - to.0 as i64)
-                .abs()
-                .max((g.1 as i64 - to.1 as i64).abs())
-                > 3
-        }
-        None => true,
-    };
-    let stale = tick.wrapping_sub(c.bb.path_tick) >= REPLAN_TICKS;
-    if (c.bb.path.is_empty() || moved || stale) && c.cache.searches < SEARCHES_PER_TICK {
-        c.cache.searches += 1;
-        let (reach, finder) = c.cache.for_radius(&c.world.map, radius);
-        c.bb.path = finder
-            .find(&c.world.map, reach, from, to)
-            .unwrap_or_default();
-        c.bb.path_goal = Some(to);
-        c.bb.path_tick = tick;
-    }
-    // Drop points already reached (within a tile), once the ship can fly
-    // straight on to the next one: in a gap barely wider than the ship,
-    // the point in the gap must really be reached first.
-    let corner = |(x, y): (u16, u16)| (x as i64 * UNITS_PER_TILE, y as i64 * UNITS_PER_TILE);
-    while c.bb.path.len() > 1 && dist2(here, corner(c.bb.path[0])) <= tiles(1) {
-        let next = to_px(corner(c.bb.path[1]));
-        if !ship_line_clear(&c.world.map, to_px(here), next, radius) {
-            break;
-        }
-        c.bb.path.remove(0);
-    }
-    let Some(&first) = c.bb.path.first() else {
-        return Failure;
-    };
-    let (x, y) = corner(first);
-    // A point in a gap barely wider than the ship (it fits there but on
-    // neither side of it), or the point just before one: come to rest on
-    // it exactly, lined up, then go on. (Merely getting near the point
-    // before a gap would leave the ship off the gap's line, unable to see
-    // through it, and so never dropping the point.)
-    let r = c.cache.for_radius(&c.world.map, radius).0;
-    let tight =
-        crate::path::tight(r, first) || c.bb.path.get(1).is_some_and(|&n| crate::path::tight(r, n));
-    // Our own target: whatever an earlier node wished (backing away from a
-    // teammate) must not turn this into flying backward along the route.
+    // The steering stands unless a later node asks to fly elsewhere.
+    let mark = (goal.0, goal.1);
     c.bb.wish.away = false;
-    if tight {
-        c.bb.wish.arrive = Some((x, y));
-        c.bb.wish.move_to = None;
-    } else {
-        c.bb.wish.arrive = None;
-        c.bb.wish.move_to = Some((x, y));
-    }
+    c.bb.wish.arrive = None;
+    c.bb.wish.move_to = Some(mark);
+    c.bb.wish.path_steer = Some((st, mark));
     Success
 }
 

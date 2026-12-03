@@ -69,6 +69,8 @@ pub struct Blackboard {
     pub aim_err: i64,
     /// The ship was alive last tick (a respawn resets places and toggles).
     pub was_alive: bool,
+    /// zero's path following (current path, stuck counters).
+    pub mover: crate::zero::movement::Mover,
     /// Rushing a low-energy enemy (zero's `rushing`): shoot whatever our
     /// energy.
     pub rushing: bool,

@@ -922,9 +922,12 @@ Designed with the owner on 2026-11-29: spec
 - **Stage 1 = open-space dogfighting.** Next stage: base, safe-zone and
   flag behaviours (Trench Wars turf, the owner's warzone flagging), built
   together with the first map-editor tools (sectors painted on a map).
-- **Crate `bots`** (depends only on `sim`, integer maths, deterministic):
+- **Crate `bots`** (depends only on `sim`, deterministic):
   small behaviour trees (zero-style, MIT ideas), A* paths with ship
   clearance, flood-filled reachable areas, lead aiming, perception.
+  Since the zero port (2026-12-02, see "Zero bot port" below) the bots
+  may use floating point, as zero does: it only decides which keys a bot
+  presses. Physics stays in `sim`, integer and untouched.
 - **Bots press the same keys as a player** (`sim::Input`); physics is
   untouched. The only world changes outside `Input` are arena management:
   `add_player`, `change_ship`, `remove_player` (new: a "left" slot keeps its
@@ -1292,11 +1295,47 @@ After plushmonkey's zero `zones/trenchwars` (MIT), on this crate's trees:
   included, goes off close enough to do 1000 damage. The flight is
   `sim::weapon::project_bomb`, the game's own bomb code, so the prediction
   is exact.
-- Narrow gaps: the map's 2-tile gaps are barely wider than a ship, so a
-  route keeps every point in such a gap and the ship comes to rest on each
-  (velocity-matching "arrive" steering) before going on. All bots path
-  this way.
+- Narrow gaps: since the zero port's part 1 all bots fly with zero's own
+  movement (see "Zero bot port"), which threads the 2-tile gaps itself.
 - Not built from zero yet: the Terrier's X-radar toggling, entrance rush
   and stuck-warp; the Javelin's aim wiggle.
 - Measured: 16 basing bots ~0.19 ms per tick (budget 2 ms); a full turf
   round in the tests is won in about 3.5 minutes of game time.
+
+## Zero bot port (started 2026-12-02, `bots/src/zero/`)
+
+Owner (2026-12-02): the bots must behave exactly as plushmonkey's zero bots
+did on a Continuum server. Approved plan: stop approximating zero and
+translate it file by file (`docs/HANDOFF-zero-bot-port.md`), from
+https://github.com/plushmonkey/zero at commit `b3858f8` (MIT; notice in
+`THIRD_PARTY_NOTICES.md`; each translated file names its zero source).
+
+- **Floats allowed in `bots`** for the port (zero uses `float`); zero's
+  maths is copied so it behaves the same, including its pi of 3.14159.
+  `bots` still depends only on `sim`.
+- **Part 1, flying (done):** every bot moves with zero's movement stack:
+  `Map.cpp` fit/cast rules (`zero/map.rs`), `RegionRegistry`
+  (`zero/regions.rs`), `NodeProcessor` + `Pathfinder` + `Path`
+  (`zero/path.rs`: 4-way A*, tiles near walls dearer, (5 - d)^2 within 5
+  tiles, 300 to enter a safe zone, doors and bricks checked as they are
+  now), `Steering` + `Actuator` (`zero/steering.rs`) and `GoToNode` /
+  `FollowPathNode` with zero's wall-bounce "stuck" recovery
+  (`zero/movement.rs`). The actuator's forward/backward/left/right drive
+  `sim::Input`; fire, items and afterburner still come from our trees.
+  - Shared, not per bot: zero builds a 1024 x 1024 graph per bot; here
+    one graph per ship radius serves every bot (built once, ~0.4 s on the
+    Trench Wars map), with one shared search buffer. Same paths.
+  - "Solid" means what stops a ship in `sim` (doors as they are, bricks
+    of other teams); zero's events (doors toggled, bricks, warps, attach,
+    ship change) are noticed by comparing with the last tick. A jump of
+    over 4 tiles in a tick counts as zero's teleport event.
+  - Results (lone bot to the flag room, Trench Wars map): wall bounces per
+    trip 0-3 (were 5-11), time nearly still ~0.1 s (was up to 1.6 s),
+    every ship faster (Terrier 16 s, was 23 s). 16 bots: ~0.3 ms per tick.
+  - Until part 2 our trees' wishes are turned into zero steering calls:
+    a path is `GoToNode`, a point is `SeekNode`, "away" seeks the mirror
+    point, `arrive` is `ArriveNode(1.25)`, a facing is `FaceNode`.
+- **Part 2, thinking (next):** zero's behaviour-tree framework and nodes,
+  `HeuristicEnergyTracker`, then `zones/trenchwars/*` in full (Spider,
+  Shark, Terrier, Javelin, BasingBehavior). Ask the owner before moving SVS
+  bots to zero's SVS behaviours.

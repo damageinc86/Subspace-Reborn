@@ -380,3 +380,44 @@ fn backing_off_a_teammate_does_not_reverse_the_route() {
     assert_ne!(bots::nodes::go_to_flag_room(&mut c), Status::Failure);
     assert!(!c.bb.wish.away, "flies the route forward");
 }
+
+/// Diagnostics: seconds each lone ship takes to reach the flag room, wall
+/// bounces and ticks spent nearly still on the way.
+/// `cargo test --release -p bots --test basing flight_report -- --ignored --nocapture`
+#[test]
+#[ignore = "report: run with --release -- --ignored --nocapture"]
+fn flight_report() {
+    let room = bots::sector::flag_room(&TileMap::from_lvl(TRENCH_LVL).unwrap()).unwrap();
+    for kind in [
+        ShipKind::Spider,
+        ShipKind::Shark,
+        ShipKind::Terrier,
+        ShipKind::Javelin,
+    ] {
+        for team in [0u16, 1] {
+            let mut w = trench();
+            let bot = w.add_player(kind, team);
+            let (mut bounces, mut still, mut ticks) = (0, 0, 0);
+            let reached = run(
+                &mut w,
+                bot,
+                bots::tree::leaf(bots::nodes::go_to_flag_room),
+                12_000,
+                |w, _| {
+                    let s = &w.players[bot as usize].ship;
+                    ticks += 1;
+                    bounces += s.bounced as u32;
+                    // Under 1 tile per second.
+                    still += (s.vx.abs().max(s.vy.abs()) < 160) as u32;
+                    room.contains(s.x / UNITS_PER_TILE, s.y / UNITS_PER_TILE)
+                },
+            );
+            println!(
+                "{kind:?} team {team}: {} in {:.1} s, {bounces} bounces, {:.1} s nearly still",
+                if reached { "reached" } else { "NOT reached" },
+                ticks as f32 / 100.0,
+                still as f32 / 100.0
+            );
+        }
+    }
+}

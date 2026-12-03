@@ -24,7 +24,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 zero (https://github.com/plushmonkey/zero, same author and licence) is
 followed for the bots: the SVS and Trench Wars behaviour trees
 (`crates/bots`), the flag-room finder (`crates/bots/src/sector.rs`) and the
-Javelin's bomb prediction.
+Javelin's bomb prediction. `crates/bots/src/zero/` is a translation of
+zero's code (commit b3858f8) under the MIT licence above; each file there
+names the zero file it comes from.
 
 ## zubspace by Peter Kieltyka and contributors — MIT licence
 

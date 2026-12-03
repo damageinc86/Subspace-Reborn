@@ -779,3 +779,30 @@ like zero's (they stick on walls and idle). Approved: translate zero's
 movement stack and behaviour trees file by file, in a new chat — see
 `docs/HANDOFF-zero-bot-port.md`. Also done: F2 roster back to
 Continuum's views, Team Sort first (unreleased).
+
+## 2026-12-02 — Zero bot port, part 1: flying
+
+Done (from `docs/HANDOFF-zero-bot-port.md`, plan step 1):
+- `crates/bots/src/zero/`: zero's movement translated file by file (map
+  fit/cast rules, region registry, node processor, A* pathfinder and path,
+  steering, actuator, GoTo/FollowPath with stuck recovery). Details and
+  decisions in DESIGN "Zero bot port".
+- Every bot now flies with it: `nodes::path_to` is zero's `GoToNode`, and
+  `steer::steer` turns wishes into zero steering and presses keys with
+  zero's actuator. 38 new unit tests from hand-worked zero cases.
+- Checks: all workspace tests pass (lone bot of every ship from both
+  starts reaches the flag room; 16-bot lineup reaches it; full turf round
+  won); 16 bots ~0.32 ms per tick (release); `flight_report` test
+  (ignored, prints per-ship trip time, bounces, idle time) shows 0-3
+  bounces per trip (were 5-11).
+- Version 0.0.28.
+
+Next:
+- Part 2: zero's behaviour-tree framework, nodes and
+  `HeuristicEnergyTracker`, then the Trench Wars trees in full.
+- Leftovers to remove in part 2: our old A* (`path.rs`, still used by
+  two tests and `MapCache::for_radius`) and `reach.rs` once behaviours
+  stop using it.
+- Ask the owner: SVS bots to zero's SVS behaviours too?
+- Graph build is ~0.4 s once per ship radius (first bot of that size);
+  could be spread or threaded if it shows as a hitch.

@@ -1,8 +1,8 @@
 //! Turning a bot's wishes ("face there", "go there", "fire") into the
 //! keys a player would press.
 
-use crate::maths::{direction_to, turn_steps};
-use sim::settings::ShipSettings;
+use crate::zero::math::{v2, Vector2f};
+use crate::zero::steering::{actuate, to_tiles, Me, Steering};
 use sim::ship::{Input, Ship};
 
 /// One-shot keys and toggles a bot wants pressed this tick.
@@ -17,7 +17,7 @@ pub struct Press {
 }
 
 /// What a bot's tree wants this tick. The default does nothing.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Wish {
     /// Facing to turn to (rotation units).
     pub face: Option<i64>,
@@ -34,83 +34,52 @@ pub struct Wish {
     pub attach: Option<u16>,
     /// Lay a mine (the mine key).
     pub lay_mine: bool,
-    /// Come to rest on this point (position units): steer by the
-    /// difference between the velocity we want and the one we have, so the
-    /// ship can line up in a gap barely wider than itself. Overrides
-    /// `move_to` and `face`.
+    /// Come to rest on this point (position units), as zero's
+    /// `ArriveNode`. Overrides `move_to` and `face`.
     pub arrive: Option<(i64, i64)>,
+    /// The steering zero's path following worked out, and the `move_to`
+    /// it was made for (`crate::nodes::path_to`); used while `move_to`
+    /// still holds that point.
+    pub path_steer: Option<(Steering, (i64, i64))>,
 }
 
-/// Ticks `arrive` takes to close the distance (the wanted speed is the
-/// distance over this), and the fastest it wants to go (units per tick).
-const ARRIVE_TICKS: i64 = 40;
-const ARRIVE_TOP_SPEED: i64 = 1_200;
-/// Velocity differences below this (units per tick) need no thrust.
-const ARRIVE_SLACK: i64 = 40;
+/// How far a basing node's `arrive` slows down (zero's
+/// `ArriveNode(.., 1.25f)` in its Trench Wars trees).
+pub const ARRIVE_DECELERATION: f32 = 1.25;
 
-/// Turn and thrust to bring our velocity to the one that takes us to rest
-/// on `p`: face the difference (or its opposite, whichever is nearer, and
-/// thrust backward then), thrusting only when lined up within 36 degrees.
-fn arrive(ship: &Ship, p: (i64, i64), input: &mut Input) {
-    let (ex, ey) = (p.0 - ship.x, p.1 - ship.y);
-    let clamp = |v: i64| v.clamp(-ARRIVE_TOP_SPEED, ARRIVE_TOP_SPEED);
-    let (wx, wy) = (clamp(ex / ARRIVE_TICKS), clamp(ey / ARRIVE_TICKS));
-    let (dx, dy) = (wx - ship.vx, wy - ship.vy);
-    if dx.abs().max(dy.abs()) < ARRIVE_SLACK {
-        return;
-    }
-    let ahead = direction_to(dx, dy);
-    let behind = (ahead + 20_000).rem_euclid(40_000);
-    let (face, backward) = if turn_steps(ship.rotation, ahead).abs() <= 10_000 {
-        (ahead, false)
-    } else {
-        (behind, true)
-    };
-    let d = turn_steps(ship.rotation, face);
-    let half = (ship.rotation_rate as i64 / 2).max(1);
-    input.right = d > half;
-    input.left = d < -half;
-    if d.abs() <= 4_000 {
-        input.forward = !backward;
-        input.backward = backward;
-    }
-}
-
-/// The keys that carry out `wish` for this ship this tick.
-pub fn steer(ship: &Ship, settings: &ShipSettings, wish: &Wish) -> Input {
+/// The keys that carry out `wish` for this ship this tick. Movement goes
+/// through zero's steering and actuator (`crate::zero::steering`): the
+/// wished point or path gives a force, a wished facing a rotation, and the
+/// actuator picks forward/backward/left/right from them. `me` is our ship
+/// in zero's units (`None`: no movement keys).
+pub fn steer(ship: &Ship, me: Option<&Me>, wish: &Wish) -> Input {
     let mut input = Input::NONE;
-    if let Some(p) = wish.arrive {
-        arrive(ship, p, &mut input);
-    }
-    let toward = wish
-        .move_to
-        .filter(|_| wish.arrive.is_none())
-        .map(|(x, y)| (x - ship.x, y - ship.y));
-    let face = wish
-        .face
-        .filter(|_| wish.arrive.is_none())
-        .or_else(|| toward.map(|(dx, dy)| direction_to(dx, dy)));
-    if let Some(face) = face {
-        // Turn unless within half a tick's turn (stops shaking back and forth).
-        let half = (ship.rotation_rate as i64 / 2).max(1);
-        let d = turn_steps(ship.rotation, face);
-        input.right = d > half;
-        input.left = d < -half;
-    }
-    if let Some((dx, dy)) = toward {
-        let radius = settings.radius_pixels().max(1) * sim::UNITS_PER_PIXEL;
-        let far =
-            (dx as i128 * dx as i128 + dy as i128 * dy as i128) > (radius as i128 * radius as i128);
-        if wish.away {
-            input.backward = true;
-        } else if far {
-            let off = turn_steps(ship.rotation, direction_to(dx, dy)).abs();
-            if off <= 10_000 {
-                input.forward = true;
-            } else {
-                input.backward = true;
+    if let Some(me) = me {
+        let mut st = Steering::default();
+        if let Some(at) = wish.arrive {
+            st.arrive(me, to_tiles(at.0, at.1), ARRIVE_DECELERATION, 0.0);
+        } else if let Some(t) = wish.move_to {
+            match wish.path_steer {
+                // A path being followed, not overridden since.
+                Some((path, mark)) if mark == t && !wish.away => st = path,
+                _ => {
+                    let target = to_tiles(t.0, t.1);
+                    if wish.away {
+                        // Away from the point: seek its mirror image.
+                        let mirror = me.position + (me.position - target);
+                        st.seek(me, mirror);
+                    } else {
+                        st.seek(me, target);
+                    }
+                }
             }
         }
+        if wish.arrive.is_none() {
+            if let Some(face) = wish.face {
+                st.face(me, me.position + facing_vector(face));
+            }
+        }
+        actuate(me, &st, &mut input);
     }
     // Afterburner only with energy to spare (a quarter or more), so a bot
     // never drains itself to nothing by burning.
@@ -130,36 +99,53 @@ pub fn steer(ship: &Ship, settings: &ShipSettings, wish: &Wish) -> Input {
     input
 }
 
+/// A facing in rotation units (0 = up, a quarter turn = right) as a unit
+/// vector in zero's axes (y down).
+pub fn facing_vector(face: i64) -> Vector2f {
+    let a = face as f32 / sim::ROTATION_FULL_TURN as f32 * std::f32::consts::TAU;
+    v2(a.sin(), -a.cos())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sim::map::TileMap;
     use sim::settings::{ShipKind, ShipSettings};
     use sim::ship::Ship;
+    use sim::world::World;
     use sim::UNITS_PER_PIXEL;
 
-    fn ship(rotation: i64) -> (Ship, ShipSettings) {
-        let s = ShipSettings::svs(ShipKind::Warbird);
-        let mut sh = Ship::spawn(&s, 8000, 8000);
-        sh.rotation = rotation;
-        (sh, s)
+    /// A Warbird at (8000, 8000) px facing `rotation`, still.
+    fn world(rotation: i64) -> World {
+        let mut w = World::new(TileMap::empty());
+        w.add_player(ShipKind::Warbird, 0);
+        w.step(&[Input::NONE]);
+        let s = &mut w.players[0].ship;
+        s.x = 8000 * UNITS_PER_PIXEL;
+        s.y = 8000 * UNITS_PER_PIXEL;
+        s.vx = 0;
+        s.vy = 0;
+        s.rotation = rotation;
+        w
+    }
+
+    fn keys(w: &World, wish: &Wish) -> Input {
+        let me = Me::read(w, 0).unwrap();
+        steer(&w.players[0].ship, Some(&me), wish)
     }
 
     #[test]
     fn steer_turns_shortest_way() {
-        let (sh, s) = ship(39_000);
-        let i = steer(
-            &sh,
-            &s,
+        let i = keys(
+            &world(39_000),
             &Wish {
                 face: Some(1_000),
                 ..Default::default()
             },
         );
         assert!(i.right && !i.left);
-        let (sh, s) = ship(1_000);
-        let i = steer(
-            &sh,
-            &s,
+        let i = keys(
+            &world(1_000),
             &Wish {
                 face: Some(39_000),
                 ..Default::default()
@@ -167,12 +153,10 @@ mod tests {
         );
         assert!(i.left && !i.right);
         // Already facing it: no turn.
-        let (sh, s) = ship(10_000);
-        let i = steer(
-            &sh,
-            &s,
+        let i = keys(
+            &world(10_000),
             &Wish {
-                face: Some(10_050),
+                face: Some(10_000),
                 ..Default::default()
             },
         );
@@ -181,25 +165,22 @@ mod tests {
 
     #[test]
     fn steer_thrusts_toward_point_ahead() {
-        let (sh, s) = ship(10_000); // facing right
-        let ahead = (sh.x + 300 * UNITS_PER_PIXEL, sh.y);
-        let i = steer(
-            &sh,
-            &s,
+        let w = world(10_000); // facing right
+        let s = &w.players[0].ship;
+        let ahead = (s.x + 300 * UNITS_PER_PIXEL, s.y);
+        let i = keys(
+            &w,
             &Wish {
                 move_to: Some(ahead),
-                face: Some(10_000),
                 ..Default::default()
             },
         );
         assert!(i.forward && !i.backward);
-        let behind = (sh.x - 300 * UNITS_PER_PIXEL, sh.y);
-        let i = steer(
-            &sh,
-            &s,
+        let behind = (s.x - 300 * UNITS_PER_PIXEL, s.y);
+        let i = keys(
+            &w,
             &Wish {
                 move_to: Some(behind),
-                face: Some(10_000),
                 ..Default::default()
             },
         );
@@ -208,15 +189,14 @@ mod tests {
 
     #[test]
     fn backs_off_when_away() {
-        let (sh, s) = ship(10_000);
-        let ahead = (sh.x + 300 * UNITS_PER_PIXEL, sh.y);
-        let i = steer(
-            &sh,
-            &s,
+        let w = world(10_000);
+        let s = &w.players[0].ship;
+        let ahead = (s.x + 300 * UNITS_PER_PIXEL, s.y);
+        let i = keys(
+            &w,
             &Wish {
                 move_to: Some(ahead),
                 away: true,
-                face: Some(10_000),
                 ..Default::default()
             },
         );
@@ -225,21 +205,24 @@ mod tests {
 
     #[test]
     fn steer_no_afterburner_when_low_energy() {
-        let (mut sh, s) = ship(10_000);
-        let ahead = (sh.x + 300 * UNITS_PER_PIXEL, sh.y);
-        let w = Wish {
+        let mut w = world(10_000);
+        let s = &w.players[0].ship;
+        let ahead = (s.x + 300 * UNITS_PER_PIXEL, s.y);
+        let wish = Wish {
             move_to: Some(ahead),
             afterburner: true,
             ..Default::default()
         };
-        assert!(steer(&sh, &s, &w).afterburner);
-        sh.energy = sh.max_energy / 5;
-        assert!(!steer(&sh, &s, &w).afterburner);
+        assert!(keys(&w, &wish).afterburner);
+        let s = &mut w.players[0].ship;
+        s.energy = s.max_energy / 5;
+        assert!(!keys(&w, &wish).afterburner);
     }
 
     #[test]
     fn copies_fire_and_press() {
-        let (sh, s) = ship(0);
+        let s = ShipSettings::svs(ShipKind::Warbird);
+        let sh = Ship::spawn(&s, 8000, 8000);
         let w = Wish {
             fire_bullet: true,
             fire_bomb: true,
@@ -250,7 +233,15 @@ mod tests {
             },
             ..Default::default()
         };
-        let i = steer(&sh, &s, &w);
+        let i = steer(&sh, None, &w);
         assert!(i.bullet && i.bomb && i.repel && i.warp && !i.burst);
+    }
+
+    #[test]
+    fn facings_point_the_game_way() {
+        let up = facing_vector(0);
+        assert!(up.x.abs() < 1e-6 && (up.y + 1.0).abs() < 1e-6);
+        let right = facing_vector(10_000);
+        assert!((right.x - 1.0).abs() < 1e-6 && right.y.abs() < 1e-6);
     }
 }
