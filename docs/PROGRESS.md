@@ -894,3 +894,9 @@ Next session (owner, 2026-12-03):
   choosable when deploying bots (lineup / bot editor), next to the
   zero basing ones. The lineup's older "Duelist" and "Turret" are our
   own approximations, not zero's.
+
+Owner, later (2026-12-03): wants dedicated Zone Admin menu entries
+"Zero bot solo" (each bot's ship and frequency, then deploy) and "Zero bot
+turret" (a whole turret team: ship types, one frequency, deploy all at
+once), and mouse clicks on every Zone Admin menu entry. Next session
+starts fresh from `docs/HANDOFF-zero-bot-menus.md`.
