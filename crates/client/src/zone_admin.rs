@@ -1207,9 +1207,9 @@ impl ZoneAdmin {
             return Some((row, hit));
         }
         if let Row::Spawn(_) = row {
-            for c in 0..3 {
-                let end = SPAWN_X.get(c + 1).copied().unwrap_or(SPAWN_X[2] + 64.0);
-                if (SPAWN_X[c]..end).contains(&x) {
+            for (c, &start) in SPAWN_X.iter().enumerate() {
+                let end = SPAWN_X.get(c + 1).copied().unwrap_or(start + 64.0);
+                if (start..end).contains(&x) {
                     return Some((row, Hit::Column(c)));
                 }
             }
@@ -1393,11 +1393,11 @@ impl ZoneAdmin {
                         }
                     } else if let Row::Spawn(t) = row {
                         text(&format!("Team {t}"), X, ly, colour(on));
-                        for c in 0..3 {
+                        for (c, &sx) in SPAWN_X.iter().enumerate() {
                             let lit = on && self.column == c;
                             text(
                                 &self.spawn_value(t, c).to_string(),
-                                SPAWN_X[c],
+                                sx,
                                 ly,
                                 if lit {
                                     TextColour::Yellow
