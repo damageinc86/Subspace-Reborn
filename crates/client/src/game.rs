@@ -610,7 +610,7 @@ mod tests {
         g.view_player(Some(other));
         {
             let s = &mut g.world.players[other as usize].ship;
-            s.energy = 1234_000;
+            s.energy = 1_234_000;
             s.bursts = 2;
             s.repels = 3;
             s.portals = 1;
