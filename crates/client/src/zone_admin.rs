@@ -860,12 +860,19 @@ impl ZoneAdmin {
                     State::Waiting if b.held => (b.spec.freq.text(), "recalled"),
                     State::Waiting => (b.spec.freq.text(), "waiting"),
                 };
+                let shown = b.spec.behaviour.shown_name(b.spec.ship);
+                let behaviour = match b.spec.behaviour.basing_ship() {
+                    // Which style a borrowed "Basing" flies.
+                    Some(own) if shown == "Basing" => {
+                        format!("basing ({}'s style)", own.section_name())
+                    }
+                    _ => shown.to_lowercase(),
+                };
                 format!(
-                    "{}: {}, freq {freq}, {} {}, {state}.",
+                    "{}: {}, freq {freq}, {} {behaviour}, {state}.",
                     b.spec.name,
                     b.spec.ship.section_name(),
                     b.spec.skill.name().to_lowercase(),
-                    b.spec.behaviour.name().to_lowercase()
                 )
             }
             Row::Set => self.chosen_set(library).map_or(
@@ -1290,7 +1297,9 @@ impl ZoneAdmin {
                                 Field::Ship => b.spec.ship.section_name().to_string(),
                                 Field::Freq => freq.clone(),
                                 Field::Skill => b.spec.skill.name().to_string(),
-                                Field::Behaviour => b.spec.behaviour.name().to_string(),
+                                Field::Behaviour => {
+                                    b.spec.behaviour.shown_name(b.spec.ship).to_string()
+                                }
                             };
                             let c = if on && k == self.column {
                                 TextColour::Yellow
@@ -1516,6 +1525,25 @@ mod tests {
             z.handle(AdminKey::Right, &mut l, &lib);
             assert!(l.bots[b].spec.behaviour.is_zero_basing());
         }
+    }
+
+    #[test]
+    fn a_borrowed_basing_style_reads_basing() {
+        let (mut z, mut l, lib) = on_page(Page::Basing);
+        load_into(&mut l, &lib[3], Page::Basing, true);
+        let b = page_bots(&l, Page::Basing)[0]; // a Spider
+        admin_on(Row::Bot(b), &mut z, &l);
+        // Spider -> Leviathan -> Terrier -> Weasel.
+        for _ in 0..3 {
+            z.handle(AdminKey::Right, &mut l, &lib);
+        }
+        assert_eq!(l.bots[b].spec.ship, ShipKind::Weasel);
+        assert_eq!(l.bots[b].spec.behaviour, Behaviour::BaseSpider);
+        assert!(
+            z.help_line(&l, &lib).contains("basing (Spider's style)"),
+            "{}",
+            z.help_line(&l, &lib)
+        );
     }
 
     #[test]

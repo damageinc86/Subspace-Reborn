@@ -539,7 +539,7 @@ impl BotEditor {
                     b.ship.section_name().to_string(),
                     b.freq.text(),
                     b.skill.name().to_string(),
-                    b.behaviour.name().to_string(),
+                    b.behaviour.shown_name(b.ship).to_string(),
                 ];
                 for (c, f) in fields.iter().enumerate() {
                     let colour = if is_sel && c == self.column {

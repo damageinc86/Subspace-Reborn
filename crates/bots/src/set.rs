@@ -363,6 +363,20 @@ mod tests {
         b.set_ship(ShipKind::Warbird);
         b.set_behaviour(Behaviour::BaseSpider);
         assert_eq!(b.ship, ShipKind::Warbird, "already flies the Spider tree");
+        // A borrowed style shows as plain "Basing".
+        assert_eq!(
+            b.behaviour.shown_name(b.ship),
+            "Basing",
+            "a Warbird on the Spider's"
+        );
+        b.set_ship(ShipKind::Spider);
+        assert_eq!(b.behaviour.shown_name(b.ship), "Base Spider");
+        b.set_ship(ShipKind::Leviathan);
+        assert_eq!(b.behaviour.shown_name(b.ship), "Basing");
+        assert_eq!(
+            Behaviour::PubFighter.shown_name(ShipKind::Weasel),
+            "Pub fighter"
+        );
         // Our own behaviours aren't tied to a ship.
         b.set_behaviour(Behaviour::PubFighter);
         b.set_ship(ShipKind::Shark);

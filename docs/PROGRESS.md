@@ -977,5 +977,10 @@ Next:
 - Free-roaming spectator camera done (arrow keys; owner confirmed).
 - Owner's standing rule (now in CLAUDE.md): raise any Continuum feature
   our build lacks in his set wording, then wait.
-- Asked the owner: Continuum's spectator lines for the watched player
-  (energy, items: nullspace `SpectateView::Render`).
+
+## 2026-12-03 — Spectator lines, basing ship link (v0.0.36)
+
+Done (DESIGN "Spectator lines, basing ship link").
+
+Next:
+- Owner to try 0.0.36.

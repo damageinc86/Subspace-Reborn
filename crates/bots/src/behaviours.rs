@@ -116,6 +116,17 @@ impl Behaviour {
         }
     }
 
+    /// The name shown for this behaviour on `ship`: a zero basing bot in
+    /// a ship with no basing style of its own (it borrows the Spider's or
+    /// the Javelin's) shows plain "Basing" (owner, 2026-12-03); files keep
+    /// [`Behaviour::name`].
+    pub fn shown_name(self, ship: ShipKind) -> &'static str {
+        match self.basing_ship() {
+            Some(own) if own != ship => "Basing",
+            _ => self.name(),
+        }
+    }
+
     /// A zero basing behaviour's own ship.
     pub fn basing_ship(self) -> Option<ShipKind> {
         match self {

@@ -274,7 +274,7 @@ pub fn apply(cmd: &BotCommand, lineup: &mut Lineup, library: &[BotSet]) -> (Vec<
                         b.spec.name,
                         b.spec.ship.section_name(),
                         b.spec.skill.name(),
-                        b.spec.behaviour.name()
+                        b.spec.behaviour.shown_name(b.spec.ship)
                     )
                 })
                 .collect();

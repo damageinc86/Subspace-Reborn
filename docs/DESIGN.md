@@ -1440,6 +1440,27 @@ Spec: `docs/superpowers/specs/2026-12-03-zero-bot-menus-design.md`.
   drawing share one layout (`ZoneAdmin::lines`). Developer option
   `SSR_ADMIN_PAGE=bots|solo|turret` (screenshots).
 
+## Spectator lines, basing ship link (owner, 2026-12-03; v0.0.36)
+
+- **Spectating someone shows Continuum's lines about them** (owner;
+  wording as nullspace `SpectateView::Render`): `Engy:` and
+  `S2CLatency:` (0 ms for local bots), `Brst: Repl: Prtl:`, `Decy:
+  Thor:`, `Wall: Rckt:`, "Super!" / "Shields" when they have them, a
+  flagger's `Timer:` in seconds (`Game::watched_info`). From the
+  screen's middle, starting below the top-centre pictures (y 72; Claude's
+  call: nullspace starts at the top, where our timer is).
+- **A zero basing bot's ship and behaviour follow each other** (owner):
+  changing the ship picks zero's basing style for it, choosing Base
+  Spider/Shark/Terrier/Javelin brings that ship unless the ship already
+  flies that style (`BotSpec::set_ship`, `set_behaviour`; both the Zone
+  Admin and the Workshop). zero's styles by ship (`BasingBehavior::
+  CreateTree`): Warbird, Spider, Weasel, Lancaster, Nightwasp -> Spider;
+  Javelin, Leviathan -> Javelin; Terrier; Shark.
+- **A borrowed style reads plain "Basing"** (owner): a ship without its
+  own basing style shows "Basing" in the Behaviour column (and `?bot
+  list`); the help line says whose style ("basing (Spider's style)").
+  Files keep the real name (`Behaviour::shown_name`).
+
 ## Taller Settings, buttons at the bottom, Tab to view (owner, 2026-12-03; v0.0.35)
 
 - **Settings is six lines (84 px, about a quarter) taller** (442;
