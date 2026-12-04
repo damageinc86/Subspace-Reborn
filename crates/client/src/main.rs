@@ -988,6 +988,15 @@ async fn main() {
             statbox.draw(&roster(&game), &menu.font, &menu.tick);
         }
         details.draw(&game, &menu.font);
+        // Dead: the red countdown to coming back, in the middle.
+        if let Some(t) = game.respawn_countdown() {
+            menu.font.draw(
+                &t,
+                (view::ui_w() / 2.0 - t.len() as f32 * ui::BitmapFont::W / 2.0).floor(),
+                (view::ui_h() / 2.0 - ui::BitmapFont::H / 2.0).floor(),
+                ui::TextColour::Crimson,
+            );
+        }
         // Spectating someone: their energy and items, from the screen's
         // middle (as nullspace), below the top-centre pictures.
         if let Some(lines) = game.watched_info() {

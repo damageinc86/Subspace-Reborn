@@ -396,6 +396,15 @@ impl Game {
         Some(v)
     }
 
+    /// After our death, once the explosion has played: the seconds until
+    /// we come back, as Continuum's red countdown in the middle of the
+    /// screen (nullspace `PlayerManager::Render`: "%.1f", dark red).
+    pub fn respawn_countdown(&self) -> Option<String> {
+        let p = self.player();
+        (!p.spectating && !p.left && p.is_dead() && p.explosion_ticks == 0)
+            .then(|| format!("{:.1}", p.enter_delay as f32 / 100.0))
+    }
+
     /// Whether we are watching instead of playing.
     pub fn spectating(&self) -> bool {
         self.player().spectating
@@ -814,6 +823,28 @@ mod tests {
         }
         assert!(touched);
         assert!(!g.bounce_sound);
+    }
+
+    #[test]
+    fn a_red_countdown_after_the_explosion() {
+        let mut g = svs_game();
+        assert_eq!(g.respawn_countdown(), None, "alive");
+        let arena = g.world.arena;
+        g.player_mut().kill(&arena);
+        assert_eq!(g.respawn_countdown(), None, "exploding");
+        for _ in 0..72 {
+            g.run_tick(Input::default());
+        }
+        // svs EnterDelay 200: two seconds left.
+        assert_eq!(g.respawn_countdown().as_deref(), Some("2.0"));
+        for _ in 0..56 {
+            g.run_tick(Input::default());
+        }
+        assert_eq!(g.respawn_countdown().as_deref(), Some("1.4"));
+        while g.player().is_dead() {
+            g.run_tick(Input::default());
+        }
+        assert_eq!(g.respawn_countdown(), None, "back in");
     }
 
     #[test]
