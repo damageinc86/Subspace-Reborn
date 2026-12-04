@@ -257,6 +257,10 @@ pub struct ZoneAdmin {
     /// Digits are being typed into a frequency (the first one typed
     /// replaces the number; later ones add to it).
     typing: bool,
+    /// The chosen row as a row (not a place): a bot keeps the choice when
+    /// it moves to another frequency's group (owner, 2026-12-03: an
+    /// in-play bot regroups a moment later, when it changes frequency).
+    chosen: Option<Row>,
 }
 
 /// The frequency a bot is listed under: the one it plays on, else the
@@ -446,6 +450,7 @@ impl ZoneAdmin {
         self.wheeled = false;
         self.last_bot = None;
         self.typing = false;
+        self.chosen = None;
     }
 
     /// The turret team's frequency: its first bot's, else the one chosen,
@@ -488,6 +493,9 @@ impl ZoneAdmin {
         lineup: &mut Lineup,
         library: &[BotSet],
     ) -> AdminResult {
+        let wheeled = self.wheeled;
+        self.settle(lineup);
+        self.wheeled = wheeled;
         let count = rows(lineup, self.page).len();
         self.row = self.row.min(count.saturating_sub(1));
         self.status = None;
@@ -507,6 +515,7 @@ impl ZoneAdmin {
                     (self.row + 1).min(count.saturating_sub(1))
                 };
                 self.column = 0;
+                self.chosen = rows(lineup, self.page).get(self.row).copied();
                 return AdminResult::None;
             }
             _ => {}
@@ -539,6 +548,7 @@ impl ZoneAdmin {
                 self.row = r;
             }
             self.row = self.row.min(now.len().saturating_sub(1));
+            self.chosen = now.get(self.row).copied();
         }
         result
     }
@@ -932,7 +942,12 @@ impl ZoneAdmin {
     /// the wheel moved the list).
     fn settle(&mut self, lineup: &Lineup) {
         let rows = rows(lineup, self.page);
+        // Back onto the chosen row if it moved (a bot regrouped).
+        if let Some(r) = self.chosen.and_then(|c| rows.iter().position(|x| *x == c)) {
+            self.row = r;
+        }
         self.row = self.row.min(rows.len().saturating_sub(1));
+        self.chosen = rows.get(self.row).copied();
         let list = bot_list(lineup, self.page);
         if !self.wheeled {
             if let Some(&Row::Bot(i)) = rows.get(self.row) {
@@ -1140,6 +1155,7 @@ impl ZoneAdmin {
         };
         let same_row = self.row == r;
         self.row = r;
+        self.chosen = Some(row);
         self.wheeled = false;
         self.typing = false;
         if !same_row {
@@ -1345,6 +1361,7 @@ mod tests {
             .iter()
             .position(|r| *r == row)
             .expect("row exists");
+        z.chosen = Some(row);
         z.column = 0;
     }
 
@@ -1525,6 +1542,25 @@ mod tests {
             z.handle(AdminKey::Right, &mut l, &lib);
             assert!(l.bots[b].spec.behaviour.is_zero_basing());
         }
+    }
+
+    #[test]
+    fn the_choice_follows_a_bot_that_regroups_later() {
+        let (mut z, mut l, lib) = loaded();
+        // Raptor (lineup 0) plays on freq 1.
+        l.entered(0, 7, 1, 10);
+        admin_on(Row::Bot(0), &mut z, &l);
+        z.handle(AdminKey::Enter, &mut l, &lib); // Freq column
+        z.handle(AdminKey::Right, &mut l, &lib); // asks for freq 2
+        z.settle(&l);
+        assert_eq!(z.current(&l), Some(Row::Bot(0)));
+        // A moment later it plays on 2: it regroups, the choice follows.
+        l.entered(0, 7, 2, 20);
+        z.settle(&l);
+        assert_eq!(z.current(&l), Some(Row::Bot(0)), "still Raptor");
+        assert_eq!(z.column, 1, "still on Freq");
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(3), "keeps editing Raptor");
     }
 
     #[test]
