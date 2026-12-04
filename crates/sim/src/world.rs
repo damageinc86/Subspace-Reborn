@@ -383,18 +383,69 @@ impl World {
     /// Start or stop watching (Continuum's Spectate key). Watching drops
     /// flags, weapons and turret links like a ship change; stopping enters
     /// play again in the same ship next tick.
+    ///
+    /// As ASSS (`freqman.c`): a spectator is moved to the arena's
+    /// spectator frequency (`Team:SpectatorFrequency`); leaving it, a
+    /// player is put on [`World::entry_frequency`].
     pub fn spectate(&mut self, id: u16, on: bool) {
         let i = id as usize;
         if on && !self.players[i].spectating {
             self.drop_flags(i, false);
             self.weapons.clear_owner(id);
             self.unlink(id);
+            let spec = self.arena.spectator_frequency;
             let p = &mut self.players[i];
             p.in_game = false;
             p.enter_delay = 0;
             p.explosion_ticks = 0;
+            p.frequency = spec;
+        } else if !on
+            && self.players[i].spectating
+            && self.players[i].frequency == self.arena.spectator_frequency
+        {
+            self.players[i].frequency = self.entry_frequency(id);
         }
         self.players[i].spectating = on;
+    }
+
+    /// The team a player leaving spectator mode goes on (ASSS
+    /// `find_entry_freq`): of the first `Team:DesiredTeams` teams, the
+    /// first empty one, else the one with fewest players that isn't full
+    /// (`Team:MaxPerTeam`); failing those, the first team from there on
+    /// that is empty or not full.
+    pub fn entry_frequency(&self, id: u16) -> u16 {
+        let count = |f: u16| {
+            self.players
+                .iter()
+                .filter(|p| p.id != id && !p.left && !p.spectating && p.frequency == f)
+                .count()
+        };
+        let max = self.arena.flags.max_per_team;
+        let fits = |n: usize| max <= 0 || n < max as usize;
+        let spec = self.arena.spectator_frequency;
+        let mut best: Option<(u16, usize)> = None;
+        for f in 0..self.arena.desired_teams.min(10000) {
+            if f == spec {
+                continue;
+            }
+            let n = count(f);
+            if n == 0 {
+                return f;
+            }
+            if fits(n) && best.is_none_or(|(_, b)| n < b) {
+                best = Some((f, n));
+            }
+        }
+        if let Some((f, _)) = best {
+            return f;
+        }
+        (self.arena.desired_teams..10000)
+            .filter(|&f| f != spec)
+            .find(|&f| {
+                let n = count(f);
+                n == 0 || fits(n)
+            })
+            .unwrap_or(0)
     }
 
     fn settings_of(&self, id: usize) -> ShipSettings {
@@ -1251,6 +1302,39 @@ impl World {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn spectators_go_to_the_spectator_freq_and_back_to_the_emptiest_team() {
+        let mut w = World::new(TileMap::empty());
+        w.arena.spectator_frequency = 8025;
+        w.arena.desired_teams = 2;
+        let a = w.add_player(ShipKind::Warbird, 0);
+        let b = w.add_player(ShipKind::Warbird, 0);
+        let c = w.add_player(ShipKind::Warbird, 1);
+        let me = w.add_player(ShipKind::Spider, 1);
+        w.spectate(me, true);
+        assert_eq!(w.players[me as usize].frequency, 8025);
+        // 0 has two players, 1 has one: back on 1.
+        w.spectate(me, false);
+        assert_eq!(w.players[me as usize].frequency, 1);
+        // An empty team comes first.
+        w.spectate(me, true);
+        w.spectate(c, true);
+        w.spectate(me, false);
+        assert_eq!(w.players[me as usize].frequency, 1, "1 is empty");
+        // Team:MaxPerTeam full: the next team past DesiredTeams.
+        w.arena.flags.max_per_team = 1;
+        w.spectate(me, true);
+        w.spectate(c, false); // c -> 1 (empty)
+        w.spectate(me, false);
+        assert_eq!(w.players[me as usize].frequency, 2, "0 and 1 full");
+        let _ = (a, b);
+        // Moved off the spectator freq while watching: it stays there.
+        w.spectate(me, true);
+        w.players[me as usize].frequency = 7;
+        w.spectate(me, false);
+        assert_eq!(w.players[me as usize].frequency, 7);
+    }
+
     #[test]
     fn a_zones_nightwasp_flies_its_spider_settings() {
         let mut w = World::new(TileMap::empty());

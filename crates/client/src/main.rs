@@ -102,6 +102,7 @@ fn roster(game: &Game) -> Vec<statbox::RosterPlayer> {
             points: p.points,
             flags: p.ship.flags as u32,
             me: p.id == me,
+            spectating: p.spectating,
             ..Default::default()
         })
         .collect()

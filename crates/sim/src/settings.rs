@@ -432,6 +432,12 @@ pub struct ArenaSettings {
     pub reward_min_players: i32,
     pub reward_points: i32,
     pub reward_include_safe: bool,
+    /// `Team:SpectatorFrequency` (ASSS `arenaman.c`, 0-9999, default
+    /// 8025): spectators' frequency.
+    pub spectator_frequency: u16,
+    /// `Team:DesiredTeams` (ASSS `freqman.c`, default 2): the teams a
+    /// player leaving spectator mode is put on, the emptiest first.
+    pub desired_teams: u16,
 }
 
 /// `[Flag]` settings. The game-side ones as ASSS `clientset.def`; the
@@ -708,6 +714,14 @@ impl ArenaSettings {
             reward_min_players: cfg.number("Periodic", "RewardMinimumPlayers").unwrap_or(0) as i32,
             reward_points: cfg.number("Periodic", "RewardPoints").unwrap_or(100) as i32,
             reward_include_safe: cfg.number("Periodic", "IncludeSafeZones").unwrap_or(0) != 0,
+            spectator_frequency: cfg
+                .number("Team", "SpectatorFrequency")
+                .filter(|f| (0..=9999).contains(f))
+                .unwrap_or(8025) as u16,
+            desired_teams: cfg
+                .number("Team", "DesiredTeams")
+                .filter(|t| (0..=10000).contains(t))
+                .unwrap_or(2) as u16,
         }
     }
 

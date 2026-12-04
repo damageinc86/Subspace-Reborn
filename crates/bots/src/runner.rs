@@ -103,6 +103,11 @@ impl Runner {
             {
                 if world.players[id as usize].spectating {
                     world.spectate(id, false);
+                    // Back on the frequency its menu gives it (owner: the
+                    // menu wins), not ASSS's emptiest team.
+                    if let State::InPlay { freq, .. } = self.lineup.bots[i].state {
+                        world.players[id as usize].frequency = freq;
+                    }
                 }
                 self.lineup.bots[i].spec.ship = s;
             }

@@ -41,6 +41,20 @@ pub struct RosterPlayer {
     pub losses: u32,
     pub flags: u32,
     pub me: bool,
+    /// Watching (in spectator mode): a green "S" beside the name.
+    pub spectating: bool,
+}
+
+/// The mark beside a roster name (`spectate.bm2` frame, as nullspace's
+/// `StatBox::RecordName`): 0 the red tick, 1 a spectator's "S", 2 a
+/// ticked spectator.
+pub fn mark(ticked: bool, spectating: bool) -> Option<u32> {
+    match (ticked, spectating) {
+        (true, false) => Some(0),
+        (false, true) => Some(1),
+        (true, true) => Some(2),
+        (false, false) => None,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,15 +187,17 @@ impl Statbox {
                 Colour::Heading => TextColour::Crimson,
             };
             font.draw(&l.text, text_x, y, c);
-            if top + n == sel_row && l.player.is_some() {
-                // The roster's red tick (spectate.bm2, frame 0).
+            let Some(k) = l.player else { continue };
+            let spectating = players.get(k).is_some_and(|p| p.spectating);
+            if let Some(frame) = mark(top + n == sel_row, spectating) {
+                // The roster's red tick and spectator marks (spectate.bm2).
                 draw_texture_ex(
                     tick,
                     x0 + 3.0,
                     y + 2.0,
                     WHITE,
                     DrawTextureParams {
-                        source: Some(Rect::new(0.0, 0.0, 8.0, 8.0)),
+                        source: Some(Rect::new(frame as f32 * 8.0, 0.0, 8.0, 8.0)),
                         ..Default::default()
                     },
                 );
@@ -354,6 +370,14 @@ pub fn lines(view: View, players: &[RosterPlayer], my_freq: u16) -> Vec<Line> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn spectators_are_marked() {
+        assert_eq!(mark(true, false), Some(0), "the red tick");
+        assert_eq!(mark(false, true), Some(1), "a spectator's S");
+        assert_eq!(mark(true, true), Some(2), "a ticked spectator");
+        assert_eq!(mark(false, false), None);
+    }
+
     use super::*;
 
     fn p(name: &str, freq: u16, points: i64) -> RosterPlayer {

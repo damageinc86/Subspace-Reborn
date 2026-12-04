@@ -889,6 +889,10 @@ fn setship_9_is_the_nightwasp_and_s_spectates() {
         tick(&mut w, &mut r);
     }
     assert!(w.players[foe as usize].spectating, "spectating");
+    assert_eq!(
+        w.players[foe as usize].frequency, w.arena.spectator_frequency,
+        "on the spectator freq (trench.conf: 9999)"
+    );
     // Back in a ship.
     assert!(say(&w, &mut r, foe, "!setship 1").is_empty());
     for _ in 0..400 {
@@ -897,6 +901,7 @@ fn setship_9_is_the_nightwasp_and_s_spectates() {
     let p = &w.players[foe as usize];
     assert!(!p.spectating && p.in_game, "playing again");
     assert_eq!(p.kind, ShipKind::Warbird);
+    assert_eq!(p.frequency, 6, "back on its menu freq");
     // The usage names S.
     assert_eq!(
         say(&w, &mut r, foe, "!setship x"),
