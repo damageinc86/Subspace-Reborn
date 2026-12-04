@@ -974,5 +974,8 @@ including frequency headings in the Zone Admin bot lists.
 
 Next:
 - Owner to try 0.0.35.
-- Maybe: Continuum's free-roaming spectator camera (arrow keys) before a
-  player is chosen with Tab: ask the owner.
+- Free-roaming spectator camera done (arrow keys; owner confirmed).
+- Owner's standing rule (now in CLAUDE.md): raise any Continuum feature
+  our build lacks in his set wording, then wait.
+- Asked the owner: Continuum's spectator lines for the watched player
+  (energy, items: nullspace `SpectateView::Render`).

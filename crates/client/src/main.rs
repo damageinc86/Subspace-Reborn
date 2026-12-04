@@ -502,6 +502,16 @@ async fn main() {
                 let ticked = statbox.selected_id(&roster(&game));
                 game.view_player(ticked);
             }
+            // Spectating: the movement keys roam the view (afterburner
+            // faster); any of them leaves the watched player.
+            let axis =
+                |minus: A, plus: A| i32::from(actions.held(plus)) - i32::from(actions.held(minus));
+            game.roam(
+                axis(A::Left, A::Right),
+                axis(A::Forward, A::Backward),
+                actions.held(A::Afterburner),
+                get_frame_time(),
+            );
             // Held PgUp / PgDn keep moving (owner, 2026-12-03).
             let dt = get_frame_time();
             let up = roster_up.update(

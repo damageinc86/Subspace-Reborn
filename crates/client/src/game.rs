@@ -50,6 +50,9 @@ pub struct Game {
     /// While spectating: the player we watch (chosen with Tab from the
     /// roster's tick), whose view the screen, radar and sounds use.
     pub watched: Option<u16>,
+    /// While spectating: the free-roaming view (moved with the arrow keys;
+    /// while watching someone it keeps to them, so roaming starts there).
+    roam: Option<Ship>,
     /// Key presses waiting for the next tick (each acts once).
     pressed: Input,
     accumulator: f64,
@@ -153,6 +156,7 @@ impl Game {
             mode_out: Vec::new(),
             zone: None,
             watched: None,
+            roam: None,
             pressed: Input::NONE,
             accumulator: 0.0,
         };
@@ -204,13 +208,49 @@ impl Game {
     /// watched player's (Continuum's spectator view follows them: the
     /// map, the ships, the radar and the sounds).
     pub fn view_ship(&self) -> &Ship {
+        if !self.spectating() {
+            return self.ship();
+        }
         match self
             .watched
             .and_then(|id| self.world.players.get(id as usize))
         {
-            Some(p) if self.spectating() && !p.left => &p.ship,
-            _ => self.ship(),
+            Some(p) if !p.left => &p.ship,
+            _ => self.roam.as_ref().unwrap_or_else(|| self.ship()),
         }
+    }
+
+    /// Spectator speed (nullspace `SpectateView::Update`): 30 tiles a
+    /// second, in our units (thousandths of a pixel).
+    pub const ROAM_SPEED: f32 = 30.0 * 16.0 * 1000.0;
+
+    /// One frame of `dt` seconds while spectating, with the arrow keys
+    /// held as (`dx`, `dy`) (-1, 0 or 1 each) and afterburner (`fast`,
+    /// 2.5 times as fast). Any arrow key leaves the watched player and
+    /// roams on from where they are (as Continuum; owner, 2026-12-03).
+    pub fn roam(&mut self, dx: i32, dy: i32, fast: bool, dt: f32) {
+        if !self.spectating() {
+            return;
+        }
+        // Keep to the watched player, so roaming starts there.
+        let watched = self
+            .watched
+            .and_then(|id| self.world.players.get(id as usize))
+            .filter(|p| !p.left)
+            .map(|p| (p.ship.x, p.ship.y));
+        let mut view = self.roam.unwrap_or(*self.ship());
+        if let Some((x, y)) = watched {
+            view.x = x;
+            view.y = y;
+        }
+        if dx != 0 || dy != 0 {
+            self.watched = None;
+            let step = (Self::ROAM_SPEED * dt * if fast { 2.5 } else { 1.0 }) as i64;
+            let edge = (sim::map::MAP_TILES * 16 - 1) * 1000;
+            view.x = (view.x + i64::from(dx) * step).clamp(0, edge);
+            view.y = (view.y + i64::from(dy) * step).clamp(0, edge);
+        }
+        self.roam = Some(view);
     }
 
     /// Run exactly one tick with `input` (plus any waiting key presses).
@@ -303,6 +343,11 @@ impl Game {
     /// The Spectate key: leave play to watch, or come back in the same ship.
     pub fn toggle_spectate(&mut self) {
         let on = !self.spectating();
+        if on {
+            // The view starts where we were.
+            self.roam = Some(*self.ship());
+            self.watched = None;
+        }
         self.world.spectate(self.me, on);
     }
 
@@ -518,6 +563,40 @@ mod tests {
     }
 
     #[test]
+    fn arrow_keys_roam_and_leave_the_watched_player() {
+        let mut g = svs_game();
+        let other = g.world.add_player(ShipKind::Terrier, 1);
+        g.world.players[other as usize].ship.x = 400 * 16 * 1000;
+        g.world.players[other as usize].ship.y = 300 * 16 * 1000;
+        let start = g.ship().x;
+        g.roam(1, 0, false, 1.0);
+        assert_eq!(g.ship().x, start, "playing: no roaming");
+        g.toggle_spectate();
+        assert_eq!(g.view_ship().x, start, "the view starts where we were");
+        // A second of Right: 30 tiles.
+        g.roam(1, 0, false, 1.0);
+        assert_eq!(g.view_ship().x, start + 30 * 16 * 1000);
+        // Afterburner: 2.5 times (half a second up: 37.5 tiles).
+        let y0 = g.view_ship().y;
+        g.roam(0, -1, true, 0.5);
+        assert_eq!(g.view_ship().y, y0 - 37_5 * 16 * 100);
+        // Watching: no arrows, the view keeps to them.
+        g.view_player(Some(other));
+        g.roam(0, 0, false, 0.016);
+        assert_eq!(g.view_ship().x, 400 * 16 * 1000);
+        // An arrow: free again, from where they are.
+        g.roam(-1, 0, false, 0.1);
+        assert_eq!(g.watched, None);
+        assert_eq!(g.view_ship().x, 400 * 16 * 1000 - 48 * 1000);
+        assert_eq!(g.view_ship().y, 300 * 16 * 1000);
+        // Not past the map's edge.
+        for _ in 0..100 {
+            g.roam(-1, -1, true, 1.0);
+        }
+        assert_eq!((g.view_ship().x, g.view_ship().y), (0, 0));
+    }
+
+    #[test]
     fn tab_views_the_ticked_player_only_while_spectating() {
         let mut g = svs_game();
         let other = g.world.add_player(ShipKind::Terrier, 1);
@@ -536,9 +615,11 @@ mod tests {
         g.watched = Some(other);
         assert_eq!(g.view_ship().x, g.ship().x, "playing: our own view");
         g.toggle_spectate();
+        assert_eq!(g.watched, None, "spectating starts free");
+        g.view_player(Some(other));
         assert_eq!(g.view_ship().x, 512_000 * 16, "watching: theirs");
         g.watched = None;
-        assert_eq!(g.view_ship().x, g.ship().x, "nobody ticked: ours");
+        assert_eq!(g.view_ship().x, g.ship().x, "nobody watched: where we were");
     }
 
     #[test]

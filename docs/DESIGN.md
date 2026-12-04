@@ -1458,8 +1458,10 @@ Spec: `docs/superpowers/specs/2026-12-03-zero-bot-menus-design.md`.
 - **Spectating: PgUp / PgDn tick a player, Tab views them** (owner:
   Continuum's way). Ticking alone no longer moves the view; it stays on
   the player chosen with Tab (`Game::view_player`) until Tab again.
-  There is no free-roaming spectator camera yet: before a Tab the view
-  stays where we were.
+- **Spectators roam with the movement keys** (owner; nullspace
+  `SpectateView::Update`): 30 tiles a second, 2.5 times with afterburner;
+  any of them leaves the watched player and roams on from where they are
+  (`Game::roam`). Spectating starts free, where we were.
 
 ## Zone Admin tree and spectators (owner, 2026-12-03; v0.0.34)
 

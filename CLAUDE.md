@@ -8,6 +8,12 @@ owner (damageinc86). Keep it up to date when decisions change.
   at zero technical knowledge.
 - Top priority: physics identical to the original SubSpace/Continuum. Never
   "improve" physics; match it, and back it with tests.
+- Whenever you notice a SubSpace/Continuum feature or behaviour that our
+  build lacks or does differently, raise it with the owner in exactly this
+  form (owner, 2026-12-03), then wait for the answer:
+  "I've noticed through examination of all content in our reference
+  folders, that <behaviour> behaves <this way> in subspace/continuum.
+  Should we replicate that behavior in our build?"
 - Keep `sim` dependency-free and deterministic (integer math, fixed 100 Hz tick).
 - Log progress at the end of each session in `docs/PROGRESS.md` (what was done,
   what is next, open questions), so the next session can pick up.
