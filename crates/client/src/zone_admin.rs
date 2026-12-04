@@ -27,7 +27,7 @@ use bots::lineup::{BringIn, Lineup, State, Teams};
 use bots::set::{BotSet, BotSpec, Freq, SHIPS};
 use bots::skill::Skill;
 use macroquad::prelude::*;
-use sim::settings::ShipKind;
+use sim::settings::{ShipKind, SpawnArea};
 
 /// A page of the section: one for each line of the Zone Admin list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -97,10 +97,10 @@ impl Page {
     }
 
     fn buttons(self) -> Vec<&'static str> {
-        if self.is_bots() {
-            vec!["Deploy", "Recall", "Add bot", "Remove"]
-        } else {
-            vec!["Deploy all", "Recall all"]
+        match self {
+            _ if self.is_bots() => vec!["Deploy", "Recall", "Add bot", "Remove"],
+            Page::Arena => vec!["Restore the zone's spawns"],
+            _ => vec!["Deploy all", "Recall all"],
         }
     }
 
@@ -150,6 +150,8 @@ pub enum Row {
     SetButtons,
     /// The turret team's frequency.
     TeamFreq,
+    /// A team's spawn spot (0-3): X, Y, radius (Arena settings).
+    Spawn(usize),
     /// A bot, by its place in the lineup.
     Bot(usize),
     Teams,
@@ -215,6 +217,8 @@ pub enum Line {
     Note(&'static str),
     /// A frequency's heading in a bot list and how many bots it has.
     Freq(Option<u16>, usize),
+    /// The column names over the team spawns.
+    SpawnHeader,
 }
 
 const SET_BUTTONS: [&str; 3] = ["Load", "Add to current", "Save as set"];
@@ -228,6 +232,8 @@ const PANE_LINES: usize = ((crate::settings_screen::LINE_Y - TOP) / ROW_H) as us
 const PANE_W: f32 = 592.0 - 133.0 - 9.0;
 /// Where bots' State is written.
 const STATE_X: f32 = 526.0;
+/// Where a team spawn's X, Y and radius are written (Arena settings).
+const SPAWN_X: [f32; 3] = [238.0, 302.0, 366.0];
 /// The zero turret team the turret page's first "Add bot" makes.
 const DEFAULT_TEAM: [ShipKind; 4] = [
     ShipKind::Terrier,
@@ -257,6 +263,11 @@ pub struct ZoneAdmin {
     /// Digits are being typed into a frequency (the first one typed
     /// replaces the number; later ones add to it).
     typing: bool,
+    /// The arena's team spawns as edited here; the game copies them in
+    /// and out each frame (`Game::set_spawns`).
+    pub spawns: [SpawnArea; 4],
+    /// The ship settings file's `[Spawn]`, for Restore.
+    pub file_spawns: [SpawnArea; 4],
     /// The chosen row as a row (not a place): a bot keeps the choice when
     /// it moves to another frequency's group (owner, 2026-12-03: an
     /// in-play bot regroups a moment later, when it changes frequency).
@@ -332,7 +343,12 @@ pub fn page_sets(library: &[BotSet], page: Page) -> Vec<usize> {
 pub fn rows(lineup: &Lineup, page: Page) -> Vec<Row> {
     match page {
         Page::General => vec![Row::Arena],
-        Page::Arena => vec![],
+        Page::Arena => {
+            let mut r = vec![Row::Arena];
+            r.extend((0..4).map(Row::Spawn));
+            r.push(Row::Buttons);
+            r
+        }
         Page::BotSettings => vec![
             Row::Teams,
             Row::Keep,
@@ -472,10 +488,33 @@ impl ZoneAdmin {
     fn clear_freq(&mut self, row: Row, lineup: &mut Lineup) {
         match row {
             Row::TeamFreq => self.set_team_freq(lineup, 0),
+            Row::Spawn(t) => self.set_spawn_value(t, self.column, 0),
             Row::Bot(i) if self.page.fields().get(self.column) == Some(&Field::Freq) => {
                 lineup.bots[i].spec.freq = Freq::Auto;
             }
             _ => {}
+        }
+    }
+
+    /// Team `t`'s spawn value in column `c` (0 X, 1 Y, 2 radius).
+    fn spawn_value(&self, t: usize, c: usize) -> i32 {
+        let a = &self.spawns[t];
+        match c {
+            0 => i32::from(a.x),
+            1 => i32::from(a.y),
+            _ => i32::from(a.radius),
+        }
+    }
+
+    /// Set it, kept to its range: X and Y -1023 to 1023 (0 is the map's
+    /// centre, a negative value counts from the far edge, as ASSS), the
+    /// radius 0 to 1023.
+    fn set_spawn_value(&mut self, t: usize, c: usize, v: i32) {
+        let a = &mut self.spawns[t];
+        match c {
+            0 => a.x = v.clamp(-1023, 1023) as i16,
+            1 => a.y = v.clamp(-1023, 1023) as i16,
+            _ => a.radius = v.clamp(0, 1023) as u16,
         }
     }
 
@@ -652,6 +691,35 @@ impl ZoneAdmin {
                 };
                 AdminResult::Changed
             }
+            (Row::Spawn(t), _) if side => {
+                let c = self.column.min(2);
+                let v = self.spawn_value(t, c) + if up { 1 } else { -1 };
+                self.set_spawn_value(t, c, v);
+                AdminResult::Changed
+            }
+            (Row::Spawn(t), AdminKey::Digit(d)) => {
+                let c = self.column.min(2);
+                let v = self.spawn_value(t, c);
+                let typed = v * 10 + i32::from(d) * if v < 0 { -1 } else { 1 };
+                // Past the range: start over with the digit.
+                let typed = if typed.abs() > 1023 {
+                    i32::from(d)
+                } else {
+                    typed
+                };
+                self.set_spawn_value(t, c, typed);
+                AdminResult::Changed
+            }
+            (Row::Spawn(t), AdminKey::Backspace) => {
+                let c = self.column.min(2);
+                let v = self.spawn_value(t, c) / 10;
+                self.set_spawn_value(t, c, v);
+                AdminResult::Changed
+            }
+            (Row::Spawn(_), AdminKey::Enter) => {
+                self.column = (self.column + 1) % 3;
+                AdminResult::None
+            }
             (Row::Bot(_), AdminKey::Enter) => {
                 self.column = (self.column + 1) % fields.len();
                 AdminResult::None
@@ -745,6 +813,10 @@ impl ZoneAdmin {
         let page = self.page;
         let what = page.what();
         match (page, self.column) {
+            (Page::Arena, 0) => {
+                self.spawns = self.file_spawns;
+                self.status = Some("Spawns back as the zone's ship settings have them.".into());
+            }
             (Page::BotSettings, 0) => self.status = run(BotCommand::DeployAll, lineup),
             (Page::BotSettings, 1) => self.status = run(BotCommand::RecallAll, lineup),
             (_, 0) if page.is_bots() => {
@@ -856,10 +928,18 @@ impl ZoneAdmin {
             return s.clone();
         }
         let Some(row) = self.current(lineup) else {
-            return "Arena settings will come here (ship settings files, spawn spots...).".into();
+            return String::new();
         };
         let text = match row {
             Row::TeamFreq => "Team's freq (0-9999): type it or Left/Right.".into(),
+            Row::Spawn(t) => format!(
+                "Freqs {t}, {}, {}... Type a number or Left/Right; Enter: next column.",
+                t + 4,
+                t + 8
+            ),
+            Row::Buttons if self.page == Page::Arena => {
+                "Back to the spawns in the zone's ship settings file.".into()
+            }
             Row::Bot(_) if self.page.fields().get(self.column) == Some(&Field::Freq) => {
                 "Freq 0-9999: type the number (Backspace erases) or Left/Right.".into()
             }
@@ -996,11 +1076,18 @@ impl ZoneAdmin {
                 Line::Note("Coming here: the arena's welcome message,"),
                 Line::Note("menu colours and more."),
             ]),
-            Page::Arena => v.extend([
-                Line::Note("Coming here: ship settings files from the"),
-                Line::Note("Hangar's Engineering Bay, team spawn spots"),
-                Line::Note("and other arena settings."),
-            ]),
+            Page::Arena => {
+                v.extend([Line::Row(Row::Arena), Line::Blank(false), Line::SpawnHeader]);
+                v.extend((0..4).map(|t| Line::Row(Row::Spawn(t))));
+                v.extend([
+                    Line::Blank(false),
+                    Line::Note("A team's ships appear within Radius tiles of X, Y."),
+                    Line::Note("0, 0, 0: no spot for that team. Ctrl+S saves."),
+                    Line::Blank(false),
+                    Line::Note("Coming here too: ship settings files from"),
+                    Line::Note("the Hangar's Engineering Bay."),
+                ]);
+            }
             Page::BotSettings => {
                 v.push(Line::Players);
                 v.push(Line::Blank(false));
@@ -1118,6 +1205,14 @@ impl ZoneAdmin {
                 Hit::Select
             };
             return Some((row, hit));
+        }
+        if let Row::Spawn(_) = row {
+            for c in 0..3 {
+                let end = SPAWN_X.get(c + 1).copied().unwrap_or(SPAWN_X[2] + 64.0);
+                if (SPAWN_X[c]..end).contains(&x) {
+                    return Some((row, Hit::Column(c)));
+                }
+            }
         }
         if let Row::Bot(_) = row {
             if x >= STATE_X {
@@ -1269,6 +1364,12 @@ impl ZoneAdmin {
                 }
                 Line::Blank(false) => {}
                 Line::Note(note) => text(note, X, ly, TextColour::White),
+                Line::SpawnHeader => {
+                    text("Spawn", X, ly, TextColour::Crimson);
+                    for (c, h) in ["X", "Y", "Radius"].into_iter().enumerate() {
+                        text(h, SPAWN_X[c], ly, TextColour::Crimson);
+                    }
+                }
                 Line::Freq(f, n) => text(&freq_heading(f, n), X, ly, TextColour::Crimson),
                 Line::Row(row) => {
                     let on = Some(row) == selected;
@@ -1289,6 +1390,21 @@ impl ZoneAdmin {
                         arrows(&v, vx, ly);
                         if row == Row::Arena {
                             text("1 of 1", 530.0, ly, TextColour::Green);
+                        }
+                    } else if let Row::Spawn(t) = row {
+                        text(&format!("Team {t}"), X, ly, colour(on));
+                        for c in 0..3 {
+                            let lit = on && self.column == c;
+                            text(
+                                &self.spawn_value(t, c).to_string(),
+                                SPAWN_X[c],
+                                ly,
+                                if lit {
+                                    TextColour::Yellow
+                                } else {
+                                    TextColour::White
+                                },
+                            );
                         }
                     } else if let Row::Bot(i) = row {
                         let b = &lineup.bots[i];
@@ -1401,7 +1517,11 @@ mod tests {
     fn each_page_has_its_rows() {
         let (_, l, _) = loaded();
         assert_eq!(rows(&l, Page::General), [Row::Arena]);
-        assert!(rows(&l, Page::Arena).is_empty());
+        assert_eq!(
+            rows(&l, Page::Arena).len(),
+            6,
+            "Arena, 4 team spawns, Restore"
+        );
         assert_eq!(
             rows(&l, Page::BotSettings),
             [
@@ -1432,8 +1552,8 @@ mod tests {
     }
 
     #[test]
-    fn a_page_without_rows_takes_keys_quietly() {
-        let (mut z, mut l, lib) = on_page(Page::Arena);
+    fn the_zone_line_takes_keys_quietly() {
+        let (mut z, mut l, lib) = on_page(Page::General);
         for k in [
             AdminKey::Down,
             AdminKey::Right,
@@ -1442,7 +1562,6 @@ mod tests {
         ] {
             assert_eq!(z.handle(k, &mut l, &lib), AdminResult::None);
         }
-        assert!(z.help_line(&l, &lib).contains("Arena settings"));
         assert_eq!(
             z.handle(AdminKey::Save, &mut l, &lib),
             AdminResult::SaveZone
@@ -1561,6 +1680,58 @@ mod tests {
         assert_eq!(z.column, 1, "still on Freq");
         z.handle(AdminKey::Right, &mut l, &lib);
         assert_eq!(l.bots[0].spec.freq, Freq::Fixed(3), "keeps editing Raptor");
+    }
+
+    #[test]
+    fn arena_settings_edit_the_team_spawns() {
+        let (mut z, mut l, lib) = on_page(Page::Arena);
+        z.file_spawns[0] = SpawnArea {
+            x: 512,
+            y: 447,
+            radius: 43,
+        };
+        z.spawns = z.file_spawns;
+        assert_eq!(
+            rows(&l, Page::Arena),
+            [
+                Row::Arena,
+                Row::Spawn(0),
+                Row::Spawn(1),
+                Row::Spawn(2),
+                Row::Spawn(3),
+                Row::Buttons
+            ]
+        );
+        admin_on(Row::Spawn(0), &mut z, &l);
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert_eq!(z.spawns[0].x, 513);
+        z.handle(AdminKey::Enter, &mut l, &lib); // Y
+        for d in [3, 0, 0] {
+            z.handle(AdminKey::Digit(d), &mut l, &lib);
+        }
+        assert_eq!(z.spawns[0].y, 300, "typing replaces");
+        z.handle(AdminKey::Backspace, &mut l, &lib);
+        assert_eq!(z.spawns[0].y, 30);
+        z.handle(AdminKey::Enter, &mut l, &lib); // Radius
+        z.handle(AdminKey::Left, &mut l, &lib);
+        assert_eq!(z.spawns[0].radius, 42);
+        // Kept to the map: 1023 at most, the radius not below 0.
+        for d in [9, 9, 9, 9] {
+            z.handle(AdminKey::Digit(d), &mut l, &lib);
+        }
+        assert!(z.spawns[0].radius <= 1023);
+        z.spawns[1].radius = 0;
+        admin_on(Row::Spawn(1), &mut z, &l);
+        z.column = 2;
+        z.handle(AdminKey::Left, &mut l, &lib);
+        assert_eq!(z.spawns[1].radius, 0);
+        // Restore: the file's again.
+        press(&mut z, &mut l, &lib, 0);
+        assert_eq!(z.spawns, z.file_spawns);
+        // Click a column.
+        let y = y_of(&z, &l, Row::Spawn(2));
+        z.click(SPAWN_X[1] + 4.0, y, &mut l, &lib);
+        assert_eq!((z.current(&l), z.column), (Some(Row::Spawn(2)), 1));
     }
 
     #[test]

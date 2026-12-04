@@ -479,6 +479,9 @@ async fn main() {
                 }
                 // The page of the Zone Admin line chosen in the list.
                 zone_admin.set_page(settings.admin_page());
+                // Arena settings edit the arena's team spawns.
+                zone_admin.spawns = game.world.arena.spawns;
+                zone_admin.file_spawns = game.file_spawns();
                 zone_admin_keys(&mut zone_admin, &keyboard, &mut game, &mut bot_library);
                 zone_admin_mouse(
                     &mut zone_admin,
@@ -486,6 +489,9 @@ async fn main() {
                     &mut game,
                     &mut bot_library,
                 );
+                if zone_admin.spawns != game.world.arena.spawns {
+                    game.set_spawns(zone_admin.spawns);
+                }
             }
             // Left/Right on a Settings window reached by arrowing along
             // the bar: it closed itself; the bar moves on below.

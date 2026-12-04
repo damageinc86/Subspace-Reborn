@@ -50,6 +50,9 @@ pub struct Game {
     /// While spectating: the player we watch (chosen with Tab from the
     /// roster's tick), whose view the screen, radar and sounds use.
     pub watched: Option<u16>,
+    /// The arena's own team spawns (Zone Admin > Arena settings), when
+    /// they differ from the ship settings file's `[Spawn]`.
+    pub spawn_override: Option<[sim::settings::SpawnArea; 4]>,
     /// While spectating: the free-roaming view (moved with the arrow keys;
     /// while watching someone it keeps to them, so roaming starts there).
     roam: Option<Ship>,
@@ -112,6 +115,10 @@ impl Game {
         }
         g.bots.lineup = lineup;
         g.permissions = perms;
+        // The arena's own team spawns, saved with its lineup.
+        if let Some(s) = c.lineup.as_deref().and_then(crate::bot_files::parse_spawns) {
+            g.set_spawns(s);
+        }
         g.bot_notices = problems
             .into_iter()
             .map(|p| format!("Zone crate: {p}"))
@@ -129,14 +136,29 @@ impl Game {
 
     /// Save the bot lineup and admins into the zone's crate file.
     pub fn save_lineup(&mut self) -> Result<(), String> {
-        let text = crate::bot_files::zone_text(&self.bots.lineup, &self.permissions);
+        let mut text = crate::bot_files::zone_text(&self.bots.lineup, &self.permissions);
+        if let Some(s) = &self.spawn_override {
+            text += &crate::bot_files::spawn_text(s);
+        }
         match &mut self.zone {
             Some((file, c)) => {
                 c.lineup = Some(text);
                 crate::bot_files::save_crate(file, c)
             }
-            None => crate::bot_files::save_zone(&self.bots.lineup, &self.permissions),
+            None => crate::bot_files::save_zone_text(&text),
         }
+    }
+
+    /// The team spawns of the zone's ship settings file (`[Spawn]`).
+    pub fn file_spawns(&self) -> [sim::settings::SpawnArea; 4] {
+        sim::settings::ArenaSettings::from_cfg(&self.cfg).spawns
+    }
+
+    /// Use these team spawns from the next spawn on (Zone Admin > Arena
+    /// settings; owner, 2026-12-03).
+    pub fn set_spawns(&mut self, spawns: [sim::settings::SpawnArea; 4]) {
+        self.world.arena.spawns = spawns;
+        self.spawn_override = (spawns != self.file_spawns()).then_some(spawns);
     }
 
     fn build(mut world: World, kind: ShipKind, near: Option<(i64, i64)>) -> Self {
@@ -156,6 +178,7 @@ impl Game {
             mode_out: Vec::new(),
             zone: None,
             watched: None,
+            spawn_override: None,
             roam: None,
             pressed: Input::NONE,
             accumulator: 0.0,
@@ -823,6 +846,40 @@ mod tests {
         }
         assert!(touched);
         assert!(!g.bounce_sound);
+    }
+
+    #[test]
+    fn the_arenas_own_spawns_are_used_and_saved_with_it() {
+        let mut g = svs_game();
+        let file = g.file_spawns();
+        let mut s = file;
+        s[0] = sim::settings::SpawnArea {
+            x: 300,
+            y: 600,
+            radius: 5,
+        };
+        g.set_spawns(s);
+        assert_eq!(g.world.arena.spawns, s, "from the next spawn on");
+        assert_eq!(g.spawn_override, Some(s));
+        // Saved with the lineup, read back.
+        let mut text = crate::bot_files::zone_text(&g.bots.lineup, &g.permissions);
+        text += &crate::bot_files::spawn_text(&s);
+        assert_eq!(crate::bot_files::parse_spawns(&text), Some(s));
+        // Back to the file's: nothing of its own to save.
+        g.set_spawns(file);
+        assert_eq!(g.spawn_override, None);
+        // A ship that spawns uses them.
+        g.set_spawns(s);
+        let arena = g.world.arena;
+        g.player_mut().kill(&arena);
+        while g.player().is_dead() {
+            g.run_tick(Input::default());
+        }
+        let (x, y) = (g.ship().x / 16_000, g.ship().y / 16_000);
+        assert!(
+            (x - 300).abs() <= 6 && (y - 600).abs() <= 6,
+            "at ({x}, {y})"
+        );
     }
 
     #[test]

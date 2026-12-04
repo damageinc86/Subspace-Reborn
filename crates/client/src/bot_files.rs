@@ -4,6 +4,7 @@
 use bots::admin::Permissions;
 use bots::lineup::{BringIn, Lineup, Teams};
 use bots::set::{builtin_sets, file_name, parse_set, write_set, BotSet};
+use sim::settings::SpawnArea;
 use std::path::{Path, PathBuf};
 
 /// The folder the program is in.
@@ -132,11 +133,16 @@ pub fn parse_zone(text: &str) -> (Lineup, Permissions, Vec<String>) {
     (lineup, perms, msgs)
 }
 
-/// Save the zone's lineup (bots and dispersal) and permissions.
-pub fn save_zone(lineup: &Lineup, perms: &Permissions) -> Result<(), String> {
-    save_zone_to(&zone_file(), lineup, perms)
+/// Save zone-file text as the local test zone's file.
+pub fn save_zone_text(text: &str) -> Result<(), String> {
+    let path = zone_file();
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("Can't make the zones folder: {e}"))?;
+    }
+    std::fs::write(&path, text).map_err(|e| format!("Can't save {}: {e}", path.display()))
 }
 
+#[cfg(test)]
 pub fn save_zone_to(path: &Path, lineup: &Lineup, perms: &Permissions) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("Can't make the zones folder: {e}"))?;
@@ -167,6 +173,45 @@ pub fn zone_text(lineup: &Lineup, perms: &Permissions) -> String {
     out
 }
 
+/// The arena's own team spawns as zone-file lines (`Spawn0=512,447,43`,
+/// teams 0-3: X, Y, radius in tiles, as `[Spawn]`'s `Team0-X` ...).
+pub fn spawn_text(spawns: &[SpawnArea; 4]) -> String {
+    spawns
+        .iter()
+        .enumerate()
+        .map(|(t, a)| format!("Spawn{t}={},{},{}\n", a.x, a.y, a.radius))
+        .collect()
+}
+
+/// The arena's own team spawns from zone-file text, if it has any.
+pub fn parse_spawns(text: &str) -> Option<[SpawnArea; 4]> {
+    let mut spawns = [SpawnArea::default(); 4];
+    let mut any = false;
+    for line in text.lines() {
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        let k = k.trim().to_lowercase();
+        let Some(t) = k
+            .strip_prefix("spawn")
+            .and_then(|t| t.parse::<usize>().ok())
+            .filter(|t| *t < 4)
+        else {
+            continue;
+        };
+        let n: Vec<i64> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if let [x, y, r] = n[..] {
+            spawns[t] = SpawnArea {
+                x: x.clamp(-1023, 1023) as i16,
+                y: y.clamp(-1023, 1023) as i16,
+                radius: r.clamp(0, 1023) as u16,
+            };
+            any = true;
+        }
+    }
+    any.then_some(spawns)
+}
+
 /// Save a zone crate as `crates/<file>.crate` next to the program.
 pub fn save_crate(file: &str, c: &crate::zonecrate::ZoneCrate) -> Result<(), String> {
     let dir = program_dir().join("crates");
@@ -187,6 +232,35 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn spawn_lines_round_trip() {
+        let s = [
+            SpawnArea {
+                x: 512,
+                y: 447,
+                radius: 43,
+            },
+            SpawnArea {
+                x: -20,
+                y: 30,
+                radius: 0,
+            },
+            SpawnArea::default(),
+            SpawnArea {
+                x: 1,
+                y: 2,
+                radius: 3,
+            },
+        ];
+        let text = spawn_text(&s);
+        assert!(text.starts_with("Spawn0=512,447,43\n"));
+        assert_eq!(parse_spawns(&text), Some(s));
+        assert_eq!(parse_spawns("Teams=even\nBot=x"), None, "none saved");
+        // In a zone file with the rest, the lineup reader skips them.
+        let (l, _, msgs) = parse_zone(&format!("Teams=even\n{text}"));
+        assert!(msgs.is_empty() && l.bots.is_empty(), "{msgs:?}");
     }
 
     #[test]
