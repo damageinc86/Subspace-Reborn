@@ -1290,10 +1290,12 @@ fn zone_admin_keys(
         .filter(|(k, _)| pressed(*k))
         .map(|(_, a)| *a)
         .collect();
-    // Digits type a frequency (0-9999).
+    // Digits type a frequency, a spawn or a name; letters a name.
     while let Some(c) = get_char_pressed() {
-        if let Some(d) = c.to_digit(10) {
-            todo.push(AdminKey::Digit(d as u8));
+        match c.to_digit(10) {
+            Some(d) => todo.push(AdminKey::Digit(d as u8)),
+            None if !c.is_control() => todo.push(AdminKey::Char(c)),
+            None => {}
         }
     }
     if ctrl && pressed(KeyCode::S) {

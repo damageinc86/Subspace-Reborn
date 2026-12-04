@@ -235,6 +235,10 @@ impl Effects {
                 Event::Notice { player, text } if player == me => {
                     chat.add(Kind::Notice, "", &text);
                 }
+                // Why F7 didn't attach (Continuum's messages).
+                Event::AttachRefused { player, reason } if player == me => {
+                    chat.add(Kind::Notice, "", reason.message());
+                }
                 Event::PrizeTaken {
                     player,
                     prize,

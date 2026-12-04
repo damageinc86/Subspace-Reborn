@@ -17,7 +17,7 @@
 
 use crate::world::{Event, World};
 
-/// Why F7 did not attach (Continuum's reasons; the game shows nothing).
+/// Why F7 did not attach (Continuum's reasons, shown as its messages).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttachRefusal {
     /// Not at full energy.
@@ -28,13 +28,33 @@ pub enum AttachRefusal {
     Yourself,
     /// The selected player is on another team.
     NotTeammate,
-    /// The selected player is not in a ship (spectating, dead or gone), or
-    /// that ship takes no turrets (`TurretLimit` 0).
+    /// The selected player is spectating.
+    Spectator,
+    /// The selected player is not in a ship (dead or gone), or that ship
+    /// takes no turrets (`TurretLimit` 0).
     Unattachable,
     /// The target already carries `TurretLimit` turrets.
     Full,
     /// An enemy's antiwarp (or the settle time) is on us.
     Antiwarped,
+}
+
+impl AttachRefusal {
+    /// What the player is told: Continuum's own messages (its client's
+    /// strings, `reference/Continuum40-analysis`). Antiwarp has none there:
+    /// ours.
+    pub fn message(self) -> &'static str {
+        match self {
+            AttachRefusal::LowEnergy => "Not enough energy to attach.",
+            AttachRefusal::LowBounty => "Bounty not high enough to attach.",
+            AttachRefusal::Yourself => "Cannot attach to self.",
+            AttachRefusal::NotTeammate => "Must attach to somebody of same frequency.",
+            AttachRefusal::Spectator => "Cannot attach to a spectator.",
+            AttachRefusal::Unattachable => "Target ship is not attachable.",
+            AttachRefusal::Full => "Too many turrets already attached.",
+            AttachRefusal::Antiwarped => "Cannot attach while antiwarped.",
+        }
+    }
 }
 
 impl World {
@@ -112,6 +132,9 @@ impl World {
         let Some(t) = self.players.get(target as usize) else {
             return Err(AttachRefusal::Unattachable);
         };
+        if t.spectating {
+            return Err(AttachRefusal::Spectator);
+        }
         if t.frequency != me.frequency {
             return Err(AttachRefusal::NotTeammate);
         }
@@ -280,6 +303,20 @@ mod tests {
         w.players[1].ship.bounty = 5;
         w.step(&[Input::NONE, f7(0)]);
         assert_eq!(refused(&w), Some(AttachRefusal::Full));
+        assert_eq!(
+            AttachRefusal::Full.message(),
+            "Too many turrets already attached."
+        );
+        // A spectating teammate.
+        let mut w = trench();
+        let id = w.add_player(ShipKind::Terrier, 0);
+        w.step(&[]);
+        w.spectate(id, true);
+        w.players[id as usize].frequency = 0;
+        w.players[1].ship.energy = w.players[1].ship.max_energy;
+        w.players[1].ship.bounty = 5;
+        w.step(&[Input::NONE, f7(id)]);
+        assert_eq!(refused(&w), Some(AttachRefusal::Spectator));
     }
 
     #[test]

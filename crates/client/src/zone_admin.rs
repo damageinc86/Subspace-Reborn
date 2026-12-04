@@ -107,17 +107,25 @@ impl Page {
     /// The bot columns this page edits.
     fn fields(self) -> &'static [Field] {
         match self {
-            Page::Solo => &[Field::Ship, Field::Freq, Field::Skill],
-            Page::Turret => &[Field::Ship, Field::Skill],
-            _ => &[Field::Ship, Field::Freq, Field::Skill, Field::Behaviour],
+            // The name last in Enter's order, so a bot row starts on Ship
+            // (drawn first, on the left).
+            Page::Solo => &[Field::Ship, Field::Freq, Field::Skill, Field::Name],
+            Page::Turret => &[Field::Ship, Field::Skill, Field::Name],
+            _ => &[
+                Field::Ship,
+                Field::Freq,
+                Field::Skill,
+                Field::Behaviour,
+                Field::Name,
+            ],
         }
     }
 
     /// x of bot column `c`.
     fn field_x(self, c: usize) -> f32 {
         match self {
-            Page::Turret => [238.0, 326.0][c],
-            _ => [238.0, 326.0, 366.0, 422.0][c],
+            Page::Turret => [238.0, 326.0, X][c],
+            _ => [238.0, 326.0, 366.0, 422.0, X][c],
         }
     }
 }
@@ -125,6 +133,8 @@ impl Page {
 /// A bot column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
+    /// The bot's name: typed (owner, 2026-12-03).
+    Name,
     Ship,
     Freq,
     Skill,
@@ -134,6 +144,7 @@ pub enum Field {
 impl Field {
     fn header(self) -> &'static str {
         match self {
+            Field::Name => "Bot",
             Field::Ship => "Ship",
             Field::Freq => "Freq",
             Field::Skill => "Skill",
@@ -171,8 +182,10 @@ pub enum AdminKey {
     Enter,
     Delete,
     Save,
-    /// A digit typed (on a frequency).
+    /// A digit typed (on a frequency, a spawn or a name).
     Digit(u8),
+    /// Any other letter typed (on a bot's name).
+    Char(char),
     /// Backspace (on a frequency).
     Backspace,
 }
@@ -666,6 +679,8 @@ impl ZoneAdmin {
             (Row::Bot(i), _) if side => {
                 let spec = &mut lineup.bots[i].spec;
                 match fields[self.column.min(fields.len() - 1)] {
+                    // Left/Right don't change a name.
+                    Field::Name => return AdminResult::None,
                     Field::Ship => spec.set_ship(cycle(&SHIPS, spec.ship, up)),
                     Field::Freq => spec.freq = spec.freq.step(up),
                     Field::Skill => spec.skill = cycle(&Skill::ALL, spec.skill, up),
@@ -678,6 +693,30 @@ impl ZoneAdmin {
                             .collect();
                         spec.set_behaviour(cycle(&own, spec.behaviour, up));
                     }
+                }
+                AdminResult::Changed
+            }
+            (Row::Bot(i), AdminKey::Digit(_) | AdminKey::Char(_) | AdminKey::Backspace)
+                if fields.get(self.column) == Some(&Field::Name) =>
+            {
+                let name = &mut lineup.bots[i].spec.name;
+                match key {
+                    // At least one letter stays.
+                    AdminKey::Backspace if name.chars().count() > 1 => {
+                        name.pop();
+                    }
+                    AdminKey::Digit(d) if name.chars().count() < bots::set::MAX_NAME => {
+                        name.push(char::from(b'0' + d));
+                    }
+                    AdminKey::Char(c)
+                        if name.chars().count() < bots::set::MAX_NAME
+                            && !c.is_control()
+                            && c != ','
+                            && c != '=' =>
+                    {
+                        name.push(c);
+                    }
+                    _ => {}
                 }
                 AdminResult::Changed
             }
@@ -940,6 +979,12 @@ impl ZoneAdmin {
             Row::Buttons if self.page == Page::Arena => {
                 "Back to the spawns in the zone's ship settings file.".into()
             }
+            Row::Bot(_) if self.page.fields().get(self.column) == Some(&Field::Name) => {
+                format!(
+                    "Type the bot's name (up to {} letters); Backspace erases.",
+                    bots::set::MAX_NAME
+                )
+            }
             Row::Bot(_) if self.page.fields().get(self.column) == Some(&Field::Freq) => {
                 "Freq 0-9999: type the number (Backspace erases) or Left/Right.".into()
             }
@@ -1013,7 +1058,7 @@ impl ZoneAdmin {
             Row::Buttons => {
                 "Enter or click presses a button. Ctrl+S saves the lineup with the zone.".into()
             }
-            Row::Arena => "This zone has one arena. More settings will come here.".into(),
+            Row::Arena => "This zone has one arena: its public arena, where players arrive.".into(),
         };
         text
     }
@@ -1218,14 +1263,16 @@ impl ZoneAdmin {
             if x >= STATE_X {
                 return Some((row, Hit::State));
             }
+            // A column runs from its x to the next column's on its right.
             let n = self.page.fields().len();
-            for c in 0..n {
-                let end = if c + 1 < n {
-                    self.page.field_x(c + 1)
-                } else {
-                    STATE_X
-                };
-                if (self.page.field_x(c)..end).contains(&x) {
+            let xs: Vec<f32> = (0..n).map(|c| self.page.field_x(c)).collect();
+            for (c, &start) in xs.iter().enumerate() {
+                let end = xs
+                    .iter()
+                    .copied()
+                    .filter(|&e| e > start)
+                    .fold(STATE_X, f32::min);
+                if (start..end).contains(&x) {
                     return Some((row, Hit::Column(c)));
                 }
             }
@@ -1348,7 +1395,6 @@ impl ZoneAdmin {
                     text(&s, 218.0, ly, TextColour::White);
                 }
                 Line::Header => {
-                    text("Bot", X, ly, TextColour::Crimson);
                     for (c, f) in fields.iter().enumerate() {
                         text(f.header(), self.page.field_x(c), ly, TextColour::Crimson);
                     }
@@ -1418,14 +1464,9 @@ impl ZoneAdmin {
                         } else {
                             TextColour::White
                         };
-                        text(
-                            &b.spec.name,
-                            X,
-                            ly,
-                            if on { TextColour::Yellow } else { base },
-                        );
                         for (k, f) in fields.iter().enumerate() {
                             let v = match f {
+                                Field::Name => b.spec.name.clone(),
                                 Field::Ship => b.spec.ship.section_name().to_string(),
                                 Field::Freq => freq.clone(),
                                 Field::Skill => b.spec.skill.name().to_string(),
@@ -1735,6 +1776,44 @@ mod tests {
     }
 
     #[test]
+    fn bot_names_can_be_typed() {
+        let (mut z, mut l, lib) = loaded();
+        admin_on(Row::Bot(0), &mut z, &l); // Raptor, on Ship
+        assert_eq!(
+            z.page.fields()[z.column],
+            Field::Ship,
+            "a row starts on Ship"
+        );
+        for _ in 0..4 {
+            z.handle(AdminKey::Enter, &mut l, &lib);
+        }
+        assert_eq!(
+            z.page.fields()[z.column],
+            Field::Name,
+            "Enter reaches the name"
+        );
+        for _ in 0..6 {
+            z.handle(AdminKey::Backspace, &mut l, &lib);
+        }
+        assert_eq!(l.bots[0].spec.name, "R", "one letter stays");
+        for c in "ed 2,=Baron Long".chars() {
+            let k = match c.to_digit(10) {
+                Some(d) => AdminKey::Digit(d as u8),
+                None => AdminKey::Char(c),
+            };
+            z.handle(k, &mut l, &lib);
+        }
+        assert_eq!(l.bots[0].spec.name, "Red 2Baron L", "12 letters, no , or =");
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert_eq!(l.bots[0].spec.name, "Red 2Baron L", "Left/Right leave it");
+        // A click on the name chooses it.
+        let y = y_of(&z, &l, Row::Bot(0));
+        z.handle(AdminKey::Enter, &mut l, &lib); // back to Ship
+        z.click(X + 4.0, y, &mut l, &lib);
+        assert_eq!(z.page.fields()[z.column], Field::Name);
+    }
+
+    #[test]
     fn a_borrowed_basing_style_reads_basing() {
         let (mut z, mut l, lib) = on_page(Page::Basing);
         load_into(&mut l, &lib[3], Page::Basing, true);
@@ -1864,10 +1943,10 @@ mod tests {
         );
         assert_ne!(a.freq, b.freq, "each on its own freq");
         admin_on(Row::Bot(solo[0]), &mut z, &l);
-        for _ in 0..3 {
+        for _ in 0..4 {
             z.handle(AdminKey::Enter, &mut l, &lib);
         }
-        assert_eq!(z.column, 0, "three columns");
+        assert_eq!(z.column, 0, "Ship, Freq, Skill, Name");
         press(&mut z, &mut l, &lib, 0);
         for (i, b) in l.bots.iter().enumerate() {
             assert_eq!(b.held, !solo.contains(&i), "{}", b.spec.name);
@@ -1902,9 +1981,10 @@ mod tests {
         assert_eq!(l.bots[last].spec.ship, ShipKind::Warbird);
         assert_eq!(l.bots[last].spec.freq, Freq::Fixed(120));
         admin_on(Row::Bot(last), &mut z, &l);
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        assert_eq!(z.column, 0, "Ship and Skill only");
+        for _ in 0..3 {
+            z.handle(AdminKey::Enter, &mut l, &lib);
+        }
+        assert_eq!(z.column, 0, "Ship, Skill and Name only");
     }
 
     #[test]

@@ -987,13 +987,15 @@ Next:
 
 ## 2026-12-03 — Game screen settings, respawn countdown (v0.0.37)
 
-Done (DESIGN "Game screen settings, respawn countdown").
+Done (DESIGN "Game screen settings, respawn countdown"): also team spawn
+editing, typed bot names, attach messages, the Zone Admin choice
+following a regrouping bot.
 
 Open:
 - Owner saw his "Solo" zero solo bot explode right after respawning while
   he spectated it (v0.0.35). Not reproduced (5 minutes of game time,
   alone and with TW base + a turret team: never under 2 s alive). Owner:
   leave it for now.
-- Arena settings: team spawn X/Y/Radius editing (owner asked; design
-  proposed, waiting for his yes).
+- Arena settings: team spawn editing done; ship settings files from the
+  Engineering Bay still to come there.
 - Banner (B in Continuum's Esc menu): own project.

@@ -1453,6 +1453,27 @@ Spec: `docs/superpowers/specs/2026-12-03-zero-bot-menus-design.md`.
   Saved in `settings.cfg` [HUD] as `StatBox`, `StatBoxLines`,
   `IgnoreMacros`. Quit (Ships menu) and Help (F1) already existed.
   Banner (B) is its own project, later.
+- **Arena settings edit the team spawns** (owner; ASSS `[Spawn]`
+  `Team0-X` ... `Team3-Radius`): a row per team (X, Y, Radius in tiles;
+  X/Y 0 is the map centre and a negative value counts from the far edge;
+  0, 0, 0 = no spot), typed or Left/Right, Enter for the next column;
+  "Restore the zone's spawns" goes back to the ship settings file's. Used
+  from the next spawn on (`Game::set_spawns`); Ctrl+S saves them with the
+  arena's lineup in its zone (`Spawn0=512,447,43` lines; the shared ship
+  settings file is untouched). A zone has one arena so far: its public
+  arena.
+- **Bot names are typed in the Zone Admin** (owner): Name is the last
+  column in Enter's order (a row starts on Ship) though drawn first; up to
+  12 letters, not `,` or `=`, at least one stays.
+- **The choice follows a bot that regroups** (owner's bug): the Zone
+  Admin remembers the chosen row itself, so an in-play bot that moves to
+  its new frequency's group a moment later stays chosen.
+- **F7 tells why it didn't attach** with Continuum's messages ("Bounty not
+  high enough to attach.", "Not enough energy to attach.", "Cannot attach
+  to a spectator." ...; `AttachRefusal::message`). Antiwarp has no
+  Continuum message: ours, "Cannot attach while antiwarped." (Owner asked
+  whether SVS lets you attach to any teammate: yes, `TurretLimit=5` on
+  every ship, with `AttachBounty=12` and full energy.)
 - **Red respawn countdown** (owner; nullspace `PlayerManager::Render`):
   after our explosion, the seconds until we come back ("%.1f") in the
   font's deep red in the middle of the screen (`Game::respawn_countdown`).
