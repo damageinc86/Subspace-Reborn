@@ -108,6 +108,10 @@ fn roster(game: &Game) -> Vec<statbox::RosterPlayer> {
         .collect()
 }
 
+/// Where the spectator's lines about the watched player start: below the
+/// top-centre pictures (nullspace draws them from the very top).
+const SPECTATE_INFO_Y: f32 = 72.0;
+
 /// A new local game (the local test zone) in this ship.
 /// The zone crates for the zone list: file name and the crate, or why it
 /// can't be entered. The SVS and Trench Wars crates first.
@@ -984,6 +988,18 @@ async fn main() {
             statbox.draw(&roster(&game), &menu.font, &menu.tick);
         }
         details.draw(&game, &menu.font);
+        // Spectating someone: their energy and items, from the screen's
+        // middle (as nullspace), below the top-centre pictures.
+        if let Some(lines) = game.watched_info() {
+            for (i, l) in lines.iter().enumerate() {
+                menu.font.draw(
+                    l,
+                    (view::ui_w() / 2.0).floor(),
+                    SPECTATE_INFO_Y + i as f32 * ui::BitmapFont::H,
+                    ui::TextColour::White,
+                );
+            }
+        }
         // The big countdown number, unless the mode's pictures show it.
         if let Some((n, until)) = countdown {
             if hud_pictures.name.is_some() {

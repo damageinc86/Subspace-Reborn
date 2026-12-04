@@ -359,6 +359,43 @@ impl Game {
         }
     }
 
+    /// While spectating someone in a ship: Continuum's lines about them
+    /// (owner, 2026-12-03; wording and layout as nullspace
+    /// `SpectateView::Render`): energy and latency, their items, "Super!"
+    /// and "Shields" when they have them, and a flagger's timer (seconds).
+    /// Bots here have no latency: 0 ms.
+    pub fn watched_info(&self) -> Option<Vec<String>> {
+        if !self.spectating() {
+            return None;
+        }
+        let p = self.world.players.get(self.watched? as usize)?;
+        if p.left || !p.in_game {
+            return None;
+        }
+        let s = &p.ship;
+        let mut v = vec![
+            format!("Engy:{:<5} S2CLatency:{}ms", s.energy / 1000, 0),
+            format!(
+                "Brst:{:<2} Repl:{:<2} Prtl:{:<2}",
+                s.bursts, s.repels, s.portals
+            ),
+            format!("Decy:{:<2} Thor:{:<2}", s.decoys, s.thors),
+            format!("Wall:{:<2} Rckt:{:<2}", s.bricks, s.rockets),
+        ];
+        let (sup, shields) = (s.super_ticks > 0, s.shield_ticks > 0);
+        if sup || shields {
+            v.push(format!(
+                "{:>6}  {}",
+                if sup { "Super!" } else { "" },
+                if shields { "Shields" } else { "" }
+            ));
+        }
+        if s.flag_timer > 0 {
+            v.push(format!("Timer:{}", s.flag_timer / 100));
+        }
+        Some(v)
+    }
+
     /// Whether we are watching instead of playing.
     pub fn spectating(&self) -> bool {
         self.player().spectating
@@ -560,6 +597,40 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn spectators_see_the_watched_players_energy_and_items() {
+        let mut g = svs_game();
+        let other = g.world.add_player(ShipKind::Terrier, 1);
+        g.world.players[other as usize].in_game = true;
+        assert_eq!(g.watched_info(), None, "playing");
+        g.toggle_spectate();
+        assert_eq!(g.watched_info(), None, "watching nobody");
+        g.view_player(Some(other));
+        {
+            let s = &mut g.world.players[other as usize].ship;
+            s.energy = 1234_000;
+            s.bursts = 2;
+            s.repels = 3;
+            s.portals = 1;
+            s.thors = 1;
+            s.rockets = 4;
+            s.shield_ticks = 50;
+            s.flag_timer = 4500;
+        }
+        let lines = g.watched_info().unwrap();
+        assert_eq!(
+            lines,
+            [
+                "Engy:1234  S2CLatency:0ms",
+                "Brst:2  Repl:3  Prtl:1 ",
+                "Decy:0  Thor:1 ",
+                "Wall:0  Rckt:4 ",
+                "        Shields",
+                "Timer:45",
+            ]
+        );
     }
 
     #[test]

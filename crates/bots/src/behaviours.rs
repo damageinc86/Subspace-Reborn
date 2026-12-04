@@ -6,6 +6,7 @@
 
 use crate::nodes::*;
 use crate::tree::{leaf, not, ok, par, sel, seq, Node};
+use sim::settings::ShipKind;
 
 /// A built-in behaviour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +103,30 @@ impl Behaviour {
     /// Whether this is one of the Trench Wars base behaviours, which run
     /// zero's own basing bot (`crate::zero::basing`; zero picks the tree
     /// by ship).
+    /// zero's basing tree for a ship (`BasingBehavior::CreateTree` picks
+    /// it by the ship): Javelin and Leviathan fly the Javelin's, the
+    /// Terrier and Shark their own, every other ship the Spider's (the
+    /// Nightwasp too: Spider's settings).
+    pub fn basing_for(ship: ShipKind) -> Behaviour {
+        match ship {
+            ShipKind::Javelin | ShipKind::Leviathan => Behaviour::BaseJavelin,
+            ShipKind::Terrier => Behaviour::BaseTerrier,
+            ShipKind::Shark => Behaviour::BaseShark,
+            _ => Behaviour::BaseSpider,
+        }
+    }
+
+    /// A zero basing behaviour's own ship.
+    pub fn basing_ship(self) -> Option<ShipKind> {
+        match self {
+            Behaviour::BaseSpider => Some(ShipKind::Spider),
+            Behaviour::BaseShark => Some(ShipKind::Shark),
+            Behaviour::BaseTerrier => Some(ShipKind::Terrier),
+            Behaviour::BaseJavelin => Some(ShipKind::Javelin),
+            _ => None,
+        }
+    }
+
     pub fn is_zero_basing(self) -> bool {
         matches!(
             self,

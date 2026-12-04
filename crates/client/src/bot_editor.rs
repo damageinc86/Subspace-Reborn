@@ -285,10 +285,10 @@ impl BotEditor {
                 let b = &mut self.sets[set].bots[i];
                 match self.column {
                     0 => return EditorResult::None,
-                    1 => b.ship = cycle(&SHIPS, b.ship, up),
+                    1 => b.set_ship(cycle(&SHIPS, b.ship, up)),
                     2 => b.freq = b.freq.step(up),
                     3 => b.skill = cycle(&Skill::ALL, b.skill, up),
-                    _ => b.behaviour = cycle(&Behaviour::ALL, b.behaviour, up),
+                    _ => b.set_behaviour(cycle(&Behaviour::ALL, b.behaviour, up)),
                 }
                 self.changed();
             }

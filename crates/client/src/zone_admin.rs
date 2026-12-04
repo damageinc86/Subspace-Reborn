@@ -617,7 +617,7 @@ impl ZoneAdmin {
             (Row::Bot(i), _) if side => {
                 let spec = &mut lineup.bots[i].spec;
                 match fields[self.column.min(fields.len() - 1)] {
-                    Field::Ship => spec.ship = cycle(&SHIPS, spec.ship, up),
+                    Field::Ship => spec.set_ship(cycle(&SHIPS, spec.ship, up)),
                     Field::Freq => spec.freq = spec.freq.step(up),
                     Field::Skill => spec.skill = cycle(&Skill::ALL, spec.skill, up),
                     Field::Behaviour => {
@@ -627,7 +627,7 @@ impl ZoneAdmin {
                             .into_iter()
                             .filter(|&b| page.holds(b))
                             .collect();
-                        spec.behaviour = cycle(&own, spec.behaviour, up);
+                        spec.set_behaviour(cycle(&own, spec.behaviour, up));
                     }
                 }
                 AdminResult::Changed

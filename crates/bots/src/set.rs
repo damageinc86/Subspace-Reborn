@@ -85,6 +85,29 @@ pub struct BotSpec {
     pub behaviour: Behaviour,
 }
 
+impl BotSpec {
+    /// Change the ship; a zero basing bot's behaviour follows it (owner,
+    /// 2026-12-03), as zero itself picks its basing tree by the ship.
+    pub fn set_ship(&mut self, ship: ShipKind) {
+        self.ship = ship;
+        if self.behaviour.is_zero_basing() {
+            self.behaviour = Behaviour::basing_for(ship);
+        }
+    }
+
+    /// Change the behaviour; a zero basing behaviour brings its ship
+    /// (unless the ship already flies that tree, e.g. a Warbird keeps
+    /// Base Spider).
+    pub fn set_behaviour(&mut self, behaviour: Behaviour) {
+        self.behaviour = behaviour;
+        if let Some(ship) = behaviour.basing_ship() {
+            if Behaviour::basing_for(self.ship) != behaviour {
+                self.ship = ship;
+            }
+        }
+    }
+}
+
 /// A named list of bots.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BotSet {
@@ -316,6 +339,36 @@ pub fn builtin_sets() -> Vec<BotSet> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_basing_bots_behaviour_follows_its_ship_and_back() {
+        let mut b = BotSpec {
+            name: "Anvil".into(),
+            ship: ShipKind::Spider,
+            freq: Freq::Auto,
+            skill: Skill::Normal,
+            behaviour: Behaviour::BaseSpider,
+        };
+        b.set_ship(ShipKind::Shark);
+        assert_eq!(b.behaviour, Behaviour::BaseShark);
+        b.set_ship(ShipKind::Leviathan);
+        assert_eq!(
+            b.behaviour,
+            Behaviour::BaseJavelin,
+            "zero flies its Javelin tree"
+        );
+        b.set_ship(ShipKind::Lancaster);
+        assert_eq!(b.behaviour, Behaviour::BaseSpider);
+        b.set_behaviour(Behaviour::BaseTerrier);
+        assert_eq!(b.ship, ShipKind::Terrier);
+        b.set_ship(ShipKind::Warbird);
+        b.set_behaviour(Behaviour::BaseSpider);
+        assert_eq!(b.ship, ShipKind::Warbird, "already flies the Spider tree");
+        // Our own behaviours aren't tied to a ship.
+        b.set_behaviour(Behaviour::PubFighter);
+        b.set_ship(ShipKind::Shark);
+        assert_eq!(b.behaviour, Behaviour::PubFighter);
+    }
+
     #[test]
     fn freq_steps_types_and_erases_up_to_9999() {
         assert_eq!(Freq::Auto.step(true), Freq::Fixed(0));
