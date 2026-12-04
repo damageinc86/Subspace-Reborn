@@ -47,8 +47,8 @@ pub struct Game {
     pub mode_out: Vec<modes::Out>,
     /// The zone crate this game came from and its file name, if any.
     pub zone: Option<(String, crate::zonecrate::ZoneCrate)>,
-    /// While spectating: the player we watch (the roster's tick), whose
-    /// view the screen, radar and sounds use. Set every frame.
+    /// While spectating: the player we watch (chosen with Tab from the
+    /// roster's tick), whose view the screen, radar and sounds use.
     pub watched: Option<u16>,
     /// Key presses waiting for the next tick (each acts once).
     pressed: Input,
@@ -306,6 +306,14 @@ impl Game {
         self.world.spectate(self.me, on);
     }
 
+    /// Tab while spectating: view `ticked` (the roster's ticked player;
+    /// ticking alone doesn't move the view, as in Continuum).
+    pub fn view_player(&mut self, ticked: Option<u16>) {
+        if self.spectating() {
+            self.watched = ticked;
+        }
+    }
+
     /// Whether we are watching instead of playing.
     pub fn spectating(&self) -> bool {
         self.player().spectating
@@ -507,6 +515,17 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn tab_views_the_ticked_player_only_while_spectating() {
+        let mut g = svs_game();
+        let other = g.world.add_player(ShipKind::Terrier, 1);
+        g.view_player(Some(other));
+        assert_eq!(g.watched, None, "playing: Tab is the bomb key");
+        g.toggle_spectate();
+        g.view_player(Some(other));
+        assert_eq!(g.watched, Some(other));
     }
 
     #[test]

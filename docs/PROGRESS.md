@@ -966,3 +966,12 @@ Next:
 - General settings: arena welcome message (owner's next idea), menu
   colours. Arena settings: ship settings files from the Engineering Bay,
   spawn spots.
+
+## 2026-12-03 — Taller Settings, buttons at the bottom, Tab to view (v0.0.35)
+
+Done (DESIGN "Taller Settings, buttons at the bottom, Tab to view").
+
+Next:
+- Owner to try 0.0.35.
+- Maybe: Continuum's free-roaming spectator camera (arrow keys) before a
+  player is chosen with Tab: ask the owner.

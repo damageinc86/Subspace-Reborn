@@ -1440,6 +1440,21 @@ Spec: `docs/superpowers/specs/2026-12-03-zero-bot-menus-design.md`.
   drawing share one layout (`ZoneAdmin::lines`). Developer option
   `SSR_ADMIN_PAGE=bots|solo|turret` (screenshots).
 
+## Taller Settings, buttons at the bottom, Tab to view (owner, 2026-12-03; v0.0.35)
+
+- **Settings is six lines (84 px, about a quarter) taller** (442;
+  `settings_screen::TALLER`), every section's list with it.
+- **A page's buttons sit on the pane's last line** (owner's mock-up:
+  "near the bottom of the window"): Zone Admin's bot pages (Deploy,
+  Recall, Add bot, Remove) and Bot settings (Deploy all, Recall all). The
+  bot list fills the lines between: 19 bots at once (turret 18), so TW
+  base (16) shows whole.
+- **Spectating: PgUp / PgDn tick a player, Tab views them** (owner:
+  Continuum's way). Ticking alone no longer moves the view; it stays on
+  the player chosen with Tab (`Game::view_player`) until Tab again.
+  There is no free-roaming spectator camera yet: before a Tab the view
+  stays where we were.
+
 ## Zone Admin tree and spectators (owner, 2026-12-03; v0.0.34)
 
 Spec: `docs/superpowers/specs/2026-12-03-zone-admin-tree-design.md`.

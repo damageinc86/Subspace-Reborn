@@ -23,10 +23,14 @@ use macroquad::prelude::*;
 pub const W: f32 = 592.0 + WIDER;
 /// How much the left-hand list grew: everything right of it moved by this.
 pub const WIDER: f32 = 32.0;
-pub const H: f32 = 358.0;
+/// 358 tall until the owner asked for about a quarter more room
+/// (2026-12-03): six more lines.
+pub const H: f32 = 358.0 + TALLER;
+/// The window grew this much (six lines of 14): the list area with it.
+pub const TALLER: f32 = 84.0;
 const ROW: f32 = 14.0;
 /// Lines in the list area.
-const LIST_ROWS: usize = 18;
+const LIST_ROWS: usize = 18 + 6;
 const SECTION_X: f32 = 10.0;
 const DIVIDER_X: f32 = 133.0 + WIDER;
 const COL1: f32 = 138.0 + WIDER;
@@ -47,9 +51,10 @@ fn arrow_r(section: Section) -> f32 {
 }
 const HEADER_Y: f32 = 28.0;
 const FIRST_ROW_Y: f32 = 42.0;
-const LINE_Y: f32 = 298.0;
-const STATUS_Y: f32 = 305.0;
-const FOOTER_Y: f32 = 336.0;
+/// The line under the list area, the help line, the footer.
+pub const LINE_Y: f32 = 298.0 + TALLER;
+pub const STATUS_Y: f32 = 305.0 + TALLER;
+const FOOTER_Y: f32 = 336.0 + TALLER;
 /// Button columns on key, gamepad and macro lines.
 const KEY_BUTTONS: [(&str, f32); 3] = [
     ("Change", 426.0 + WIDER),

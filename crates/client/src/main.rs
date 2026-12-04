@@ -496,6 +496,12 @@ async fn main() {
             if actions.pressed(A::Statbox) {
                 statbox.next_view();
             }
+            // Spectating: PgUp / PgDn tick a player, Tab views them (as
+            // Continuum; owner, 2026-12-03).
+            if keyboard.pressed(options::Key::Code(KeyCode::Tab)) {
+                let ticked = statbox.selected_id(&roster(&game));
+                game.view_player(ticked);
+            }
             // Held PgUp / PgDn keep moving (owner, 2026-12-03).
             let dt = get_frame_time();
             let up = roster_up.update(
@@ -892,12 +898,10 @@ async fn main() {
         let strength = options.screen_shake as f32 / 100.0;
         let shake = (shake.0 * strength, shake.1 * strength);
         // Watching: the camera (and the ships, radar and sounds drawn
-        // around it) follows the player ticked in the roster.
-        game.watched = if game.spectating() {
-            statbox.selected_id(&roster(&game))
-        } else {
-            None
-        };
+        // around it) follows the player chosen with Tab.
+        if !game.spectating() {
+            game.watched = None;
+        }
         let followed = *game.view_ship();
         let cam = (
             followed.x as f32 / 1000.0 + shake.0,

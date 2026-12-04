@@ -220,11 +220,12 @@ const SET_BUTTONS: [&str; 3] = ["Load", "Add to current", "Save as set"];
 const X: f32 = 138.0;
 const TOP: f32 = 28.0;
 const ROW_H: f32 = 14.0;
+/// Lines the pane holds above the line under it: a page's buttons go on
+/// the last (owner, 2026-12-03: buttons near the bottom of the pane).
+const PANE_LINES: usize = ((crate::settings_screen::LINE_Y - TOP) / ROW_H) as usize;
 const PANE_W: f32 = 592.0 - 133.0 - 9.0;
 /// Where bots' State is written.
 const STATE_X: f32 = 526.0;
-/// Bot lines shown at once.
-const BOT_LINES: usize = 8;
 /// The zero turret team the turret page's first "Add bot" makes.
 const DEFAULT_TEAM: [ShipKind; 4] = [
     ShipKind::Terrier,
@@ -879,15 +880,30 @@ impl ZoneAdmin {
                 let k = bots.iter().position(|&b| b == i).unwrap_or(0);
                 if k < self.bot_scroll {
                     self.bot_scroll = k;
-                } else if k >= self.bot_scroll + BOT_LINES {
-                    self.bot_scroll = k + 1 - BOT_LINES;
+                } else if k >= self.bot_scroll + self.bot_lines() {
+                    self.bot_scroll = k + 1 - self.bot_lines();
                 }
             }
         }
-        self.bot_scroll = self.bot_scroll.min(bots.len().saturating_sub(BOT_LINES));
+        self.bot_scroll = self
+            .bot_scroll
+            .min(bots.len().saturating_sub(self.bot_lines()));
     }
 
-    /// The pane's lines and their y (from the window's top), as drawn.
+    /// The lines above a bot page's bot list: Bot set, its buttons,
+    /// (Team freq), Players, the column names.
+    fn head_lines(&self) -> usize {
+        4 + usize::from(self.page == Page::Turret)
+    }
+
+    /// Bot lines shown at once: all the pane has between the head and a
+    /// blank line above the buttons.
+    fn bot_lines(&self) -> usize {
+        PANE_LINES - self.head_lines() - 2
+    }
+
+    /// The pane's lines and their y (from the window's top), as drawn. A
+    /// page's buttons are on the pane's last line.
     pub fn lines(&self, lineup: &Lineup) -> Vec<(Line, f32)> {
         let mut v = Vec::new();
         match self.page {
@@ -905,16 +921,7 @@ impl ZoneAdmin {
             Page::BotSettings => {
                 v.push(Line::Players);
                 v.push(Line::Blank(false));
-                v.extend(
-                    [
-                        Row::Teams,
-                        Row::Keep,
-                        Row::BringIn,
-                        Row::EnterAt,
-                        Row::Buttons,
-                    ]
-                    .map(Line::Row),
-                );
+                v.extend([Row::Teams, Row::Keep, Row::BringIn, Row::EnterAt].map(Line::Row));
             }
             page => {
                 v.extend([Row::Set, Row::SetButtons].map(Line::Row));
@@ -927,12 +934,20 @@ impl ZoneAdmin {
                     .iter()
                     .copied()
                     .skip(self.bot_scroll)
-                    .take(BOT_LINES)
+                    .take(self.bot_lines())
                     .collect();
                 v.extend(shown.iter().map(|&i| Line::Row(Row::Bot(i))));
-                v.extend((shown.len()..BOT_LINES).map(|k| Line::Blank(k == 0 && bots.is_empty())));
-                v.push(Line::Row(Row::Buttons));
+                if bots.is_empty() {
+                    v.push(Line::Blank(true));
+                }
             }
+        }
+        if rows(lineup, self.page).contains(&Row::Buttons) {
+            // Down to the last line.
+            while v.len() < PANE_LINES - 1 {
+                v.push(Line::Blank(false));
+            }
+            v.push(Line::Row(Row::Buttons));
         }
         v.into_iter()
             .enumerate()
@@ -1097,7 +1112,7 @@ impl ZoneAdmin {
         self.bot_scroll = if up {
             self.bot_scroll.saturating_sub(1)
         } else {
-            (self.bot_scroll + 1).min(n.saturating_sub(BOT_LINES))
+            (self.bot_scroll + 1).min(n.saturating_sub(self.bot_lines()))
         };
         self.wheeled = true;
     }
@@ -1231,7 +1246,12 @@ impl ZoneAdmin {
 
         // Help line (the runner's note wins: it explains a problem).
         let help = note.map_or_else(|| self.help_line(lineup, library), str::to_owned);
-        text(&fit(&help, 72), 8.0, 305.0, TextColour::Green);
+        text(
+            &fit(&help, 72),
+            8.0,
+            crate::settings_screen::STATUS_Y,
+            TextColour::Green,
+        );
     }
 }
 
@@ -1588,6 +1608,22 @@ mod tests {
     }
 
     #[test]
+    fn buttons_sit_on_the_panes_last_line() {
+        let (mut z, l, _) = loaded();
+        for page in Page::ALL {
+            z.set_page(page);
+            let lines = z.lines(&l);
+            assert!(lines.len() <= PANE_LINES, "{page:?}");
+            if rows(&l, page).contains(&Row::Buttons) {
+                let (last, y) = *lines.last().unwrap();
+                assert_eq!(last, Line::Row(Row::Buttons), "{page:?}");
+                assert_eq!(lines.len(), PANE_LINES, "{page:?}");
+                assert!(y + ROW_H <= crate::settings_screen::LINE_Y);
+            }
+        }
+    }
+
+    #[test]
     fn every_button_row_fits_the_pane() {
         for page in Page::ALL {
             let mut z = ZoneAdmin::default();
@@ -1636,9 +1672,10 @@ mod tests {
     #[test]
     fn wheel_scrolls_bots_and_keys_bring_the_choice_back() {
         let (mut z, mut l, lib) = loaded();
-        for _ in 0..4 {
-            press(&mut z, &mut l, &lib, 2); // 12 bots
+        for _ in 0..17 {
+            press(&mut z, &mut l, &lib, 2); // 25 bots
         }
+        assert_eq!(z.bot_lines(), 19, "TW base's 16 fit at once");
         z.wheel(&l, false);
         z.wheel(&l, false);
         z.settle(&l);
@@ -1646,7 +1683,7 @@ mod tests {
         for _ in 0..30 {
             z.wheel(&l, false);
         }
-        assert_eq!(z.bot_scroll, 4, "no further than the last bot");
+        assert_eq!(z.bot_scroll, 6, "no further than the last bot");
         admin_on(Row::Bot(0), &mut z, &l);
         z.handle(AdminKey::Right, &mut l, &lib);
         z.settle(&l);
