@@ -984,3 +984,16 @@ Done (DESIGN "Spectator lines, basing ship link").
 
 Next:
 - Owner to try 0.0.36.
+
+## 2026-12-03 — Game screen settings, respawn countdown (v0.0.37)
+
+Done (DESIGN "Game screen settings, respawn countdown").
+
+Open:
+- Owner saw his "Solo" zero solo bot explode right after respawning while
+  he spectated it (v0.0.35). Not reproduced (5 minutes of game time,
+  alone and with TW base + a turret team: never under 2 s alive). Owner:
+  leave it for now.
+- Arena settings: team spawn X/Y/Radius editing (owner asked; design
+  proposed, waiting for his yes).
+- Banner (B in Continuum's Esc menu): own project.

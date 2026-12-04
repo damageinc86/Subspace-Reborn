@@ -11,7 +11,8 @@ use macroquad::prelude::*;
 const NAME_LEN: usize = 12;
 const SQUAD_LEN: usize = 10;
 /// Rows shown at once (nullspace-rs: a sliding view of 20).
-const ROWS: usize = 20;
+/// Rows shown by default ("Stat box lines" in Settings > Game screen).
+pub const ROWS: usize = 20;
 
 /// The stat box views, in F2 order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -88,6 +89,37 @@ pub struct Statbox {
     /// The ticked player, by name (so the tick stays on them while others
     /// come and go); `None` = the top player.
     pub selected_name: Option<String>,
+    /// Rows shown (0: [`ROWS`]); Settings > Game screen > Stat box lines.
+    pub rows: usize,
+}
+
+impl View {
+    /// In F2's order (Settings > Game screen > Stat box, by its place).
+    pub const ALL: [View; 7] = [
+        View::Names,
+        View::Points,
+        View::PointSort,
+        View::TeamSort,
+        View::Full,
+        View::Frequency,
+        View::Hidden,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            View::Names => "Names",
+            View::Points => "Points",
+            View::PointSort => "Point Sort",
+            View::TeamSort => "Team Sort",
+            View::Full => "Full",
+            View::Frequency => "Frequency",
+            View::Hidden => "Hidden",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        View::ALL.iter().position(|v| *v == self).unwrap_or(3)
+    }
 }
 
 impl Statbox {
@@ -164,7 +196,8 @@ impl Statbox {
         let (x0, y0) = (2.0, 2.0);
         let text_x = x0 + 13.0;
         let w = 13.0 + width_chars as f32 * BitmapFont::W + 4.0;
-        let shown = rows.len().min(ROWS);
+        let r = if self.rows == 0 { ROWS } else { self.rows };
+        let shown = rows.len().min(r);
         let h = 4.0 + (shown as f32 + 1.0) * BitmapFont::H + 6.0;
         draw_rectangle(x0, y0, w, h, Color::new(0.0, 0.0, 0.0, 0.85));
         let border = Color::new(0.52, 0.52, 0.56, 1.0);
@@ -177,9 +210,9 @@ impl Statbox {
         // Keep the ticked row in view.
         let sel_row = self.selected_row(players).unwrap_or(0);
         let top = sel_row
-            .saturating_sub(ROWS - 1)
-            .min(rows.len().saturating_sub(ROWS));
-        for (n, l) in rows.iter().skip(top).take(ROWS).enumerate() {
+            .saturating_sub(r - 1)
+            .min(rows.len().saturating_sub(r));
+        for (n, l) in rows.iter().skip(top).take(r).enumerate() {
             let y = line_y + 3.0 + n as f32 * BitmapFont::H;
             let c = match l.colour {
                 Colour::Own => TextColour::Yellow,

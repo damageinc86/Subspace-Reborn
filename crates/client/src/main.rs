@@ -430,6 +430,10 @@ async fn main() {
         view::set_map_brightness(options.map_brightness as f32 / 100.0);
         chat.lines = options.chat_lines as usize;
         chat.name_len = options.name_column as usize;
+        chat.ignore_macros = options.ignore_macros;
+        // Settings > Game screen: the stat box's view and height.
+        statbox.view = statbox::View::ALL[options.statbox_view as usize % 7];
+        statbox.rows = options.statbox_lines as usize;
         if options.fullscreen != fullscreen {
             fullscreen = options.fullscreen;
             fullscreen::set(fullscreen);
@@ -499,6 +503,8 @@ async fn main() {
         if matches!(screen, Screen::Playing) && !menu.selectable() && !settings_was_open {
             if actions.pressed(A::Statbox) {
                 statbox.next_view();
+                // Settings > Game screen > Stat box follows F2.
+                options.statbox_view = statbox.view.index() as u32;
             }
             // Spectating: PgUp / PgDn tick a player, Tab views them (as
             // Continuum; owner, 2026-12-03).

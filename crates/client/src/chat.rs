@@ -99,6 +99,8 @@ pub struct Chat {
     pub ignored: Vec<String>,
     /// `?nopubchat`: public messages are not added.
     pub no_pub_chat: bool,
+    /// Settings > Game screen > Ignore macros.
+    pub ignore_macros: bool,
     /// `?log`: every message added is also written here.
     pub log: Option<std::fs::File>,
 }
@@ -160,6 +162,18 @@ pub fn log_line(sender: &str, text: &str) -> String {
 }
 
 impl Chat {
+    /// A message another player sent with a macro: hidden while
+    /// "Ignore macros" is on (Continuum's I key; our own still show). No
+    /// caller until other people's messages arrive (online play); bots
+    /// send no macros.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn add_macro(&mut self, kind: Kind, sender: &str, text: &str) {
+        if self.ignore_macros && sender != "You" {
+            return;
+        }
+        self.add(kind, sender, text);
+    }
+
     pub fn add(&mut self, kind: Kind, sender: &str, text: &str) {
         if !sender.is_empty() && self.ignored.iter().any(|n| n.eq_ignore_ascii_case(sender)) {
             return;
@@ -329,6 +343,18 @@ impl Chat {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ignore_macros_hides_other_players_macros() {
+        let mut c = Chat::default();
+        c.add_macro(Kind::Public, "Pal", "spam");
+        c.ignore_macros = true;
+        c.add_macro(Kind::Public, "Pal", "more spam");
+        c.add_macro(Kind::Public, "You", "my own");
+        c.add(Kind::Public, "Pal", "typed");
+        let texts: Vec<&str> = c.messages.iter().map(|m| m.text.as_str()).collect();
+        assert_eq!(texts, ["spam", "my own", "typed"]);
+    }
+
     #[test]
     fn bot_commands_are_local() {
         assert!(super::is_local_command("?bot list"));

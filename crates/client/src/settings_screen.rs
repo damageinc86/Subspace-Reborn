@@ -98,7 +98,9 @@ impl Section {
     fn label(self) -> &'static str {
         match self {
             Section::Video => "Video",
-            Section::Hud => "HUD",
+            // HUD until the owner moved Continuum's Esc-menu settings
+            // here (2026-12-03).
+            Section::Hud => "Game screen",
             Section::Audio => "Audio",
             Section::Keys => "Keys",
             Section::Gamepad => "Gamepad",
@@ -149,6 +151,9 @@ pub enum Setting {
     ChatLines,
     NameColumn,
     FrameRate,
+    StatBox,
+    StatBoxLines,
+    IgnoreMacros,
     Mute,
     Volume,
     VoiceVolume,
@@ -168,8 +173,11 @@ impl Setting {
             Setting::HudSize => "HUD size",
             Setting::RadarSize => "Radar size",
             Setting::RadarZoom => "Radar zoom",
-            Setting::Names => "Names on ships",
-            Setting::ChatLines => "Chat lines",
+            Setting::Names => "Name tags",
+            Setting::ChatLines => "Messages",
+            Setting::StatBox => "Stat box",
+            Setting::StatBoxLines => "Stat box lines",
+            Setting::IgnoreMacros => "Ignore macros",
             Setting::NameColumn => "Name column",
             Setting::FrameRate => "Frame rate",
             Setting::Mute => "Mute",
@@ -182,7 +190,11 @@ impl Setting {
     fn is_switch(self) -> bool {
         matches!(
             self,
-            Setting::Fullscreen | Setting::FillScreen | Setting::Vsync | Setting::Mute
+            Setting::Fullscreen
+                | Setting::FillScreen
+                | Setting::Vsync
+                | Setting::Mute
+                | Setting::IgnoreMacros
         )
     }
 
@@ -209,8 +221,14 @@ impl Setting {
             Setting::HudSize => "Text, gauges, chat and menus, against the size the game picks itself.".into(),
             Setting::RadarSize => "How big the small radar is.".into(),
             Setting::RadarZoom => "How close the small radar shows the map: further right is closer.".into(),
-            Setting::Names => "What is written under each ship.".into(),
-            Setting::ChatLines => "Chat lines on screen. Auto is 8, and more while the menus are open.".into(),
+            Setting::Names => "What is written under each ship (Continuum's F3 name tags).".into(),
+            Setting::ChatLines => "Message lines on screen (Continuum's F5). Auto is 8, more while the menus are open.".into(),
+            Setting::StatBox => format!(
+                "What the stat box shows; {} goes through these in game.",
+                first_key(Action::Statbox)
+            ),
+            Setting::StatBoxLines => "How many lines tall the stat box is (Continuum's Adjust stat box).".into(),
+            Setting::IgnoreMacros => "Hide other players' chat macros (Continuum's Ignore macros).".into(),
             Setting::NameColumn => "How wide the name column in chat is.".into(),
             Setting::FrameRate => format!(
                 "Show pictures per second in the top corner. {} switches it in game.",
@@ -253,6 +271,11 @@ impl Setting {
             },
             Setting::NameColumn => format!("{} letters", o.name_column),
             Setting::FrameRate => on(o.frame_rate),
+            Setting::StatBox => crate::statbox::View::ALL[o.statbox_view as usize % 7]
+                .label()
+                .to_owned(),
+            Setting::StatBoxLines => format!("{} lines", o.statbox_lines),
+            Setting::IgnoreMacros => on(o.ignore_macros),
             Setting::Mute => on(o.mute),
             Setting::Volume => o.volume.to_string(),
             Setting::VoiceVolume => o.voice_volume.to_string(),
@@ -300,6 +323,15 @@ impl Setting {
             Setting::ChatLines => o.chat_lines = stepped(o.chat_lines, 0, 40, 1),
             Setting::NameColumn => o.name_column = stepped(o.name_column, 4, 24, 1),
             Setting::FrameRate => o.frame_rate = !o.frame_rate,
+            Setting::StatBox => {
+                o.statbox_view = if up {
+                    (o.statbox_view + 1) % 7
+                } else {
+                    (o.statbox_view + 6) % 7
+                }
+            }
+            Setting::StatBoxLines => o.statbox_lines = stepped(o.statbox_lines, 1, 40, 1),
+            Setting::IgnoreMacros => o.ignore_macros = !o.ignore_macros,
             Setting::Mute => o.mute = !o.mute,
             Setting::Volume => o.volume = stepped(o.volume, 0, 100, 5),
             Setting::VoiceVolume => o.voice_volume = stepped(o.voice_volume, 0, 100, 5),
@@ -335,8 +367,18 @@ fn lines(section: Section, o: &Options) -> Vec<Line> {
             MapBrightness,
             RadarFade,
         ]),
+        // Continuum's Esc-menu settings first (owner, 2026-12-03).
         Section::Hud => settings(&[
-            HudSize, RadarSize, RadarZoom, Names, ChatLines, NameColumn, FrameRate,
+            StatBox,
+            StatBoxLines,
+            Names,
+            RadarSize,
+            ChatLines,
+            IgnoreMacros,
+            HudSize,
+            RadarZoom,
+            NameColumn,
+            FrameRate,
         ]),
         Section::Audio => settings(&[Mute, Volume, VoiceVolume]),
         Section::Keys | Section::Gamepad => Action::ALL

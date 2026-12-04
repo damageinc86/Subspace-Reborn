@@ -765,6 +765,14 @@ pub struct Options {
     pub chat_lines: u32,
     pub name_column: u32,
     pub frame_rate: bool,
+    /// The F2 stat box's view, by its place in `statbox::View::ALL`
+    /// (3: Team Sort).
+    pub statbox_view: u32,
+    /// Stat box lines (Continuum's PgUp/PgDn "Adjust stat box"; owner,
+    /// 2026-12-03).
+    pub statbox_lines: u32,
+    /// Hide other players' chat macros (Continuum's I = Ignore macros).
+    pub ignore_macros: bool,
     // Audio
     pub mute: bool,
     pub volume: u32,
@@ -793,6 +801,9 @@ impl Default for Options {
             chat_lines: 0,
             name_column: 10,
             frame_rate: false,
+            statbox_view: 3,
+            statbox_lines: 20,
+            ignore_macros: false,
             mute: false,
             volume: 60,
             voice_volume: 100,
@@ -897,6 +908,9 @@ impl Options {
                 s("ChatLines", self.chat_lines.to_string()),
                 s("NameColumn", self.name_column.to_string()),
                 s("FrameRate", on_off(self.frame_rate).into()),
+                s("StatBox", self.statbox_view.to_string()),
+                s("StatBoxLines", self.statbox_lines.to_string()),
+                s("IgnoreMacros", on_off(self.ignore_macros).into()),
             ],
         );
         section(
@@ -1005,6 +1019,9 @@ impl Options {
             chat_lines: num("hud", "ChatLines", None, 0, 40, d.chat_lines),
             name_column: num("hud", "NameColumn", None, 4, 24, d.name_column),
             frame_rate: flag("hud", "FrameRate", d.frame_rate),
+            statbox_view: num("hud", "StatBox", None, 0, 6, d.statbox_view),
+            statbox_lines: num("hud", "StatBoxLines", None, 1, 40, d.statbox_lines),
+            ignore_macros: flag("hud", "IgnoreMacros", d.ignore_macros),
             mute: flag("audio", "Mute", d.mute),
             volume: num("audio", "Volume", None, 0, 100, d.volume),
             voice_volume: num("audio", "VoiceVolume", None, 0, 100, d.voice_volume),

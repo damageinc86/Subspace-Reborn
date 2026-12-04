@@ -1440,6 +1440,23 @@ Spec: `docs/superpowers/specs/2026-12-03-zero-bot-menus-design.md`.
   drawing share one layout (`ZoneAdmin::lines`). Developer option
   `SSR_ADMIN_PAGE=bots|solo|turret` (screenshots).
 
+## Game screen settings, respawn countdown (owner, 2026-12-03; v0.0.37)
+
+- **Settings' HUD section is now "Game screen"** (owner), holding
+  Continuum's Esc-menu settings first (owner crossed out Help ticker,
+  Engine sounds, Arena List and the ship list): Stat box (the view F2
+  cycles through; F2 updates it), Stat box lines (Continuum's PgUp/PgDn
+  "Adjust stat box", 1-40, default 20), Name tags (F3; was "Names on
+  ships"), Radar size (F4), Messages (F5; was "Chat lines"), Ignore
+  macros (I: hides other players' macro messages; nothing to hide until
+  online play), then HUD size, Radar zoom, Name column, Frame rate.
+  Saved in `settings.cfg` [HUD] as `StatBox`, `StatBoxLines`,
+  `IgnoreMacros`. Quit (Ships menu) and Help (F1) already existed.
+  Banner (B) is its own project, later.
+- **Red respawn countdown** (owner; nullspace `PlayerManager::Render`):
+  after our explosion, the seconds until we come back ("%.1f") in the
+  font's deep red in the middle of the screen (`Game::respawn_countdown`).
+
 ## Spectator lines, basing ship link (owner, 2026-12-03; v0.0.36)
 
 - **Spectating someone shows Continuum's lines about them** (owner;
