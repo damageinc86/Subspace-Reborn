@@ -999,3 +999,6 @@ Open:
 - Arena settings: team spawn editing done; ship settings files from the
   Engineering Bay still to come there.
 - Banner (B in Continuum's Esc menu): own project.
+
+Next session: `docs/HANDOFF-banner.md` (banners, and a turret graphic issue
+the owner will describe). 0.0.37 was tagged `0.0.37` (no `v`).
