@@ -274,14 +274,12 @@ async fn main() {
     let mut roster_down = controls::KeyRepeat::default();
     // Developer option SSR_ADMIN_PAGE=bots|solo|turret: Zone Admin's page
     // (screenshots).
-    if let Ok(v) = std::env::var("SSR_ADMIN_PAGE") {
-        let page = match v.to_lowercase().as_str() {
-            "solo" => zone_admin::Page::Solo,
-            "turret" => zone_admin::Page::Turret,
-            _ => zone_admin::Page::Bots,
-        };
-        zone_admin.set_page(page);
-    }
+    let admin_page = std::env::var("SSR_ADMIN_PAGE").ok().map(|v| {
+        zone_admin::Page::ALL
+            .into_iter()
+            .find(|p| p.name().eq_ignore_ascii_case(&v))
+            .unwrap_or(zone_admin::Page::Bots)
+    });
     let mut bot_library = bot_files::library().0;
     let mut bot_editor: Option<bot_editor::BotEditor> = None;
     // Developer option SSR_BOT_EDITOR=1: start in the Workshop's Bot editor.
@@ -298,6 +296,10 @@ async fn main() {
     if let Ok(v) = std::env::var("SSR_SETTINGS") {
         let (name, line) = v.split_once(',').unwrap_or((&v, "0"));
         settings.show_at(name, line.parse().unwrap_or(0));
+    }
+    // Developer option SSR_ADMIN_PAGE=<a Zone Admin line's name>.
+    if let Some(p) = admin_page {
+        settings.choose_admin(Some(p));
     }
     let mut sounds = sound::Sounds::load(options.mute).await;
     let mut effects = combat::Effects::default();
@@ -467,10 +469,12 @@ async fn main() {
                     bot_library = lib;
                     zone_admin.show_problems(&problems);
                 }
+                // The page of the Zone Admin line chosen in the list.
+                zone_admin.set_page(settings.admin_page());
                 zone_admin_keys(&mut zone_admin, &keyboard, &mut game, &mut bot_library);
                 zone_admin_mouse(
                     &mut zone_admin,
-                    settings.window_origin(),
+                    settings.pane_origin(),
                     &mut game,
                     &mut bot_library,
                 );
@@ -733,7 +737,7 @@ async fn main() {
                 let note = game.bots.note.clone();
                 zone_admin.zone_name = game.zone_name().to_owned();
                 zone_admin.draw(
-                    settings.window_origin(),
+                    settings.pane_origin(),
                     &menu.font,
                     &game.bots.lineup,
                     &bot_library,
@@ -1026,7 +1030,7 @@ async fn main() {
             let note = game.bots.note.clone();
             zone_admin.zone_name = game.zone_name().to_owned();
             zone_admin.draw(
-                settings.window_origin(),
+                settings.pane_origin(),
                 &menu.font,
                 &game.bots.lineup,
                 &bot_library,
@@ -1230,6 +1234,8 @@ fn zone_admin_keys(
     ];
     let mut todo: Vec<AdminKey> = keys
         .iter()
+        // Ctrl+Left / Ctrl+Right fold and open the list's folders.
+        .filter(|(k, _)| !(ctrl && matches!(k, KeyCode::Left | KeyCode::Right)))
         .filter(|(k, _)| pressed(*k))
         .map(|(_, a)| *a)
         .collect();
@@ -1282,17 +1288,7 @@ fn zone_admin_result(
             game.save_lineup()
                 .map(|()| "Lineup saved with the zone.".to_string()),
         ),
-        AdminResult::SaveSet(name) => {
-            let set = bots::set::BotSet {
-                name,
-                bots: game
-                    .bots
-                    .lineup
-                    .bots
-                    .iter()
-                    .map(|b| b.spec.clone())
-                    .collect(),
-            };
+        AdminResult::SaveSet(set) => {
             let r = bot_files::save_set(&set)
                 .map(|()| format!("Saved as set \"{}\" (rename it in the Workshop).", set.name));
             *library = bot_files::library().0;

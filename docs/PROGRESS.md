@@ -951,3 +951,18 @@ Next:
 - Owner to try 0.0.33.
 - Continuum analysis: trace how its code reaches its message strings, so
   each rule can be tied to its function.
+
+## 2026-12-03 — Zone Admin tree, spectators (v0.0.34)
+
+Done (DESIGN "Zone Admin tree and spectators"):
+- Spectators: spectator frequency and back (ASSS), "S" marks in F2.
+- Settings' left-hand list: Zone Admin / Bot settings folders with
+  neon-green arrows; pages General, Arena (notes for now), Bot settings,
+  Bots, Zero bots basing, Zero bot solo, Zero bot turret, each with its
+  own sets (Load replaces only its bots). Window 32 px wider.
+
+Next:
+- Owner to try 0.0.34.
+- General settings: arena welcome message (owner's next idea), menu
+  colours. Arena settings: ship settings files from the Engineering Bay,
+  spawn spots.

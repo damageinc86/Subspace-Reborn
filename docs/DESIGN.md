@@ -1440,6 +1440,46 @@ Spec: `docs/superpowers/specs/2026-12-03-zero-bot-menus-design.md`.
   drawing share one layout (`ZoneAdmin::lines`). Developer option
   `SSR_ADMIN_PAGE=bots|solo|turret` (screenshots).
 
+## Zone Admin tree and spectators (owner, 2026-12-03; v0.0.34)
+
+Spec: `docs/superpowers/specs/2026-12-03-zone-admin-tree-design.md`.
+Replaces the v0.0.32 page buttons ("Zero bot menus" above).
+
+- **Settings' left-hand list is a folding tree:** `Zone Admin` >
+  `General settings`, `Arena settings`, `Bot settings` > `Bots`, `Zero
+  bots basing`, `Zero bot solo`, `Zero bot turret`. Folders show the
+  roster's arrow shape (`spectate.bm2` frame 0) in our neon green
+  (115, 255, 99; owner: not red), pointing down when open, right when
+  folded; both start open. Click the arrow to fold / open; Tab / Shift+Tab
+  step through every line; Ctrl+Right / Ctrl+Left open / fold the chosen
+  folder (Claude's call). Folding away the chosen line chooses the folder.
+- **The Settings window is 32 pixels (4 characters) wider** (624) so
+  "Zero bots basing" fits the list; everything right of it moved over
+  (`settings_screen::WIDER`).
+- **Pages** (the right-hand pane, "in the same fashion"): Zone Admin and
+  General settings: the zone, and a note (later: arena welcome message,
+  menu colours). Arena settings: a note (later: ship settings files from
+  the Engineering Bay, spawn spots). Bot settings: players line, Teams,
+  Keep arena at, Bring in, Enter at, Deploy all / Recall all. Each bot
+  page: its sets, Load / Add to current / Save as set, (turret: Team
+  freq), its bots, Deploy / Recall / Add bot / Remove.
+- **A page's sets and bots are its own** (owner: Load replaces only that
+  page's bots). A bot's behaviour decides its page (ours -> Bots, Base
+  Spider/Shark/Terrier/Javelin -> Zero bots basing, Zero solo, Zero
+  turret). A set shows on every page it has bots for; Load / Add take
+  only that page's part; Save as set saves only that page's bots. The
+  Behaviour column cycles within the page. Basing's Add bot: a Base
+  Spider in a Spider (Claude's call).
+- **Spectators** (ASSS `freqman.c`, `arenaman.c`; nullspace `StatBox`):
+  spectating puts a player on `Team:SpectatorFrequency` (default 8025;
+  trench.conf 9999); leaving it, on the first empty team of the first
+  `Team:DesiredTeams` (default 2), else the emptiest not full
+  (`Team:MaxPerTeam`), else the next team after those (`World::
+  entry_frequency`). A bot comes back on its menu frequency instead (the
+  menu wins). The roster marks spectators with a green "S" (frame 1 of
+  `spectate.bm2`), a ticked spectator frame 2. The spectator group's
+  header shows `----` like every frequency of 100 and up (owner: correct).
+
 ## Housekeeping (owner, 2026-12-03; v0.0.33)
 
 - **Roster PgUp/PgDn repeat while held** (`controls::KeyRepeat`): one

@@ -15,23 +15,28 @@ use crate::options::{
 };
 use crate::ui::{tube_frame, BitmapFont, TextColour};
 use crate::view;
+use crate::zone_admin::Page;
 use macroquad::prelude::*;
 
-pub const W: f32 = 592.0;
+/// 592 wide until the Zone Admin's folding list (owner, 2026-12-03)
+/// needed 4 more characters on the left for "Zero bots basing".
+pub const W: f32 = 592.0 + WIDER;
+/// How much the left-hand list grew: everything right of it moved by this.
+pub const WIDER: f32 = 32.0;
 pub const H: f32 = 358.0;
 const ROW: f32 = 14.0;
 /// Lines in the list area.
 const LIST_ROWS: usize = 18;
 const SECTION_X: f32 = 10.0;
-const DIVIDER_X: f32 = 133.0;
-const COL1: f32 = 138.0;
-const COL2: f32 = 258.0;
+const DIVIDER_X: f32 = 133.0 + WIDER;
+const COL1: f32 = 138.0 + WIDER;
+const COL2: f32 = 258.0 + WIDER;
 
 /// Where values start: further right in sections with long setting names
 /// ("Fullscreen windowed"), so names and values never overlap.
 fn col2(section: Section) -> f32 {
     match section {
-        Section::Video | Section::Hud | Section::Audio => 298.0,
+        Section::Video | Section::Hud | Section::Audio => 298.0 + WIDER,
         _ => COL2,
     }
 }
@@ -46,8 +51,12 @@ const LINE_Y: f32 = 298.0;
 const STATUS_Y: f32 = 305.0;
 const FOOTER_Y: f32 = 336.0;
 /// Button columns on key, gamepad and macro lines.
-const KEY_BUTTONS: [(&str, f32); 3] = [("Change", 426.0), ("Add", 490.0), ("Clear", 530.0)];
-const PAD_BUTTONS: [(&str, f32); 2] = [("Change", 466.0), ("Clear", 530.0)];
+const KEY_BUTTONS: [(&str, f32); 3] = [
+    ("Change", 426.0 + WIDER),
+    ("Add", 490.0 + WIDER),
+    ("Clear", 530.0 + WIDER),
+];
+const PAD_BUTTONS: [(&str, f32); 2] = [("Change", 466.0 + WIDER), ("Clear", 530.0 + WIDER)];
 
 const BACKGROUND: Color = rgb(10, 25, 10);
 const HIGHLIGHT: Color = rgb(24, 57, 16);
@@ -394,6 +403,90 @@ pub struct SettingsScreen {
     pub bar_step: Option<bool>,
     /// Show the Zone Admin section (a zone admin, in a zone).
     pub admin_visible: bool,
+    /// The Zone Admin line chosen in its folding list (`None`: the Zone
+    /// Admin line itself).
+    admin_line: Option<Page>,
+    /// The Zone Admin and Bot settings folders, folded away (both start
+    /// open: owner, 2026-12-03).
+    admin_folded: bool,
+    bots_folded: bool,
+}
+
+/// A line of the left-hand list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SideLine {
+    /// A section, by its place in [`Section::ALL`].
+    Section(usize),
+    /// A line under Zone Admin.
+    Admin(Page),
+}
+
+impl SideLine {
+    /// How far in it is drawn: 0 a section, 1 under Zone Admin, 2 under
+    /// Bot settings.
+    fn depth(self) -> f32 {
+        match self {
+            SideLine::Section(_) => 0.0,
+            SideLine::Admin(Page::General | Page::Arena | Page::BotSettings) => 1.0,
+            SideLine::Admin(_) => 2.0,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            SideLine::Section(i) => Section::ALL[i].label(),
+            SideLine::Admin(p) => p.name(),
+        }
+    }
+}
+
+/// Pixels a nested line moves in.
+const INDENT: f32 = 8.0;
+
+/// The roster's arrow (`spectate.bm2` frame 0: a red tick pointing right)
+/// as (x, y, brightness 0-1) pixels, for the folding list's arrows,
+/// drawn in our neon green (owner, 2026-12-03).
+fn arrow_pixels() -> &'static [(u8, u8, f32)] {
+    static PIXELS: std::sync::OnceLock<Vec<(u8, u8, f32)>> = std::sync::OnceLock::new();
+    PIXELS.get_or_init(|| {
+        let img = crate::art::decode(include_bytes!("../../../assets/graphics/spectate.bm2"))
+            .expect("built-in ticks");
+        let mut v = Vec::new();
+        for y in 0..8u32 {
+            for x in 0..8u32 {
+                let [r, g, b, _] = img.get(x, y);
+                let bright = r.max(g).max(b);
+                if bright > 0 {
+                    // The tick's red is 206: as bright as that, in green.
+                    v.push((x as u8, y as u8, (f32::from(bright) / 206.0).min(1.0)));
+                }
+            }
+        }
+        v
+    })
+}
+
+/// The font's neon green (`tallfont.bm2`, its green band).
+const NEON: (f32, f32, f32) = (115.0 / 255.0, 1.0, 99.0 / 255.0);
+
+/// Draw a folding arrow at (`x`, `y`): pointing down when `open`, right
+/// when folded.
+fn draw_fold_arrow(x: f32, y: f32, open: bool) {
+    for &(px, py, k) in arrow_pixels() {
+        // Turned a quarter clockwise for "open": (x, y) -> (6 - y, x).
+        let (dx, dy) = if open {
+            (6 - py as i32, px as i32)
+        } else {
+            (px as i32, py as i32)
+        };
+        draw_rectangle(
+            x + dx as f32,
+            y + dy as f32,
+            1.0,
+            1.0,
+            Color::new(NEON.0 * k, NEON.1 * k, NEON.2 * k, 1.0),
+        );
+    }
 }
 
 impl Default for SettingsScreen {
@@ -412,6 +505,9 @@ impl Default for SettingsScreen {
             from_bar: false,
             bar_step: None,
             admin_visible: false,
+            admin_line: None,
+            admin_folded: false,
+            bots_folded: false,
         }
     }
 }
@@ -487,14 +583,124 @@ impl SettingsScreen {
         self.open && self.section() == Section::ZoneAdmin
     }
 
-    /// The window's top-left corner on screen.
-    pub fn window_origin(&self) -> (f32, f32) {
-        self.origin()
+    /// Where the Zone Admin's pane is drawn from: the window's corner, as
+    /// it was before the left-hand list grew [`WIDER`].
+    pub fn pane_origin(&self) -> (f32, f32) {
+        let (x, y) = self.origin();
+        (x + WIDER, y)
+    }
+
+    /// The Zone Admin page to show: the chosen line's (the Zone Admin
+    /// line itself shows General settings).
+    pub fn admin_page(&self) -> Page {
+        self.admin_line.unwrap_or(Page::General)
+    }
+
+    /// Choose the Zone Admin line `line` (developer option, tests).
+    pub fn choose_admin(&mut self, line: Option<Page>) {
+        if let Some(i) = Section::ALL.iter().position(|s| *s == Section::ZoneAdmin) {
+            self.admin_visible = true;
+            if self.section != i {
+                self.set_section(i);
+            }
+            self.admin_line = line;
+        }
+    }
+
+    /// The left-hand list: the sections, and under Zone Admin (unless
+    /// folded) its lines.
+    pub fn side_lines(&self) -> Vec<SideLine> {
+        let mut v = Vec::new();
+        for (i, s) in self.sections().iter().enumerate() {
+            v.push(SideLine::Section(i));
+            if *s == Section::ZoneAdmin && !self.admin_folded {
+                v.extend([Page::General, Page::Arena, Page::BotSettings].map(SideLine::Admin));
+                if !self.bots_folded {
+                    v.extend(
+                        [Page::Bots, Page::Basing, Page::Solo, Page::Turret].map(SideLine::Admin),
+                    );
+                }
+            }
+        }
+        v
+    }
+
+    /// The chosen line of the left-hand list.
+    pub fn side_line(&self) -> SideLine {
+        match (self.section(), self.admin_line) {
+            (Section::ZoneAdmin, Some(p)) => SideLine::Admin(p),
+            _ => SideLine::Section(self.section),
+        }
+    }
+
+    fn choose_side(&mut self, line: SideLine) {
+        match line {
+            SideLine::Section(i) => {
+                if i != self.section || self.admin_line.is_some() {
+                    self.set_section(i);
+                }
+                self.admin_line = None;
+            }
+            SideLine::Admin(p) => self.choose_admin(Some(p)),
+        }
+    }
+
+    /// A folder line's folded flag (`None`: not a folder).
+    fn folder(&self, line: SideLine) -> Option<bool> {
+        match line {
+            SideLine::Section(i) if Section::ALL[i] == Section::ZoneAdmin => {
+                Some(self.admin_folded)
+            }
+            SideLine::Admin(Page::BotSettings) => Some(self.bots_folded),
+            _ => None,
+        }
+    }
+
+    /// Fold (`fold`) or open a folder line. Folding away the chosen line
+    /// chooses the folder.
+    pub fn fold(&mut self, line: SideLine, fold: bool) {
+        match line {
+            SideLine::Section(i) if Section::ALL[i] == Section::ZoneAdmin => {
+                self.admin_folded = fold;
+                if fold && self.section() == Section::ZoneAdmin {
+                    self.admin_line = None;
+                }
+            }
+            SideLine::Admin(Page::BotSettings) => {
+                self.bots_folded = fold;
+                if fold
+                    && self
+                        .admin_line
+                        .is_some_and(|p| SideLine::Admin(p).depth() == 2.0)
+                {
+                    self.admin_line = Some(Page::BotSettings);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Tab / Shift+Tab: the next (previous) line of the list.
+    fn step_side(&mut self, back: bool) {
+        let lines = self.side_lines();
+        let n = lines.len();
+        let at = lines
+            .iter()
+            .position(|l| *l == self.side_line())
+            .unwrap_or(0);
+        let next = if back { (at + n - 1) % n } else { (at + 1) % n };
+        self.choose_side(lines[next]);
+    }
+
+    /// Where a line's folding arrow is (x, from the window's left).
+    fn arrow_x(line: SideLine) -> f32 {
+        SECTION_X + line.depth() * INDENT + line.label().len() as f32 * 8.0 + 6.0
     }
 
     pub fn show(&mut self) {
         if self.section >= self.count() {
             self.set_section(0);
+            self.admin_line = None;
         }
         self.from_bar = false;
         self.open = true;
@@ -667,12 +873,13 @@ impl SettingsScreen {
             if pressed(KeyCode::Escape) {
                 self.open = false;
             } else if pressed(KeyCode::Tab) {
-                let n = self.count();
-                self.set_section(if shift {
-                    self.section + n - 1
-                } else {
-                    self.section + 1
-                });
+                self.step_side(shift);
+            } else if ctrl && (pressed(KeyCode::Left) || pressed(KeyCode::Right)) {
+                // Ctrl+Left folds, Ctrl+Right opens the chosen folder.
+                let line = self.side_line();
+                if self.folder(line).is_some() {
+                    self.fold(line, pressed(KeyCode::Left));
+                }
             } else {
                 self.mouse(o, &[]);
             }
@@ -703,12 +910,7 @@ impl SettingsScreen {
             return;
         }
         if pressed(KeyCode::Tab) {
-            let n = self.count();
-            self.set_section(if shift {
-                self.section + n - 1
-            } else {
-                self.section + 1
-            });
+            self.step_side(shift);
             return;
         }
         if pressed(KeyCode::Up) {
@@ -983,8 +1185,13 @@ impl SettingsScreen {
         }
         let row = row as usize;
         if (0.0..DIVIDER_X).contains(&x) {
-            if row < self.count() {
-                self.set_section(row);
+            if let Some(&line) = self.side_lines().get(row) {
+                let ax = Self::arrow_x(line);
+                match self.folder(line) {
+                    // The arrow folds or opens.
+                    Some(folded) if (ax - 3.0..ax + 11.0).contains(&x) => self.fold(line, !folded),
+                    _ => self.choose_side(line),
+                }
             }
             return;
         }
@@ -1046,17 +1253,21 @@ impl SettingsScreen {
 
         // Sections.
         text("Section", SECTION_X, HEADER_Y, TextColour::Crimson);
-        for (i, s) in self.sections().iter().enumerate() {
+        let chosen = self.side_line();
+        for (i, line) in self.side_lines().into_iter().enumerate() {
             let y = FIRST_ROW_Y + i as f32 * ROW;
-            if i == self.section {
+            if line == chosen {
                 fill(8.0, y - 1.0, DIVIDER_X - 11.0, ROW, HIGHLIGHT);
             }
-            let c = if i == self.section {
+            let c = if line == chosen {
                 TextColour::White
             } else {
                 TextColour::Green
             };
-            text(s.label(), SECTION_X, y, c);
+            text(line.label(), SECTION_X + line.depth() * INDENT, y, c);
+            if let Some(folded) = self.folder(line) {
+                draw_fold_arrow(ox + Self::arrow_x(line), oy + y + 2.0, !folded);
+            }
         }
 
         // The list.
@@ -1238,6 +1449,88 @@ mod tests {
         let s = SettingsScreen::default();
         assert!(!s.sections().contains(&Section::ZoneAdmin));
         assert_eq!(s.sections().len(), 6);
+    }
+
+    #[test]
+    fn zone_admin_folds_like_a_tree() {
+        let mut s = SettingsScreen {
+            admin_visible: true,
+            ..Default::default()
+        };
+        let za = SideLine::Section(6);
+        let names = |s: &SettingsScreen| -> Vec<&str> {
+            s.side_lines().into_iter().map(|l| l.label()).collect()
+        };
+        // Both folders start open (owner, 2026-12-03).
+        assert_eq!(
+            names(&s)[6..],
+            [
+                "Zone Admin",
+                "General settings",
+                "Arena settings",
+                "Bot settings",
+                "Bots",
+                "Zero bots basing",
+                "Zero bot solo",
+                "Zero bot turret"
+            ]
+        );
+        // Every line fits left of the divider (with an arrow on folders).
+        for l in s.side_lines() {
+            let end = SECTION_X + l.depth() * INDENT + l.label().len() as f32 * 8.0;
+            let end = if s.folder(l).is_some() {
+                SettingsScreen::arrow_x(l) + 8.0
+            } else {
+                end
+            };
+            assert!(end < DIVIDER_X, "{} ends at {end}", l.label());
+        }
+        // Choose a bot page, then fold Bot settings: Bot settings is chosen.
+        s.choose_admin(Some(Page::Solo));
+        assert_eq!(s.admin_page(), Page::Solo);
+        s.fold(SideLine::Admin(Page::BotSettings), true);
+        assert_eq!(names(&s).len(), 10);
+        assert_eq!(s.side_line(), SideLine::Admin(Page::BotSettings));
+        // Fold Zone Admin: Zone Admin is chosen, showing General settings.
+        s.fold(za, true);
+        assert_eq!(names(&s).len(), 7);
+        assert_eq!(s.side_line(), za);
+        assert_eq!(s.admin_page(), Page::General);
+        s.fold(za, false);
+        s.fold(SideLine::Admin(Page::BotSettings), false);
+        assert_eq!(names(&s).len(), 14);
+    }
+
+    #[test]
+    fn tab_steps_through_every_line() {
+        let mut s = SettingsScreen {
+            admin_visible: true,
+            ..Default::default()
+        };
+        let mut seen = vec![s.side_line()];
+        for _ in 0..13 {
+            s.step_side(false);
+            seen.push(s.side_line());
+        }
+        assert_eq!(seen, s.side_lines());
+        s.step_side(false);
+        assert_eq!(s.side_line(), SideLine::Section(0), "wraps");
+        s.step_side(true);
+        assert_eq!(
+            s.side_line(),
+            SideLine::Admin(Page::Turret),
+            "Shift+Tab back"
+        );
+        assert!(s.on_zone_admin() || !s.open);
+    }
+
+    #[test]
+    fn the_fold_arrow_is_the_roster_tick() {
+        let px = arrow_pixels();
+        assert_eq!(px.len(), 16, "the tick's 16 pixels");
+        assert!(px
+            .iter()
+            .all(|&(x, y, k)| x < 7 && y < 7 && k > 0.0 && k <= 1.0));
     }
 
     #[test]

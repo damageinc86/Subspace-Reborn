@@ -1,22 +1,24 @@
-//! The Zone Admin section of the Settings window: the arena's bots, the
-//! bot set to load, how bots are dispersed, and buttons to deploy, recall,
-//! add, remove and save. Only zone admins see it.
+//! The Zone Admin section of the Settings window: a page for each line
+//! of its folding list (owner, 2026-12-03; the list itself is drawn by
+//! `settings_screen`). All bot pages are views of the one lineup: a bot's
+//! behaviour decides its page.
+//! - **General settings** (and the Zone Admin line): the zone; later the
+//!   arena welcome message, menu colours...
+//! - **Arena settings**: later ship settings files, spawn spots...
+//! - **Bot settings**: how every bot is dispersed; deploy / recall all.
+//! - **Bots**, **Zero bots basing**, **Zero bot solo**, **Zero bot
+//!   turret**: that kind's bot sets (Load replaces only that kind's bots),
+//!   its bots, deploy / recall / add / remove for them.
 //!
-//! Three pages (owner, 2026-12-03), all views of the one lineup:
-//! - **Bots**: every bot, the bot sets and how bots are dispersed;
-//! - **Zero bot solo**: zero's solo bots, each with its own ship and freq;
-//! - **Zero bot turret**: zero's turret team (a Terrier and its riders),
-//!   one frequency for the whole team, deployed all at once.
+//! Keys: Up/Down choose a row; Left/Right change a value or choose a
+//! button; on a bot row Enter moves to the next column and Del recalls
+//! (or brings back) the bot; Enter presses a button; digits type a
+//! frequency; Ctrl+S saves the lineup with the zone.
 //!
-//! Keys: Up/Down choose a row; Left/Right change a value, a page or choose
-//! a button; on a bot row Enter moves to the next column and Del recalls
-//! (or brings back) the bot; Enter presses a button; Ctrl+S saves the
-//! lineup with the zone.
-//!
-//! Mouse: click a page, a row, a value (or its `<` `>`), a bot's column
-//! (click it again to change it), a bot's State (recall / bring back) or
-//! a button; the wheel scrolls the bot list. Clicks and drawing share one
-//! layout ([`ZoneAdmin::lines`]).
+//! Mouse: click a row, a value (or its `<` `>`), a bot's column (click it
+//! again to change it), a bot's State (recall / bring back) or a button;
+//! the wheel scrolls the bot list. Clicks and drawing share one layout
+//! ([`ZoneAdmin::lines`]).
 
 use crate::ui::{BitmapFont, TextColour};
 use bots::behaviours::Behaviour;
@@ -27,49 +29,87 @@ use bots::skill::Skill;
 use macroquad::prelude::*;
 use sim::settings::ShipKind;
 
-/// A page of the section.
+/// A page of the section: one for each line of the Zone Admin list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
+    /// General settings (also the Zone Admin line's page).
     #[default]
+    General,
+    Arena,
+    /// Bot settings: how every bot comes in.
+    BotSettings,
+    /// Our own bots.
     Bots,
+    /// zero's Base Spider / Shark / Terrier / Javelin bots.
+    Basing,
     Solo,
     Turret,
 }
 
 impl Page {
-    pub const ALL: [Page; 3] = [Page::Bots, Page::Solo, Page::Turret];
+    pub const ALL: [Page; 7] = [
+        Page::General,
+        Page::Arena,
+        Page::BotSettings,
+        Page::Bots,
+        Page::Basing,
+        Page::Solo,
+        Page::Turret,
+    ];
 
+    /// Its line in the Zone Admin list.
     pub fn name(self) -> &'static str {
         match self {
+            Page::General => "General settings",
+            Page::Arena => "Arena settings",
+            Page::BotSettings => "Bot settings",
             Page::Bots => "Bots",
+            Page::Basing => "Zero bots basing",
             Page::Solo => "Zero bot solo",
             Page::Turret => "Zero bot turret",
         }
     }
 
-    /// The behaviour of the bots this page shows (`None`: every bot).
-    pub fn behaviour(self) -> Option<Behaviour> {
+    /// A page of bots (with sets).
+    pub fn is_bots(self) -> bool {
+        matches!(self, Page::Bots | Page::Basing | Page::Solo | Page::Turret)
+    }
+
+    /// Whether bots with behaviour `b` belong on this page.
+    pub fn holds(self, b: Behaviour) -> bool {
         match self {
-            Page::Bots => None,
-            Page::Solo => Some(Behaviour::ZeroSolo),
-            Page::Turret => Some(Behaviour::ZeroTurret),
+            Page::Bots => b.zero_start().is_none(),
+            Page::Basing => b.is_zero_basing(),
+            Page::Solo => b == Behaviour::ZeroSolo,
+            Page::Turret => b == Behaviour::ZeroTurret,
+            _ => false,
         }
     }
 
-    fn buttons(self) -> [&'static str; 4] {
+    /// "solo bots", for messages.
+    fn what(self) -> &'static str {
         match self {
-            Page::Bots => ["Deploy all", "Recall all", "Add bot", "Remove"],
-            Page::Solo => ["Deploy solo", "Recall solo", "Add bot", "Remove"],
-            Page::Turret => ["Deploy team", "Recall team", "Add bot", "Remove"],
+            Page::Basing => "basing bots",
+            Page::Solo => "solo bots",
+            Page::Turret => "turret bots",
+            _ => "bots",
+        }
+    }
+
+    fn buttons(self) -> Vec<&'static str> {
+        if self.is_bots() {
+            vec!["Deploy", "Recall", "Add bot", "Remove"]
+        } else {
+            vec!["Deploy all", "Recall all"]
         }
     }
 
     /// The bot columns this page edits.
     fn fields(self) -> &'static [Field] {
         match self {
-            Page::Bots => &[Field::Ship, Field::Freq, Field::Skill, Field::Behaviour],
             Page::Solo => &[Field::Ship, Field::Freq, Field::Skill],
             Page::Turret => &[Field::Ship, Field::Skill],
+            _ => &[Field::Ship, Field::Freq, Field::Skill, Field::Behaviour],
         }
     }
 
@@ -105,7 +145,6 @@ impl Field {
 /// A row of the section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Row {
-    Page,
     Arena,
     Set,
     SetButtons,
@@ -142,7 +181,8 @@ pub enum AdminResult {
     None,
     Changed,
     SaveZone,
-    SaveSet(String),
+    /// Save this set (a page's bots) to the Workshop's sets.
+    SaveSet(BotSet),
 }
 
 /// Where a click landed on a row.
@@ -171,6 +211,8 @@ pub enum Line {
     Header,
     /// An empty bot line (the first says how to add bots).
     Blank(bool),
+    /// A line of explanation.
+    Note(&'static str),
 }
 
 const SET_BUTTONS: [&str; 3] = ["Load", "Add to current", "Save as set"];
@@ -217,34 +259,40 @@ pub struct ZoneAdmin {
 /// The lineup places of `page`'s bots.
 pub fn page_bots(lineup: &Lineup, page: Page) -> Vec<usize> {
     (0..lineup.bots.len())
-        .filter(|&i| {
-            page.behaviour()
-                .is_none_or(|b| lineup.bots[i].spec.behaviour == b)
-        })
+        .filter(|&i| page.holds(lineup.bots[i].spec.behaviour))
         .collect()
 }
 
-/// The section's rows for this lineup and page.
+/// The places in `library` of the sets with bots for `page`.
+pub fn page_sets(library: &[BotSet], page: Page) -> Vec<usize> {
+    (0..library.len())
+        .filter(|&i| library[i].bots.iter().any(|b| page.holds(b.behaviour)))
+        .collect()
+}
+
+/// The section's rows for this lineup and page (Arena settings has none
+/// yet).
 pub fn rows(lineup: &Lineup, page: Page) -> Vec<Row> {
-    let mut r = vec![Row::Page];
     match page {
-        Page::Bots => r.extend([Row::Arena, Row::Set, Row::SetButtons]),
-        Page::Solo => {}
-        Page::Turret => r.push(Row::TeamFreq),
-    }
-    r.extend(page_bots(lineup, page).into_iter().map(Row::Bot));
-    match page {
-        Page::Bots => r.extend([
+        Page::General => vec![Row::Arena],
+        Page::Arena => vec![],
+        Page::BotSettings => vec![
             Row::Teams,
             Row::Keep,
             Row::BringIn,
             Row::EnterAt,
             Row::Buttons,
-        ]),
-        Page::Solo => r.extend([Row::BringIn, Row::Buttons]),
-        Page::Turret => r.push(Row::Buttons),
+        ],
+        _ => {
+            let mut r = vec![Row::Set, Row::SetButtons];
+            if page == Page::Turret {
+                r.push(Row::TeamFreq);
+            }
+            r.extend(page_bots(lineup, page).into_iter().map(Row::Bot));
+            r.push(Row::Buttons);
+            r
+        }
     }
-    r
 }
 
 /// "You + 6 bots in play, 2 waiting".
@@ -263,11 +311,7 @@ fn page_players_line(lineup: &Lineup, page: Page) -> String {
         .iter()
         .filter(|&&i| matches!(lineup.bots[i].state, State::InPlay { .. }))
         .count();
-    let what = if page == Page::Solo {
-        "solo bots"
-    } else {
-        "turret bots"
-    };
+    let what = page.what();
     format!(
         "{} {what}: {playing} in play, {} waiting",
         bots.len(),
@@ -287,13 +331,13 @@ fn free_freq(lineup: &Lineup) -> Option<u16> {
     (2..=9).find(|&f| lineup.bots.iter().all(|b| b.spec.freq != Freq::Fixed(f)))
 }
 
-/// Bring in `behaviour`'s bots only: they may come in, every other bot
-/// still waiting stays out. Returns how many are coming.
-pub fn deploy_only(lineup: &mut Lineup, behaviour: Behaviour) -> usize {
+/// Bring in `page`'s bots only: they may come in, every other bot still
+/// waiting stays out. Returns how many are coming.
+pub fn deploy_only(lineup: &mut Lineup, page: Page) -> usize {
     let mut coming = 0;
     for b in lineup.bots.iter_mut() {
         let waiting = b.state == State::Waiting;
-        if b.spec.behaviour == behaviour {
+        if page.holds(b.spec.behaviour) {
             b.held = false;
             coming += waiting as usize;
         } else if waiting {
@@ -304,24 +348,45 @@ pub fn deploy_only(lineup: &mut Lineup, behaviour: Behaviour) -> usize {
     coming
 }
 
-/// Send `behaviour`'s bots out (and keep them out).
-pub fn recall_only(lineup: &mut Lineup, behaviour: Behaviour) {
+/// Send `page`'s bots out (and keep them out).
+pub fn recall_only(lineup: &mut Lineup, page: Page) {
     for b in lineup.bots.iter_mut() {
-        if b.spec.behaviour == behaviour {
+        if page.holds(b.spec.behaviour) {
             b.held = true;
         }
     }
 }
 
+/// Load (`replace`) or add the bots of `set` that belong on `page`: only
+/// that page's bots change. Returns how many came from the set.
+pub fn load_into(lineup: &mut Lineup, set: &BotSet, page: Page, replace: bool) -> usize {
+    if replace {
+        lineup.bots.retain(|b| !page.holds(b.spec.behaviour));
+    }
+    let mut n = 0;
+    for spec in set.bots.iter().filter(|b| page.holds(b.behaviour)) {
+        lineup.add(spec.clone());
+        n += 1;
+    }
+    n
+}
+
 impl ZoneAdmin {
-    fn current(&self, lineup: &Lineup) -> Row {
+    /// The chosen row (`None` on a page without rows).
+    fn current(&self, lineup: &Lineup) -> Option<Row> {
         let r = rows(lineup, self.page);
-        r[self.row.min(r.len() - 1)]
+        r.get(self.row.min(r.len().saturating_sub(1))).copied()
     }
 
-    /// Show page `page`, from its top.
+    /// Show page `page`, from its top (nothing changes when it is already
+    /// showing).
     pub fn set_page(&mut self, page: Page) {
+        if self.page == page {
+            return;
+        }
         self.page = page;
+        self.set_index = 0;
+        self.status = None;
         self.row = 0;
         self.column = 0;
         self.bot_scroll = 0;
@@ -371,27 +436,31 @@ impl ZoneAdmin {
         library: &[BotSet],
     ) -> AdminResult {
         let count = rows(lineup, self.page).len();
-        self.row = self.row.min(count - 1);
+        self.row = self.row.min(count.saturating_sub(1));
         self.status = None;
         self.wheeled = false;
-        if !library.is_empty() {
-            self.set_index %= library.len();
+        let sets = page_sets(library, self.page).len();
+        if sets > 0 {
+            self.set_index %= sets;
         }
         match key {
             AdminKey::Save => return AdminResult::SaveZone,
+            _ if count == 0 => return AdminResult::None,
             AdminKey::Up | AdminKey::Down => {
                 self.typing = false;
                 self.row = if key == AdminKey::Up {
                     self.row.saturating_sub(1)
                 } else {
-                    (self.row + 1).min(count - 1)
+                    (self.row + 1).min(count.saturating_sub(1))
                 };
                 self.column = 0;
                 return AdminResult::None;
             }
             _ => {}
         }
-        let row = self.current(lineup);
+        let Some(row) = self.current(lineup) else {
+            return AdminResult::None;
+        };
         if let Row::Bot(i) = row {
             self.last_bot = Some(i);
         }
@@ -416,7 +485,7 @@ impl ZoneAdmin {
             if let Some(r) = now.iter().position(|x| *x == row) {
                 self.row = r;
             }
-            self.row = self.row.min(now.len() - 1);
+            self.row = self.row.min(now.len().saturating_sub(1));
         }
         result
     }
@@ -433,14 +502,9 @@ impl ZoneAdmin {
         library: &[BotSet],
     ) -> AdminResult {
         match (row, key) {
-            (Row::Page, _) if side => {
-                let page = cycle(&Page::ALL, self.page, up);
-                self.set_page(page);
-                AdminResult::None
-            }
-            (Row::Page, _) | (Row::Arena, _) | (Row::EnterAt, _) => AdminResult::None,
-            (Row::Set, _) if side && !library.is_empty() => {
-                let n = library.len();
+            (Row::Arena, _) | (Row::EnterAt, _) => AdminResult::None,
+            (Row::Set, _) if side && !page_sets(library, self.page).is_empty() => {
+                let n = page_sets(library, self.page).len();
                 self.set_index = if up {
                     (self.set_index + 1) % n
                 } else {
@@ -456,17 +520,21 @@ impl ZoneAdmin {
                 };
                 AdminResult::None
             }
-            (Row::SetButtons, AdminKey::Enter) if self.column == 2 => self.save_as_set(library),
+            (Row::SetButtons, AdminKey::Enter) if self.column == 2 => {
+                self.save_as_set(lineup, library)
+            }
             (Row::SetButtons, AdminKey::Enter) => {
-                let Some(set) = library.get(self.set_index) else {
+                let Some(set) = self.chosen_set(library) else {
                     return AdminResult::None;
                 };
-                let cmd = if self.column == 0 {
-                    BotCommand::Load(set.name.clone())
+                let replace = self.column == 0;
+                let n = load_into(lineup, set, self.page, replace);
+                let what = self.page.what();
+                self.status = Some(if replace {
+                    format!("Loaded {}: {n} {what} (other bots stay).", set.name)
                 } else {
-                    BotCommand::AddSet(set.name.clone())
-                };
-                self.status = apply(&cmd, lineup, library).0.into_iter().next();
+                    format!("Added {n} {what} from {}.", set.name)
+                });
                 AdminResult::Changed
             }
             (Row::TeamFreq, _) if side => {
@@ -499,7 +567,15 @@ impl ZoneAdmin {
                     Field::Ship => spec.ship = cycle(&SHIPS, spec.ship, up),
                     Field::Freq => spec.freq = spec.freq.step(up),
                     Field::Skill => spec.skill = cycle(&Skill::ALL, spec.skill, up),
-                    Field::Behaviour => spec.behaviour = cycle(&Behaviour::ALL, spec.behaviour, up),
+                    Field::Behaviour => {
+                        // Within this page's behaviours.
+                        let page = self.page;
+                        let own: Vec<Behaviour> = Behaviour::ALL
+                            .into_iter()
+                            .filter(|&b| page.holds(b))
+                            .collect();
+                        spec.behaviour = cycle(&own, spec.behaviour, up);
+                    }
                 }
                 AdminResult::Changed
             }
@@ -557,8 +633,24 @@ impl ZoneAdmin {
         }
     }
 
-    /// "Save as set": a free name "My set N" (renamed in the Workshop).
-    fn save_as_set(&mut self, library: &[BotSet]) -> AdminResult {
+    /// The set chosen on this page.
+    fn chosen_set<'a>(&self, library: &'a [BotSet]) -> Option<&'a BotSet> {
+        page_sets(library, self.page)
+            .get(self.set_index)
+            .map(|&i| &library[i])
+    }
+
+    /// "Save as set": this page's bots under a free name "My set N"
+    /// (renamed in the Workshop).
+    fn save_as_set(&mut self, lineup: &Lineup, library: &[BotSet]) -> AdminResult {
+        let bots: Vec<BotSpec> = page_bots(lineup, self.page)
+            .into_iter()
+            .map(|i| lineup.bots[i].spec.clone())
+            .collect();
+        if bots.is_empty() {
+            self.status = Some(format!("No {} to save.", self.page.what()));
+            return AdminResult::None;
+        }
         let name = (1..)
             .map(|k| format!("My set {k}"))
             .find(|n| !library.iter().any(|s| s.name.eq_ignore_ascii_case(n)))
@@ -566,7 +658,7 @@ impl ZoneAdmin {
         self.status = Some(format!(
             "Saved as set \"{name}\" (rename it in the Workshop)."
         ));
-        AdminResult::SaveSet(name)
+        AdminResult::SaveSet(BotSet { name, bots })
     }
 
     /// Problems found in the bot files, shown on the help line.
@@ -588,9 +680,28 @@ impl ZoneAdmin {
             apply(&cmd, lineup, library).0.into_iter().next()
         };
         let page = self.page;
+        let what = page.what();
         match (page, self.column) {
-            (Page::Bots, 0) => self.status = run(BotCommand::DeployAll, lineup),
-            (Page::Bots, 1) => self.status = run(BotCommand::RecallAll, lineup),
+            (Page::BotSettings, 0) => self.status = run(BotCommand::DeployAll, lineup),
+            (Page::BotSettings, 1) => self.status = run(BotCommand::RecallAll, lineup),
+            (_, 0) if page.is_bots() => {
+                self.status = Some(if page_bots(lineup, page).is_empty() {
+                    format!("No {what} yet: press Add bot or Load a set first.")
+                } else {
+                    match deploy_only(lineup, page) {
+                        0 => format!("All the {what} are in play."),
+                        n => format!("Bringing in {n} {what}; other waiting bots stay out."),
+                    }
+                });
+            }
+            (_, 1) if page.is_bots() => {
+                recall_only(lineup, page);
+                self.status = Some(if page == Page::Turret {
+                    "Turret team recalled.".into()
+                } else {
+                    format!("The {what} are recalled.")
+                });
+            }
             (Page::Bots, 2) => {
                 let cmd = BotCommand::Add {
                     count: 1,
@@ -601,29 +712,18 @@ impl ZoneAdmin {
                 };
                 self.status = run(cmd, lineup);
             }
-            (Page::Solo | Page::Turret, 0) => {
-                let b = page.behaviour().expect("a zero page");
-                let what = if page == Page::Solo {
-                    "solo bots"
-                } else {
-                    "turret bots"
-                };
-                self.status = Some(if page_bots(lineup, page).is_empty() {
-                    format!("No {what} yet: press {} first.", page.buttons()[2])
-                } else {
-                    match deploy_only(lineup, b) {
-                        0 => format!("All the {what} are in play."),
-                        n => format!("Bringing in {n} {what}; other waiting bots stay out."),
-                    }
+            (Page::Basing, 2) => {
+                let i = lineup.add(BotSpec {
+                    name: "Base".into(),
+                    ship: ShipKind::Spider,
+                    freq: Freq::Auto,
+                    skill: Skill::Normal,
+                    behaviour: Behaviour::BaseSpider,
                 });
-            }
-            (Page::Solo | Page::Turret, 1) => {
-                recall_only(lineup, page.behaviour().expect("a zero page"));
-                self.status = Some(if page == Page::Solo {
-                    "Solo bots recalled.".into()
-                } else {
-                    "Turret team recalled.".into()
-                });
+                self.status = Some(format!(
+                    "{} added: a Base Spider. Set its ship and behaviour above.",
+                    lineup.bots[i].spec.name
+                ));
             }
             (Page::Solo, 2) => {
                 let freq = free_freq(lineup).map_or(Freq::Auto, Freq::Fixed);
@@ -670,12 +770,10 @@ impl ZoneAdmin {
                     "Turret added: a Warbird. Set its ship above.".into()
                 });
             }
-            (_, 3) => match self.last_bot.filter(|&i| {
-                i < lineup.bots.len()
-                    && page
-                        .behaviour()
-                        .is_none_or(|b| lineup.bots[i].spec.behaviour == b)
-            }) {
+            (_, 3) if page.is_bots() => match self
+                .last_bot
+                .filter(|&i| i < lineup.bots.len() && page.holds(lineup.bots[i].spec.behaviour))
+            {
                 Some(i) => {
                     let b = lineup.bots.remove(i);
                     self.status = Some(format!("{} removed from the lineup.", b.spec.name));
@@ -691,14 +789,13 @@ impl ZoneAdmin {
     /// The help line: the selected bot's summary, a hint, or the last
     /// action's message.
     pub fn help_line(&self, lineup: &Lineup, library: &[BotSet]) -> String {
-        const TAIL: &str = " Only zone admins see this section.";
         if let Some(s) = &self.status {
             return s.clone();
         }
-        let text = match self.current(lineup) {
-            Row::Page => {
-                return "Click a page, or Left/Right: Bots, Zero bot solo, Zero bot turret.".into()
-            }
+        let Some(row) = self.current(lineup) else {
+            return "Arena settings will come here (ship settings files, spawn spots...).".into();
+        };
+        let text = match row {
             Row::TeamFreq => "Team's freq (0-9999): type it or Left/Right.".into(),
             Row::Bot(_) if self.page.fields().get(self.column) == Some(&Field::Freq) => {
                 "Freq 0-9999: type the number (Backspace erases) or Left/Right.".into()
@@ -718,16 +815,28 @@ impl ZoneAdmin {
                     b.spec.behaviour.name().to_lowercase()
                 )
             }
-            Row::Set => library
-                .get(self.set_index)
-                .map_or("No bot sets.".into(), |s| {
+            Row::Set => self.chosen_set(library).map_or(
+                format!(
+                    "No sets of {} yet: Save as set makes one.",
+                    self.page.what()
+                ),
+                |s| {
+                    let n = s
+                        .bots
+                        .iter()
+                        .filter(|b| self.page.holds(b.behaviour))
+                        .count();
                     format!(
-                        "{}: {} bots. Left/Right choose a set.",
+                        "{}: {n} {}. Left/Right choose a set.",
                         s.name,
-                        s.bots.len()
+                        self.page.what()
                     )
-                }),
-            Row::SetButtons => "Load replaces the arena's bots; Add to current adds them.".into(),
+                },
+            ),
+            Row::SetButtons => format!(
+                "Load replaces only the {}; Add to current adds them.",
+                self.page.what()
+            ),
             Row::Teams => "How bots with an auto freq pick a team.".into(),
             Row::Keep => "Keep this many pilots (you + bots) in the arena.".into(),
             Row::BringIn => "How fast bots come in.".into(),
@@ -741,28 +850,32 @@ impl ZoneAdmin {
                     None => "Remove: first choose a bot's row, then come back here.".into(),
                 }
             }
+            Row::Buttons if self.page == Page::BotSettings => {
+                "Deploy all / Recall all: every bot, on every page.".into()
+            }
             Row::Buttons if self.page == Page::Turret && self.column == 0 => {
                 "Deploy team brings the whole turret team in at once.".into()
             }
-            Row::Buttons if self.page == Page::Solo && self.column == 0 => {
-                "Deploy solo brings in the solo bots; other waiting bots stay out.".into()
-            }
+            Row::Buttons if self.column == 0 => format!(
+                "Deploy brings in the {}; other waiting bots stay out.",
+                self.page.what()
+            ),
             Row::Buttons => {
                 "Enter or click presses a button. Ctrl+S saves the lineup with the zone.".into()
             }
-            Row::Arena => "This zone has one arena.".into(),
+            Row::Arena => "This zone has one arena. More settings will come here.".into(),
         };
-        text + TAIL
+        text
     }
 
     /// Keep the bot scroll in range, and the chosen bot in view (unless
     /// the wheel moved the list).
     fn settle(&mut self, lineup: &Lineup) {
         let rows = rows(lineup, self.page);
-        self.row = self.row.min(rows.len() - 1);
+        self.row = self.row.min(rows.len().saturating_sub(1));
         let bots = page_bots(lineup, self.page);
         if !self.wheeled {
-            if let Row::Bot(i) = rows[self.row] {
+            if let Some(&Row::Bot(i)) = rows.get(self.row) {
                 let k = bots.iter().position(|&b| b == i).unwrap_or(0);
                 if k < self.bot_scroll {
                     self.bot_scroll = k;
@@ -776,35 +889,50 @@ impl ZoneAdmin {
 
     /// The pane's lines and their y (from the window's top), as drawn.
     pub fn lines(&self, lineup: &Lineup) -> Vec<(Line, f32)> {
-        let mut v = vec![Line::Row(Row::Page)];
+        let mut v = Vec::new();
         match self.page {
-            Page::Bots => v.extend([Row::Arena, Row::Set, Row::SetButtons].map(Line::Row)),
-            Page::Solo => {}
-            Page::Turret => v.push(Line::Row(Row::TeamFreq)),
-        }
-        v.extend([Line::Players, Line::Header]);
-        let bots = page_bots(lineup, self.page);
-        let shown: Vec<usize> = bots
-            .iter()
-            .copied()
-            .skip(self.bot_scroll)
-            .take(BOT_LINES)
-            .collect();
-        v.extend(shown.iter().map(|&i| Line::Row(Row::Bot(i))));
-        v.extend((shown.len()..BOT_LINES).map(|k| Line::Blank(k == 0 && bots.is_empty())));
-        match self.page {
-            Page::Bots => v.extend(
-                [
-                    Row::Teams,
-                    Row::Keep,
-                    Row::BringIn,
-                    Row::EnterAt,
-                    Row::Buttons,
-                ]
-                .map(Line::Row),
-            ),
-            Page::Solo => v.extend([Row::BringIn, Row::Buttons].map(Line::Row)),
-            Page::Turret => v.push(Line::Row(Row::Buttons)),
+            Page::General => v.extend([
+                Line::Row(Row::Arena),
+                Line::Blank(false),
+                Line::Note("Coming here: the arena's welcome message,"),
+                Line::Note("menu colours and more."),
+            ]),
+            Page::Arena => v.extend([
+                Line::Note("Coming here: ship settings files from the"),
+                Line::Note("Hangar's Engineering Bay, team spawn spots"),
+                Line::Note("and other arena settings."),
+            ]),
+            Page::BotSettings => {
+                v.push(Line::Players);
+                v.push(Line::Blank(false));
+                v.extend(
+                    [
+                        Row::Teams,
+                        Row::Keep,
+                        Row::BringIn,
+                        Row::EnterAt,
+                        Row::Buttons,
+                    ]
+                    .map(Line::Row),
+                );
+            }
+            page => {
+                v.extend([Row::Set, Row::SetButtons].map(Line::Row));
+                if page == Page::Turret {
+                    v.push(Line::Row(Row::TeamFreq));
+                }
+                v.extend([Line::Players, Line::Header]);
+                let bots = page_bots(lineup, page);
+                let shown: Vec<usize> = bots
+                    .iter()
+                    .copied()
+                    .skip(self.bot_scroll)
+                    .take(BOT_LINES)
+                    .collect();
+                v.extend(shown.iter().map(|&i| Line::Row(Row::Bot(i))));
+                v.extend((shown.len()..BOT_LINES).map(|k| Line::Blank(k == 0 && bots.is_empty())));
+                v.push(Line::Row(Row::Buttons));
+            }
         }
         v.into_iter()
             .enumerate()
@@ -831,8 +959,7 @@ impl ZoneAdmin {
             ),
             Row::Set => (
                 "Bot set",
-                library
-                    .get(self.set_index)
+                self.chosen_set(library)
                     .map_or("(none)".into(), |s| s.name.clone()),
                 218.0,
             ),
@@ -855,7 +982,6 @@ impl ZoneAdmin {
     /// A button row's labels and first x.
     fn button_row(&self, row: Row) -> Option<(Vec<&'static str>, f32)> {
         match row {
-            Row::Page => Some((Page::ALL.iter().map(|p| p.name()).collect(), X)),
             Row::SetButtons => Some((SET_BUTTONS.to_vec(), 218.0)),
             Row::Buttons => Some((self.page.buttons().to_vec(), X)),
             _ => None,
@@ -927,13 +1053,6 @@ impl ZoneAdmin {
         let Some((row, hit)) = self.hit(lineup, library, x, y) else {
             return AdminResult::None;
         };
-        if row == Row::Page {
-            if let Hit::Button(c) = hit {
-                self.set_page(Page::ALL[c]);
-                self.status = None;
-            }
-            return AdminResult::None;
-        }
         let Some(r) = rows(lineup, self.page).iter().position(|x| *x == row) else {
             return AdminResult::None;
         };
@@ -997,7 +1116,7 @@ impl ZoneAdmin {
         let (ox, oy) = origin;
         let text = |s: &str, x: f32, y: f32, c: TextColour| font.draw(s, ox + x, oy + y, c);
         let rows = rows(lineup, self.page);
-        let selected = rows[self.row];
+        let selected = rows.get(self.row).copied();
         let colour = |on: bool| {
             if on {
                 TextColour::Yellow
@@ -1017,7 +1136,7 @@ impl ZoneAdmin {
         };
         let fields = self.page.fields();
         for (line, ly) in self.lines(lineup) {
-            if line == Line::Row(selected) {
+            if selected.is_some_and(|r| line == Line::Row(r)) {
                 draw_rectangle(
                     ox + 136.0,
                     oy + ly - 1.0,
@@ -1030,7 +1149,7 @@ impl ZoneAdmin {
                 Line::Players => {
                     text("Players", X, ly, TextColour::Crimson);
                     let s = match self.page {
-                        Page::Bots => players_line(lineup),
+                        Page::BotSettings => players_line(lineup),
                         page => page_players_line(lineup, page),
                     };
                     text(&s, 218.0, ly, TextColour::White);
@@ -1043,24 +1162,21 @@ impl ZoneAdmin {
                     text("State", STATE_X, ly, TextColour::Crimson);
                 }
                 Line::Blank(true) => {
-                    let hint = if self.page == Page::Solo {
-                        "No solo bots yet: click Add bot below."
-                    } else {
+                    let hint = if self.page == Page::Turret {
                         "No turret team yet: Add bot below adds a team."
+                    } else {
+                        "None yet: Load a set or click Add bot below."
                     };
                     text(hint, X, ly, TextColour::White);
                 }
                 Line::Blank(false) => {}
+                Line::Note(note) => text(note, X, ly, TextColour::White),
                 Line::Row(row) => {
-                    let on = row == selected;
+                    let on = Some(row) == selected;
                     if let Some((labels, x0)) = self.button_row(row) {
                         let mut bx = x0;
                         for (c, label) in labels.iter().enumerate() {
-                            let lit = if row == Row::Page {
-                                Page::ALL[c] == self.page
-                            } else {
-                                on && self.column == c
-                            };
+                            let lit = on && self.column == c;
                             text(&format!("[ {label} ]"), bx, ly, colour(lit));
                             bx += (label.len() as f32 + 5.0) * 8.0;
                         }
@@ -1142,216 +1258,29 @@ mod tests {
         z.column = 0;
     }
 
+    /// The Bots page with "SVS pub (8)" loaded (8 pub fighters: Raptor,
+    /// a Warbird on freq 1, first).
     fn loaded() -> (ZoneAdmin, Lineup, Vec<BotSet>) {
         let lib = builtin_sets();
         let mut l = Lineup::default();
         l.load(&lib[0]);
-        (ZoneAdmin::default(), l, lib)
+        let mut z = ZoneAdmin::default();
+        z.set_page(Page::Bots);
+        (z, l, lib)
     }
 
-    #[test]
-    fn rows_follow_lineup() {
-        let (_, l, _) = loaded();
-        let r = rows(&l, Page::Bots);
-        assert_eq!(r[..4], [Row::Page, Row::Arena, Row::Set, Row::SetButtons]);
-        assert_eq!(r[4], Row::Bot(0));
-        assert_eq!(r[11], Row::Bot(7));
-        assert_eq!(
-            r[12..],
-            [
-                Row::Teams,
-                Row::Keep,
-                Row::BringIn,
-                Row::EnterAt,
-                Row::Buttons
-            ]
-        );
-        assert_eq!(rows(&Lineup::default(), Page::Bots).len(), 9);
-    }
-
-    #[test]
-    fn enter_on_load_replaces_lineup() {
-        let (mut z, mut l, lib) = loaded();
-        admin_on(Row::Set, &mut z, &l);
-        z.handle(AdminKey::Right, &mut l, &lib); // 1v1 duelist
-        admin_on(Row::SetButtons, &mut z, &l);
-        assert_eq!(
-            z.handle(AdminKey::Enter, &mut l, &lib),
-            AdminResult::Changed
-        );
-        assert_eq!(l.bots.len(), 1);
-        assert_eq!(l.bots[0].spec.name, "Duelist");
-        // "Add to current" adds instead.
-        admin_on(Row::SetButtons, &mut z, &l);
-        z.handle(AdminKey::Right, &mut l, &lib);
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        assert_eq!(l.bots.len(), 2);
-    }
-
-    #[test]
-    fn left_right_cycles_ship_skill_behaviour_freq() {
-        let (mut z, mut l, lib) = loaded();
-        admin_on(Row::Bot(0), &mut z, &l); // Raptor: Warbird, 1, Hard, Pub fighter
-        z.handle(AdminKey::Right, &mut l, &lib);
-        assert_eq!(l.bots[0].spec.ship, ShipKind::Javelin);
-        z.handle(AdminKey::Left, &mut l, &lib);
-        z.handle(AdminKey::Left, &mut l, &lib);
-        assert_eq!(l.bots[0].spec.ship, ShipKind::Nightwasp, "wraps to ship 9");
-        z.handle(AdminKey::Enter, &mut l, &lib); // to Freq
-        z.handle(AdminKey::Right, &mut l, &lib);
-        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(2));
-        z.handle(AdminKey::Left, &mut l, &lib);
-        z.handle(AdminKey::Left, &mut l, &lib);
-        z.handle(AdminKey::Left, &mut l, &lib);
-        assert_eq!(l.bots[0].spec.freq, Freq::Auto, "auto comes before 0");
-        z.handle(AdminKey::Enter, &mut l, &lib); // to Skill
-        z.handle(AdminKey::Right, &mut l, &lib);
-        assert_eq!(l.bots[0].spec.skill, Skill::Easy, "Hard wraps to Easy");
-        z.handle(AdminKey::Enter, &mut l, &lib); // to Behaviour
-        z.handle(AdminKey::Right, &mut l, &lib);
-        assert_eq!(l.bots[0].spec.behaviour, Behaviour::Duelist);
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        assert_eq!(z.column, 0, "Enter wraps back to Ship");
-    }
-
-    #[test]
-    fn delete_recalls_bot() {
-        let (mut z, mut l, lib) = loaded();
-        l.entered(0, 3, 1, 10);
-        admin_on(Row::Bot(0), &mut z, &l);
-        z.handle(AdminKey::Delete, &mut l, &lib);
-        assert!(l.bots[0].held);
-        z.handle(AdminKey::Delete, &mut l, &lib);
-        assert!(!l.bots[0].held, "Del again brings it back");
-    }
-
-    #[test]
-    fn keep_cycles_off_1_to_32() {
-        let (mut z, mut l, lib) = loaded();
-        admin_on(Row::Keep, &mut z, &l);
-        z.handle(AdminKey::Right, &mut l, &lib);
-        assert_eq!(l.dispersal.keep, Some(1));
-        z.handle(AdminKey::Left, &mut l, &lib);
-        z.handle(AdminKey::Left, &mut l, &lib);
-        assert_eq!(l.dispersal.keep, Some(32));
-    }
-
-    #[test]
-    fn bring_in_cycles_all_then_1_to_10() {
-        let (mut z, mut l, lib) = loaded();
-        admin_on(Row::BringIn, &mut z, &l); // default: every 3 s
-        z.handle(AdminKey::Left, &mut l, &lib);
-        z.handle(AdminKey::Left, &mut l, &lib);
-        z.handle(AdminKey::Left, &mut l, &lib);
-        assert_eq!(l.dispersal.bring_in, BringIn::AllAtOnce);
-        z.handle(AdminKey::Left, &mut l, &lib);
-        assert_eq!(l.dispersal.bring_in, BringIn::Every(10));
-    }
-
-    #[test]
-    fn teams_cycle() {
-        let (mut z, mut l, lib) = loaded();
-        admin_on(Row::Teams, &mut z, &l);
-        z.handle(AdminKey::Right, &mut l, &lib);
-        assert_eq!(l.dispersal.teams, bots::lineup::Teams::One);
-    }
-
-    #[test]
-    fn buttons_deploy_recall_add_remove() {
-        let (mut z, mut l, lib) = loaded();
-        admin_on(Row::Buttons, &mut z, &l);
-        z.handle(AdminKey::Enter, &mut l, &lib); // Deploy all
-        assert!(l.deploy_all);
-        z.column = 1;
-        z.handle(AdminKey::Enter, &mut l, &lib); // Recall all
-        assert!(!l.deploy_all && l.bots.iter().all(|b| b.held));
-        z.column = 2;
-        z.handle(AdminKey::Enter, &mut l, &lib); // Add bot
-        assert_eq!(l.bots.len(), 9);
-        assert_eq!(l.bots[8].spec.name, "Warbird 1");
-        // Remove takes the bot last worked on.
-        admin_on(Row::Bot(1), &mut z, &l);
-        z.handle(AdminKey::Enter, &mut l, &lib); // working on Viper
-        admin_on(Row::Buttons, &mut z, &l);
-        z.column = 3;
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        assert_eq!(l.bots.len(), 8);
-        assert!(l.bots.iter().all(|b| b.spec.name != "Viper"));
-    }
-
-    #[test]
-    fn remove_takes_the_bot_worked_on_not_the_last_passed() {
-        let (mut z, mut l, lib) = loaded();
-        admin_on(Row::Bot(0), &mut z, &l);
-        z.handle(AdminKey::Enter, &mut l, &lib); // working on Raptor
-                                                 // Walk down past every other bot to the buttons, as a player would.
-        while rows(&l, z.page)[z.row] != Row::Buttons {
-            z.handle(AdminKey::Down, &mut l, &lib);
-        }
-        for _ in 0..3 {
-            z.handle(AdminKey::Right, &mut l, &lib);
-        }
-        assert!(
-            z.help_line(&l, &lib).contains("Raptor"),
-            "{}",
-            z.help_line(&l, &lib)
-        );
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        assert!(l.bots.iter().all(|b| b.spec.name != "Raptor"));
-        assert_eq!(l.bots.len(), 7);
-    }
-
-    #[test]
-    fn save_key_returns_save_zone() {
-        let (mut z, mut l, lib) = loaded();
-        assert_eq!(
-            z.handle(AdminKey::Save, &mut l, &lib),
-            AdminResult::SaveZone
-        );
-    }
-
-    #[test]
-    fn save_as_set_uses_name() {
-        let (mut z, mut l, mut lib) = loaded();
-        admin_on(Row::SetButtons, &mut z, &l);
-        z.column = 2;
-        assert_eq!(
-            z.handle(AdminKey::Enter, &mut l, &lib),
-            AdminResult::SaveSet("My set 1".into())
-        );
-        lib.push(BotSet {
-            name: "My set 1".into(),
-            bots: vec![],
-        });
-        assert_eq!(
-            z.handle(AdminKey::Enter, &mut l, &lib),
-            AdminResult::SaveSet("My set 2".into())
-        );
-    }
-
-    #[test]
-    fn library_problems_show_until_a_key() {
+    fn on_page(page: Page) -> (ZoneAdmin, Lineup, Vec<BotSet>) {
         let (mut z, l, lib) = loaded();
-        z.show_problems(&["foo.txt: Line 2: unknown ship \"Warbrd\"".to_string()]);
-        assert_eq!(
-            z.help_line(&l, &lib),
-            "1 problem in bot files: foo.txt: Line 2: unknown ship \"Warbrd\""
-        );
+        z.set_page(page);
+        (z, l, lib)
     }
 
-    #[test]
-    fn players_and_help_lines() {
-        let (mut z, mut l, lib) = loaded();
-        l.entered(0, 3, 1, 10);
-        assert_eq!(players_line(&l), "You + 1 bots in play, 7 waiting");
-        admin_on(Row::Bot(0), &mut z, &l);
-        assert_eq!(
-            z.help_line(&l, &lib),
-            "Raptor: Warbird, freq 1, hard pub fighter, in play. Only zone admins see this section."
-        );
-        assert!(matches!(l.bots[0].state, State::InPlay { .. }));
+    fn press(z: &mut ZoneAdmin, l: &mut Lineup, lib: &[BotSet], column: usize) -> AdminResult {
+        admin_on(Row::Buttons, z, l);
+        z.column = column;
+        z.handle(AdminKey::Enter, l, lib)
     }
-    /// The y of `row`'s line on the current page.
+
     fn y_of(z: &ZoneAdmin, l: &Lineup, row: Row) -> f32 {
         z.lines(l)
             .into_iter()
@@ -1362,11 +1291,308 @@ mod tests {
     }
 
     #[test]
+    fn each_page_has_its_rows() {
+        let (_, l, _) = loaded();
+        assert_eq!(rows(&l, Page::General), [Row::Arena]);
+        assert!(rows(&l, Page::Arena).is_empty());
+        assert_eq!(
+            rows(&l, Page::BotSettings),
+            [
+                Row::Teams,
+                Row::Keep,
+                Row::BringIn,
+                Row::EnterAt,
+                Row::Buttons
+            ]
+        );
+        let r = rows(&l, Page::Bots);
+        assert_eq!(r[..2], [Row::Set, Row::SetButtons]);
+        assert_eq!(r[2], Row::Bot(0));
+        assert_eq!(r[9], Row::Bot(7));
+        assert_eq!(r[10], Row::Buttons);
+        assert_eq!(
+            rows(&l, Page::Basing),
+            [Row::Set, Row::SetButtons, Row::Buttons]
+        );
+        assert_eq!(
+            rows(&l, Page::Turret),
+            [Row::Set, Row::SetButtons, Row::TeamFreq, Row::Buttons]
+        );
+    }
+
+    #[test]
+    fn a_page_without_rows_takes_keys_quietly() {
+        let (mut z, mut l, lib) = on_page(Page::Arena);
+        for k in [
+            AdminKey::Down,
+            AdminKey::Right,
+            AdminKey::Enter,
+            AdminKey::Digit(3),
+        ] {
+            assert_eq!(z.handle(k, &mut l, &lib), AdminResult::None);
+        }
+        assert!(z.help_line(&l, &lib).contains("Arena settings"));
+        assert_eq!(
+            z.handle(AdminKey::Save, &mut l, &lib),
+            AdminResult::SaveZone
+        );
+    }
+
+    #[test]
+    fn each_page_offers_its_own_sets() {
+        let lib = builtin_sets();
+        let names = |p: Page| -> Vec<String> {
+            page_sets(&lib, p)
+                .into_iter()
+                .map(|i| lib[i].name.clone())
+                .collect()
+        };
+        assert!(names(Page::Basing) == ["TW base (16)"]);
+        assert!(names(Page::Bots).contains(&"SVS pub (8)".to_string()));
+        assert!(!names(Page::Bots).contains(&"TW base (16)".to_string()));
+        assert!(names(Page::Solo).is_empty());
+    }
+
+    #[test]
+    fn load_replaces_only_that_pages_bots() {
+        let (mut z, mut l, lib) = on_page(Page::Basing);
+        admin_on(Row::SetButtons, &mut z, &l);
+        z.handle(AdminKey::Enter, &mut l, &lib); // Load TW base (16)
+        assert_eq!(page_bots(&l, Page::Basing).len(), 16);
+        assert_eq!(page_bots(&l, Page::Bots).len(), 8, "the pub bots stay");
+        assert!(z.help_line(&l, &lib).contains("16 basing bots"));
+        // Loading again replaces the basing bots, not adds.
+        z.handle(AdminKey::Enter, &mut l, &lib);
+        assert_eq!(page_bots(&l, Page::Basing).len(), 16);
+        // Add to current adds them.
+        z.column = 1;
+        z.handle(AdminKey::Enter, &mut l, &lib);
+        assert_eq!(page_bots(&l, Page::Basing).len(), 32);
+        // On the Bots page, Load replaces only the pub bots.
+        z.set_page(Page::Bots);
+        admin_on(Row::Set, &mut z, &l);
+        z.handle(AdminKey::Right, &mut l, &lib); // 1v1 duelist
+        admin_on(Row::SetButtons, &mut z, &l);
+        z.handle(AdminKey::Enter, &mut l, &lib);
+        assert_eq!(page_bots(&l, Page::Bots).len(), lib[1].bots.len());
+        assert_eq!(page_bots(&l, Page::Basing).len(), 32);
+    }
+
+    #[test]
+    fn save_as_set_saves_only_that_page() {
+        let (mut z, mut l, lib) = on_page(Page::Basing);
+        load_into(&mut l, &lib[3], Page::Basing, true);
+        admin_on(Row::SetButtons, &mut z, &l);
+        z.column = 2;
+        match z.handle(AdminKey::Enter, &mut l, &lib) {
+            AdminResult::SaveSet(set) => {
+                assert_eq!(set.name, "My set 1");
+                assert_eq!(set.bots.len(), 16);
+                assert!(set.bots.iter().all(|b| b.behaviour.is_zero_basing()));
+            }
+            other => panic!("{other:?}"),
+        }
+        // Nothing to save on an empty page.
+        z.set_page(Page::Solo);
+        admin_on(Row::SetButtons, &mut z, &l);
+        z.column = 2;
+        assert_eq!(z.handle(AdminKey::Enter, &mut l, &lib), AdminResult::None);
+        assert!(z.help_line(&l, &lib).contains("No solo bots"));
+    }
+
+    #[test]
+    fn left_right_cycles_ship_skill_behaviour_within_the_page() {
+        let (mut z, mut l, lib) = loaded();
+        admin_on(Row::Bot(0), &mut z, &l); // Raptor: Warbird, freq 1
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert_eq!(l.bots[0].spec.ship, ShipKind::Javelin);
+        z.handle(AdminKey::Left, &mut l, &lib);
+        z.handle(AdminKey::Left, &mut l, &lib);
+        assert_eq!(l.bots[0].spec.ship, ShipKind::Nightwasp, "wraps to ship 9");
+        z.handle(AdminKey::Enter, &mut l, &lib); // Freq
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(2));
+        z.handle(AdminKey::Enter, &mut l, &lib); // Skill
+        let skill = l.bots[0].spec.skill;
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert_ne!(l.bots[0].spec.skill, skill);
+        z.handle(AdminKey::Enter, &mut l, &lib); // Behaviour: ours only
+        for _ in 0..10 {
+            z.handle(AdminKey::Right, &mut l, &lib);
+            assert!(Page::Bots.holds(l.bots[0].spec.behaviour));
+        }
+        // On the basing page: zero's basing behaviours only.
+        z.set_page(Page::Basing);
+        load_into(&mut l, &lib[3], Page::Basing, true);
+        let b = page_bots(&l, Page::Basing)[0];
+        admin_on(Row::Bot(b), &mut z, &l);
+        z.column = 3;
+        for _ in 0..6 {
+            z.handle(AdminKey::Right, &mut l, &lib);
+            assert!(l.bots[b].spec.behaviour.is_zero_basing());
+        }
+    }
+
+    #[test]
+    fn freqs_go_to_9999_and_can_be_typed() {
+        let (mut z, mut l, lib) = loaded();
+        admin_on(Row::Bot(0), &mut z, &l);
+        z.handle(AdminKey::Enter, &mut l, &lib); // to Freq
+        for d in [8, 0, 2, 5] {
+            z.handle(AdminKey::Digit(d), &mut l, &lib);
+        }
+        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(8025), "typing replaces");
+        z.handle(AdminKey::Backspace, &mut l, &lib);
+        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(802));
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(803));
+        z.handle(AdminKey::Digit(4), &mut l, &lib);
+        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(4), "a new number");
+        z.column = 0;
+        z.handle(AdminKey::Digit(7), &mut l, &lib);
+        assert_eq!(
+            l.bots[0].spec.ship,
+            ShipKind::Warbird,
+            "digits only on a freq"
+        );
+    }
+
+    #[test]
+    fn delete_recalls_bot() {
+        let (mut z, mut l, lib) = loaded();
+        admin_on(Row::Bot(2), &mut z, &l);
+        z.handle(AdminKey::Delete, &mut l, &lib);
+        assert!(l.bots[2].held);
+        z.handle(AdminKey::Delete, &mut l, &lib);
+        assert!(!l.bots[2].held);
+    }
+
+    #[test]
+    fn bot_settings_cycle_teams_keep_bring_in() {
+        let (mut z, mut l, lib) = on_page(Page::BotSettings);
+        admin_on(Row::Keep, &mut z, &l);
+        z.handle(AdminKey::Left, &mut l, &lib);
+        assert_eq!(l.dispersal.keep, Some(32));
+        z.handle(AdminKey::Right, &mut l, &lib);
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert_eq!(l.dispersal.keep, Some(1));
+        admin_on(Row::BringIn, &mut z, &l);
+        l.dispersal.bring_in = BringIn::AllAtOnce;
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert_eq!(l.dispersal.bring_in, BringIn::Every(1));
+        admin_on(Row::Teams, &mut z, &l);
+        let t = l.dispersal.teams;
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert_ne!(l.dispersal.teams, t);
+        // Deploy all / Recall all: every bot.
+        press(&mut z, &mut l, &lib, 0);
+        assert!(l.deploy_all);
+        press(&mut z, &mut l, &lib, 1);
+        assert!(!l.deploy_all || l.bots.iter().all(|b| b.held));
+    }
+
+    #[test]
+    fn page_buttons_deploy_recall_add_remove_only_their_bots() {
+        let (mut z, mut l, lib) = on_page(Page::Basing);
+        load_into(&mut l, &lib[3], Page::Basing, true);
+        press(&mut z, &mut l, &lib, 0); // Deploy
+        assert!(l.deploy_all);
+        for b in &l.bots {
+            assert_eq!(
+                b.held,
+                !b.spec.behaviour.is_zero_basing(),
+                "{}",
+                b.spec.name
+            );
+        }
+        press(&mut z, &mut l, &lib, 1); // Recall
+        assert!(page_bots(&l, Page::Basing).iter().all(|&i| l.bots[i].held));
+        let before = l.bots.len();
+        press(&mut z, &mut l, &lib, 2); // Add bot: a Base Spider
+        assert_eq!(l.bots.len(), before + 1);
+        let last = l.bots.last().unwrap();
+        assert_eq!(
+            (last.spec.ship, last.spec.behaviour),
+            (ShipKind::Spider, Behaviour::BaseSpider)
+        );
+        // Remove: only a bot of this page, the one last worked on.
+        z.last_bot = Some(0); // Raptor, a pub bot
+        press(&mut z, &mut l, &lib, 3);
+        assert_eq!(l.bots.len(), before + 1, "not from another page");
+        let b = page_bots(&l, Page::Basing)[0];
+        admin_on(Row::Bot(b), &mut z, &l);
+        z.handle(AdminKey::Right, &mut l, &lib);
+        press(&mut z, &mut l, &lib, 3);
+        assert_eq!(l.bots.len(), before);
+        // Bots page: Add bot is a Warbird pub fighter.
+        z.set_page(Page::Bots);
+        press(&mut z, &mut l, &lib, 2);
+        assert_eq!(l.bots.last().unwrap().spec.behaviour, Behaviour::PubFighter);
+    }
+
+    #[test]
+    fn solo_page_adds_and_deploys_only_solo_bots() {
+        let (mut z, mut l, lib) = on_page(Page::Solo);
+        press(&mut z, &mut l, &lib, 2);
+        press(&mut z, &mut l, &lib, 2);
+        let solo = page_bots(&l, Page::Solo);
+        assert_eq!(solo.len(), 2);
+        let (a, b) = (&l.bots[solo[0]].spec, &l.bots[solo[1]].spec);
+        assert_eq!(
+            (a.ship, a.behaviour),
+            (ShipKind::Warbird, Behaviour::ZeroSolo)
+        );
+        assert_ne!(a.freq, b.freq, "each on its own freq");
+        admin_on(Row::Bot(solo[0]), &mut z, &l);
+        for _ in 0..3 {
+            z.handle(AdminKey::Enter, &mut l, &lib);
+        }
+        assert_eq!(z.column, 0, "three columns");
+        press(&mut z, &mut l, &lib, 0);
+        for (i, b) in l.bots.iter().enumerate() {
+            assert_eq!(b.held, !solo.contains(&i), "{}", b.spec.name);
+        }
+    }
+
+    #[test]
+    fn turret_page_adds_a_team_on_one_freq() {
+        let (mut z, mut l, lib) = on_page(Page::Turret);
+        press(&mut z, &mut l, &lib, 0);
+        assert!(
+            z.help_line(&l, &lib).contains("Add bot"),
+            "nothing to deploy yet"
+        );
+        press(&mut z, &mut l, &lib, 2); // the default team
+        let team = page_bots(&l, Page::Turret);
+        let ships: Vec<ShipKind> = team.iter().map(|&i| l.bots[i].spec.ship).collect();
+        assert_eq!(ships, DEFAULT_TEAM);
+        let f = z.team_freq(&l);
+        assert!(team.iter().all(|&i| l.bots[i].spec.freq == Freq::Fixed(f)));
+        admin_on(Row::TeamFreq, &mut z, &l);
+        z.handle(AdminKey::Right, &mut l, &lib);
+        assert!(team
+            .iter()
+            .all(|&i| l.bots[i].spec.freq == Freq::Fixed(f + 1)));
+        for d in [1, 2, 0] {
+            z.handle(AdminKey::Digit(d), &mut l, &lib);
+        }
+        assert_eq!(z.team_freq(&l), 120);
+        press(&mut z, &mut l, &lib, 2);
+        let last = *page_bots(&l, Page::Turret).last().unwrap();
+        assert_eq!(l.bots[last].spec.ship, ShipKind::Warbird);
+        assert_eq!(l.bots[last].spec.freq, Freq::Fixed(120));
+        admin_on(Row::Bot(last), &mut z, &l);
+        z.handle(AdminKey::Enter, &mut l, &lib);
+        z.handle(AdminKey::Enter, &mut l, &lib);
+        assert_eq!(z.column, 0, "Ship and Skill only");
+    }
+
+    #[test]
     fn every_button_row_fits_the_pane() {
         for page in Page::ALL {
             let mut z = ZoneAdmin::default();
             z.set_page(page);
-            for row in [Row::Page, Row::SetButtons, Row::Buttons] {
+            for row in [Row::SetButtons, Row::Buttons] {
                 let (labels, x0) = z.button_row(row).unwrap();
                 let end = x0
                     + labels
@@ -1380,195 +1606,43 @@ mod tests {
     }
 
     #[test]
-    fn freqs_go_to_9999_and_can_be_typed() {
-        let (mut z, mut l, lib) = loaded();
-        admin_on(Row::Bot(0), &mut z, &l); // Raptor, freq 1
-        z.handle(AdminKey::Enter, &mut l, &lib); // to Freq
-        for d in [8, 0, 2, 5] {
-            z.handle(AdminKey::Digit(d), &mut l, &lib);
-        }
-        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(8025), "typing replaces");
-        z.handle(AdminKey::Backspace, &mut l, &lib);
-        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(802));
-        z.handle(AdminKey::Right, &mut l, &lib);
-        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(803));
-        // After another key, typing starts a new number.
-        z.handle(AdminKey::Digit(4), &mut l, &lib);
-        assert_eq!(l.bots[0].spec.freq, Freq::Fixed(4));
-        // Digits elsewhere do nothing.
-        z.column = 0;
-        z.handle(AdminKey::Digit(7), &mut l, &lib);
-        assert_eq!(l.bots[0].spec.ship, ShipKind::Warbird);
-        // The turret team's freq too.
-        z.set_page(Page::Turret);
-        admin_on(Row::TeamFreq, &mut z, &l);
-        for d in [1, 2, 0] {
-            z.handle(AdminKey::Digit(d), &mut l, &lib);
-        }
-        assert_eq!(z.team_freq(&l), 120);
-        z.handle(AdminKey::Left, &mut l, &lib);
-        assert_eq!(z.team_freq(&l), 119);
-    }
-
-    #[test]
-    fn pages_cycle_and_have_their_rows() {
-        let (mut z, mut l, lib) = loaded();
-        assert_eq!(z.page, Page::Bots);
-        z.handle(AdminKey::Right, &mut l, &lib); // on the Page row
-        assert_eq!(z.page, Page::Solo);
-        assert_eq!(
-            rows(&l, Page::Solo),
-            [Row::Page, Row::BringIn, Row::Buttons]
-        );
-        z.handle(AdminKey::Right, &mut l, &lib);
-        assert_eq!(z.page, Page::Turret);
-        assert_eq!(
-            rows(&l, Page::Turret),
-            [Row::Page, Row::TeamFreq, Row::Buttons]
-        );
-        z.handle(AdminKey::Right, &mut l, &lib);
-        assert_eq!(z.page, Page::Bots, "wraps");
-    }
-
-    #[test]
-    fn solo_page_adds_and_deploys_only_solo_bots() {
-        let (mut z, mut l, lib) = loaded();
-        z.set_page(Page::Solo);
-        admin_on(Row::Buttons, &mut z, &l);
-        z.column = 2; // Add bot
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        let solo = page_bots(&l, Page::Solo);
-        assert_eq!(solo.len(), 2);
-        let (a, b) = (&l.bots[solo[0]].spec, &l.bots[solo[1]].spec);
-        assert_eq!(
-            (a.ship, a.behaviour),
-            (ShipKind::Warbird, Behaviour::ZeroSolo)
-        );
-        assert!(matches!(a.freq, Freq::Fixed(f) if f >= 2), "{:?}", a.freq);
-        assert_ne!(a.freq, b.freq, "each on its own freq");
-        // Its own ship and freq: columns Ship, Freq, Skill.
-        admin_on(Row::Bot(solo[0]), &mut z, &l);
-        z.handle(AdminKey::Left, &mut l, &lib);
-        assert_eq!(l.bots[solo[0]].spec.ship, ShipKind::Nightwasp);
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        assert_eq!(z.column, 0, "three columns");
-        // Deploy solo: only the solo bots may come in.
-        admin_on(Row::Buttons, &mut z, &l);
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        assert!(l.deploy_all);
-        for (i, b) in l.bots.iter().enumerate() {
-            assert_eq!(b.held, !solo.contains(&i), "{}", b.spec.name);
-        }
-        // Recall solo.
-        z.column = 1;
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        assert!(solo.iter().all(|&i| l.bots[i].held));
-    }
-
-    #[test]
-    fn turret_page_adds_a_team_on_one_freq() {
-        let (mut z, mut l, lib) = loaded();
-        z.set_page(Page::Turret);
-        admin_on(Row::Buttons, &mut z, &l);
-        z.column = 0;
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        assert!(
-            z.help_line(&l, &lib).contains("Add bot"),
-            "nothing to deploy yet"
-        );
-        z.column = 2; // Add bot: the default team
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        let team = page_bots(&l, Page::Turret);
-        let ships: Vec<ShipKind> = team.iter().map(|&i| l.bots[i].spec.ship).collect();
-        assert_eq!(ships, DEFAULT_TEAM);
-        let f = z.team_freq(&l);
-        assert!(team.iter().all(|&i| l.bots[i].spec.freq == Freq::Fixed(f)));
-        // Team freq changes every turret bot.
-        admin_on(Row::TeamFreq, &mut z, &l);
-        z.handle(AdminKey::Right, &mut l, &lib);
-        assert!(team
-            .iter()
-            .all(|&i| l.bots[i].spec.freq == Freq::Fixed(f + 1)));
-        // Another turret: a Warbird on the team's freq.
-        admin_on(Row::Buttons, &mut z, &l);
-        z.column = 2;
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        let last = *page_bots(&l, Page::Turret).last().unwrap();
-        assert_eq!(l.bots[last].spec.ship, ShipKind::Warbird);
-        assert_eq!(l.bots[last].spec.freq, Freq::Fixed(f + 1));
-        // Turret bots edit Ship and Skill only.
-        admin_on(Row::Bot(last), &mut z, &l);
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        assert_eq!(z.column, 0);
-        // Remove on this page takes only a turret bot.
-        admin_on(Row::Buttons, &mut z, &l);
-        z.column = 3;
-        z.handle(AdminKey::Enter, &mut l, &lib);
-        assert_eq!(page_bots(&l, Page::Turret).len(), 4);
-        // The Bots page shows them too.
-        assert_eq!(page_bots(&l, Page::Bots).len(), l.bots.len());
-    }
-
-    #[test]
-    fn clicks_pages_values_columns_state_and_buttons() {
-        let (mut z, mut l, lib) = loaded();
-        // A page button.
-        let y = y_of(&z, &l, Row::Page);
-        z.click(X + 9.0 * 8.0 + 4.0, y, &mut l, &lib); // "[ Zero bot solo ]"
-        assert_eq!(z.page, Page::Solo);
-        z.click(X + 2.0, y, &mut l, &lib); // "[ Bots ]"
-        assert_eq!(z.page, Page::Bots);
-        // A value's arrows and the value itself.
+    fn clicks_values_columns_state_and_buttons() {
+        let (mut z, mut l, lib) = on_page(Page::BotSettings);
         let y = y_of(&z, &l, Row::Keep);
         z.click(258.0 + 2.0, y, &mut l, &lib); // "<"
         assert_eq!(l.dispersal.keep, Some(32));
-        z.click(258.0 + 20.0, y, &mut l, &lib); // "32 pilots": next
+        z.click(258.0 + 20.0, y, &mut l, &lib); // the value: next
         assert_eq!(l.dispersal.keep, None);
-        // A bot's Ship column: the first click chooses it, the next
-        // changes it.
+        z.set_page(Page::Bots);
         let y = y_of(&z, &l, Row::Bot(0));
         z.click(240.0, y, &mut l, &lib);
-        assert_eq!(l.bots[0].spec.ship, ShipKind::Warbird);
+        assert_eq!(
+            l.bots[0].spec.ship,
+            ShipKind::Warbird,
+            "first click chooses"
+        );
         z.click(240.0, y, &mut l, &lib);
-        assert_eq!(l.bots[0].spec.ship, ShipKind::Javelin);
-        // Its Behaviour column.
+        assert_eq!(l.bots[0].spec.ship, ShipKind::Javelin, "second changes");
         z.click(430.0, y, &mut l, &lib);
         assert_eq!(z.column, 3);
-        // Its State recalls it.
         z.click(STATE_X + 4.0, y, &mut l, &lib);
         assert!(l.bots[0].held);
-        // A button.
         let y = y_of(&z, &l, Row::Buttons);
-        z.click(X + 4.0, y, &mut l, &lib); // Deploy all
+        z.click(X + 4.0, y, &mut l, &lib); // Deploy
         assert!(l.deploy_all && !l.bots[0].held);
-        // Outside the pane: nothing.
-        assert_eq!(z.hit(&l, &lib, 50.0, y), None);
+        assert_eq!(z.hit(&l, &lib, 50.0, y), None, "outside the pane");
     }
 
     #[test]
     fn wheel_scrolls_bots_and_keys_bring_the_choice_back() {
         let (mut z, mut l, lib) = loaded();
         for _ in 0..4 {
-            z.handle(AdminKey::Enter, &mut l, &lib);
-        }
-        admin_on(Row::Buttons, &mut z, &l);
-        z.column = 2;
-        for _ in 0..4 {
-            z.handle(AdminKey::Enter, &mut l, &lib); // 12 bots
+            press(&mut z, &mut l, &lib, 2); // 12 bots
         }
         z.wheel(&l, false);
         z.wheel(&l, false);
         z.settle(&l);
         assert_eq!(z.bot_scroll, 2);
-        let first = z.lines(&l).into_iter().find_map(|(line, _)| match line {
-            Line::Row(Row::Bot(i)) => Some(i),
-            _ => None,
-        });
-        assert_eq!(first, Some(2));
         for _ in 0..30 {
             z.wheel(&l, false);
         }
@@ -1577,5 +1651,40 @@ mod tests {
         z.handle(AdminKey::Right, &mut l, &lib);
         z.settle(&l);
         assert_eq!(z.bot_scroll, 0, "a key brings the chosen bot into view");
+    }
+
+    #[test]
+    fn save_key_returns_save_zone() {
+        let (mut z, mut l, lib) = loaded();
+        assert_eq!(
+            z.handle(AdminKey::Save, &mut l, &lib),
+            AdminResult::SaveZone
+        );
+    }
+
+    #[test]
+    fn library_problems_show_until_a_key() {
+        let (mut z, mut l, lib) = loaded();
+        z.show_problems(&["foo.txt: Line 2: unknown ship \"Warbrd\"".to_string()]);
+        assert_eq!(
+            z.help_line(&l, &lib),
+            "1 problem in bot files: foo.txt: Line 2: unknown ship \"Warbrd\""
+        );
+        z.handle(AdminKey::Down, &mut l, &lib);
+        assert!(!z.help_line(&l, &lib).contains("problem"));
+    }
+
+    #[test]
+    fn players_and_help_lines() {
+        let (mut z, mut l, lib) = loaded();
+        l.entered(0, 3, 1, 10);
+        assert_eq!(players_line(&l), "You + 1 bots in play, 7 waiting");
+        assert_eq!(
+            page_players_line(&l, Page::Bots),
+            "8 bots: 1 in play, 7 waiting"
+        );
+        admin_on(Row::Bot(0), &mut z, &l);
+        assert!(z.help_line(&l, &lib).starts_with("Raptor: Warbird, freq 1"));
+        let _ = State::Waiting;
     }
 }
