@@ -579,7 +579,7 @@ mod tests {
         // Afterburner: 2.5 times (half a second up: 37.5 tiles).
         let y0 = g.view_ship().y;
         g.roam(0, -1, true, 0.5);
-        assert_eq!(g.view_ship().y, y0 - 37_5 * 16 * 100);
+        assert_eq!(g.view_ship().y, y0 - 375 * 16 * 100);
         // Watching: no arrows, the view keeps to them.
         g.view_player(Some(other));
         g.roam(0, 0, false, 0.016);
