@@ -1449,6 +1449,12 @@ Spec: `docs/superpowers/specs/2026-12-03-zero-bot-menus-design.md`.
   Recall, Add bot, Remove) and Bot settings (Deploy all, Recall all). The
   bot list fills the lines between: 19 bots at once (turret 18), so TW
   base (16) shows whole.
+- **Bot lists are grouped by frequency like the F2 roster** (owner): a
+  red `0001-----...--- 8` heading over each frequency's bots (lowest
+  first, bots on an auto frequency last under `auto`), lineup order
+  within one; Up/Down follow the list as drawn. The headings show the
+  number even for frequencies of 100 and up (the roster hides those as
+  `----`; an admin needs them: Claude's call).
 - **Spectating: PgUp / PgDn tick a player, Tab views them** (owner:
   Continuum's way). Ticking alone no longer moves the view; it stays on
   the player chosen with Tab (`Game::view_player`) until Tab again.

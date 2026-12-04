@@ -213,6 +213,8 @@ pub enum Line {
     Blank(bool),
     /// A line of explanation.
     Note(&'static str),
+    /// A frequency's heading in a bot list and how many bots it has.
+    Freq(Option<u16>, usize),
 }
 
 const SET_BUTTONS: [&str; 3] = ["Load", "Add to current", "Save as set"];
@@ -257,12 +259,62 @@ pub struct ZoneAdmin {
     typing: bool,
 }
 
-/// The lineup places of `page`'s bots.
-pub fn page_bots(lineup: &Lineup, page: Page) -> Vec<usize> {
-    (0..lineup.bots.len())
-        .filter(|&i| page.holds(lineup.bots[i].spec.behaviour))
-        .collect()
+/// The frequency a bot is listed under: the one it plays on, else the
+/// one it is set to (`None`: auto, not in play yet).
+pub fn listed_freq(b: &bots::lineup::LineupBot) -> Option<u16> {
+    match (b.state, b.spec.freq) {
+        (State::InPlay { freq, .. }, _) => Some(freq),
+        (_, Freq::Fixed(f)) => Some(f),
+        (_, Freq::Auto) => None,
+    }
 }
+
+/// The lineup places of `page`'s bots, grouped by frequency as the F2
+/// roster's Team Sort (lowest first, auto last; lineup order within a
+/// frequency).
+pub fn page_bots(lineup: &Lineup, page: Page) -> Vec<usize> {
+    let mut v: Vec<usize> = (0..lineup.bots.len())
+        .filter(|&i| page.holds(lineup.bots[i].spec.behaviour))
+        .collect();
+    v.sort_by_key(|&i| {
+        let f = listed_freq(&lineup.bots[i]);
+        (f.is_none(), f)
+    });
+    v
+}
+
+/// A page's bot list as drawn: each frequency's heading line (owner,
+/// 2026-12-03: like the F2 roster), then its bots.
+pub fn bot_list(lineup: &Lineup, page: Page) -> Vec<Line> {
+    let bots = page_bots(lineup, page);
+    let mut v = Vec::new();
+    let mut last = None;
+    for &i in &bots {
+        let f = listed_freq(&lineup.bots[i]);
+        if last != Some(f) {
+            last = Some(f);
+            let count = bots
+                .iter()
+                .filter(|&&k| listed_freq(&lineup.bots[k]) == f)
+                .count();
+            v.push(Line::Freq(f, count));
+        }
+        v.push(Line::Row(Row::Bot(i)));
+    }
+    v
+}
+
+/// A frequency heading: "0001-----...--- 8" across the pane (as the F2
+/// roster's "0001-------------  8"), "auto" for bots on an auto freq.
+pub fn freq_heading(freq: Option<u16>, count: usize) -> String {
+    let f = freq.map_or("auto".to_string(), |f| format!("{f:04}"));
+    let count = format!("{count:>3}");
+    let dashes = HEADING_CHARS.saturating_sub(f.len() + count.len());
+    format!("{f}{}{count}", "-".repeat(dashes))
+}
+
+/// Characters a frequency heading spans (the pane's width).
+const HEADING_CHARS: usize = 55;
 
 /// The places in `library` of the sets with bots for `page`.
 pub fn page_sets(library: &[BotSet], page: Page) -> Vec<usize> {
@@ -874,12 +926,21 @@ impl ZoneAdmin {
     fn settle(&mut self, lineup: &Lineup) {
         let rows = rows(lineup, self.page);
         self.row = self.row.min(rows.len().saturating_sub(1));
-        let bots = page_bots(lineup, self.page);
+        let list = bot_list(lineup, self.page);
         if !self.wheeled {
             if let Some(&Row::Bot(i)) = rows.get(self.row) {
-                let k = bots.iter().position(|&b| b == i).unwrap_or(0);
-                if k < self.bot_scroll {
-                    self.bot_scroll = k;
+                let k = list
+                    .iter()
+                    .position(|l| *l == Line::Row(Row::Bot(i)))
+                    .unwrap_or(0);
+                // Its frequency's heading shows too when there's room.
+                let top = if k > 0 && matches!(list[k - 1], Line::Freq(..)) {
+                    k - 1
+                } else {
+                    k
+                };
+                if top < self.bot_scroll {
+                    self.bot_scroll = top;
                 } else if k >= self.bot_scroll + self.bot_lines() {
                     self.bot_scroll = k + 1 - self.bot_lines();
                 }
@@ -887,7 +948,7 @@ impl ZoneAdmin {
         }
         self.bot_scroll = self
             .bot_scroll
-            .min(bots.len().saturating_sub(self.bot_lines()));
+            .min(list.len().saturating_sub(self.bot_lines()));
     }
 
     /// The lines above a bot page's bot list: Bot set, its buttons,
@@ -929,15 +990,14 @@ impl ZoneAdmin {
                     v.push(Line::Row(Row::TeamFreq));
                 }
                 v.extend([Line::Players, Line::Header]);
-                let bots = page_bots(lineup, page);
-                let shown: Vec<usize> = bots
-                    .iter()
-                    .copied()
-                    .skip(self.bot_scroll)
-                    .take(self.bot_lines())
-                    .collect();
-                v.extend(shown.iter().map(|&i| Line::Row(Row::Bot(i))));
-                if bots.is_empty() {
+                let list = bot_list(lineup, page);
+                v.extend(
+                    list.iter()
+                        .copied()
+                        .skip(self.bot_scroll)
+                        .take(self.bot_lines()),
+                );
+                if list.is_empty() {
                     v.push(Line::Blank(true));
                 }
             }
@@ -1108,7 +1168,7 @@ impl ZoneAdmin {
 
     /// The mouse wheel over the pane: `up` scrolls the bot list up.
     pub fn wheel(&mut self, lineup: &Lineup, up: bool) {
-        let n = page_bots(lineup, self.page).len();
+        let n = bot_list(lineup, self.page).len();
         self.bot_scroll = if up {
             self.bot_scroll.saturating_sub(1)
         } else {
@@ -1186,6 +1246,7 @@ impl ZoneAdmin {
                 }
                 Line::Blank(false) => {}
                 Line::Note(note) => text(note, X, ly, TextColour::White),
+                Line::Freq(f, n) => text(&freq_heading(f, n), X, ly, TextColour::Crimson),
                 Line::Row(row) => {
                     let on = Some(row) == selected;
                     if let Some((labels, x0)) = self.button_row(row) {
@@ -1327,8 +1388,12 @@ mod tests {
         );
         let r = rows(&l, Page::Bots);
         assert_eq!(r[..2], [Row::Set, Row::SetButtons]);
-        assert_eq!(r[2], Row::Bot(0));
-        assert_eq!(r[9], Row::Bot(7));
+        let mut bots: Vec<Row> = r[2..10].to_vec();
+        bots.sort_by_key(|r| match r {
+            Row::Bot(i) => *i,
+            _ => usize::MAX,
+        });
+        assert_eq!(bots, (0..8).map(Row::Bot).collect::<Vec<_>>());
         assert_eq!(r[10], Row::Buttons);
         assert_eq!(
             rows(&l, Page::Basing),
@@ -1608,6 +1673,59 @@ mod tests {
     }
 
     #[test]
+    fn bots_are_grouped_under_frequency_headings() {
+        let (mut z, mut l, lib) = loaded();
+        // SVS pub (8): freqs 1, 1, 1, 0, 0, 0, auto, auto in its order.
+        let list = bot_list(&l, Page::Bots);
+        let headings: Vec<String> = list
+            .iter()
+            .filter_map(|line| match *line {
+                Line::Freq(f, n) => Some(freq_heading(f, n)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(headings.len(), 3);
+        assert!(headings[0].starts_with("0000----"), "{}", headings[0]);
+        assert!(headings[1].starts_with("0001----"));
+        assert!(headings[2].starts_with("auto----"), "auto last");
+        assert_eq!(headings[0].len(), HEADING_CHARS);
+        assert!(headings[0].ends_with("  3"));
+        assert!((X + HEADING_CHARS as f32 * 8.0) <= 136.0 + PANE_W);
+        // Up/Down follow the list as drawn.
+        let bots: Vec<usize> = list
+            .iter()
+            .filter_map(|line| match *line {
+                Line::Row(Row::Bot(i)) => Some(i),
+                _ => None,
+            })
+            .collect();
+        let r = rows(&l, Page::Bots);
+        assert_eq!(
+            r[2..10],
+            bots.iter().map(|&i| Row::Bot(i)).collect::<Vec<_>>()[..]
+        );
+        // A bot set to auto joins the "auto" heading at the end.
+        admin_on(Row::Bot(bots[0]), &mut z, &l);
+        z.column = 1;
+        z.handle(AdminKey::Left, &mut l, &lib); // 0 -> auto
+        let now = bot_list(&l, Page::Bots);
+        assert!(now.contains(&Line::Freq(None, 3)));
+        let heading = now.iter().position(|l| *l == Line::Freq(None, 3)).unwrap();
+        let at = now
+            .iter()
+            .position(|l| *l == Line::Row(Row::Bot(bots[0])))
+            .unwrap();
+        assert!(at > heading, "under the auto heading");
+        assert_eq!(
+            z.current(&l),
+            Some(Row::Bot(bots[0])),
+            "the choice follows it"
+        );
+        assert!(freq_heading(None, 1).starts_with("auto---"));
+        assert_eq!(freq_heading(Some(8025), 12).len(), HEADING_CHARS);
+    }
+
+    #[test]
     fn buttons_sit_on_the_panes_last_line() {
         let (mut z, l, _) = loaded();
         for page in Page::ALL {
@@ -1675,7 +1793,7 @@ mod tests {
         for _ in 0..17 {
             press(&mut z, &mut l, &lib, 2); // 25 bots
         }
-        assert_eq!(z.bot_lines(), 19, "TW base's 16 fit at once");
+        assert_eq!(z.bot_lines(), 19, "TW base's 16 and 2 headings fit at once");
         z.wheel(&l, false);
         z.wheel(&l, false);
         z.settle(&l);
@@ -1683,11 +1801,17 @@ mod tests {
         for _ in 0..30 {
             z.wheel(&l, false);
         }
-        assert_eq!(z.bot_scroll, 6, "no further than the last bot");
-        admin_on(Row::Bot(0), &mut z, &l);
-        z.handle(AdminKey::Right, &mut l, &lib);
+        // 25 bots on freqs 0, 1 and auto: 28 lines, 19 shown.
+        assert_eq!(z.bot_scroll, 9, "no further than the last bot");
+        let first = page_bots(&l, Page::Bots)[0];
+        admin_on(Row::Bot(first), &mut z, &l);
+        z.handle(AdminKey::Up, &mut l, &lib);
+        z.handle(AdminKey::Down, &mut l, &lib);
         z.settle(&l);
-        assert_eq!(z.bot_scroll, 0, "a key brings the chosen bot into view");
+        assert_eq!(
+            z.bot_scroll, 0,
+            "a key brings the chosen bot (and its heading) into view"
+        );
     }
 
     #[test]

@@ -969,7 +969,8 @@ Next:
 
 ## 2026-12-03 — Taller Settings, buttons at the bottom, Tab to view (v0.0.35)
 
-Done (DESIGN "Taller Settings, buttons at the bottom, Tab to view").
+Done (DESIGN "Taller Settings, buttons at the bottom, Tab to view"),
+including frequency headings in the Zone Admin bot lists.
 
 Next:
 - Owner to try 0.0.35.
