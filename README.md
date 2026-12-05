@@ -1,4 +1,4 @@
-# Subspace Reborn
+# Subspace Eternal
 
 A ground-up re-programming of the classic SubSpace / Continuum: original
 physics, modern easy hosting, built-in editors and game modes.
